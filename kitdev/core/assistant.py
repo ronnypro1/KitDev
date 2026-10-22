@@ -3,10 +3,12 @@
 import asyncio
 import json
 import logging
+import random
 import re
 import secrets
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from kitdev.config import BOT_TOKEN
 from kitdev.core import state
@@ -15,6 +17,8 @@ log = logging.getLogger("kitdev")
 
 BOT_NAME = "KitDev Assistant"
 TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
+AVATARS_DIR = Path(__file__).resolve().parents[2] / "assets" / "avatars"
+IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
 
 _cache = {}
 
@@ -34,17 +38,46 @@ async def bot_send(token, chat_id, text):
     await _api(token, "sendMessage", chat_id=chat_id, text=text, parse_mode="HTML")
 
 
-async def _ask(client, text, timeout=20):
-    """Envía un mensaje a BotFather y devuelve su siguiente respuesta."""
+async def _ask(client, text=None, photo=None, timeout=20):
+    """Envía un mensaje o una foto a BotFather y devuelve su siguiente respuesta."""
     last = [m async for m in client.get_chat_history("BotFather", limit=1)]
     last_id = last[0].id if last else 0
-    await client.send_message("BotFather", text)
+    if photo:
+        await client.send_photo("BotFather", str(photo))
+    else:
+        await client.send_message("BotFather", text)
     for _ in range(timeout * 2):
         await asyncio.sleep(0.5)
         async for m in client.get_chat_history("BotFather", limit=1):
             if m.id > last_id and not m.outgoing:
                 return m.text or ""
     raise TimeoutError("BotFather no respondió")
+
+
+def _pick_avatar():
+    if not AVATARS_DIR.is_dir():
+        return None
+    images = [p for p in AVATARS_DIR.iterdir() if p.suffix.lower() in IMAGE_EXTS]
+    return random.choice(images) if images else None
+
+
+async def set_avatar(client, username):
+    """Pone al bot una foto al azar de assets/avatars. Devuelve True si funcionó."""
+    avatar = _pick_avatar()
+    if not avatar:
+        log.info("No hay imágenes en assets/avatars, el bot queda sin foto")
+        return False
+    try:
+        await _ask(client, "/setuserpic")
+        await _ask(client, f"@{username}")
+        reply = await _ask(client, photo=avatar)
+        if "success" not in reply.lower():
+            raise RuntimeError(f"BotFather respondió: {reply[:150]}")
+    except Exception as e:
+        log.warning("No se pudo poner la foto del bot: %s", e)
+        return False
+    log.info("Foto del bot asistente: %s", avatar.name)
+    return True
 
 
 async def _create_bot(client):
@@ -81,6 +114,7 @@ async def get_assistant(client):
                 data.update(bot_token=token, bot_username=username)
                 state.save(data)
                 log.info("Bot asistente creado: @%s", username)
+                await set_avatar(client, username)
     except Exception as e:
         log.warning("No se pudo preparar el bot asistente: %s", e)
         _cache.update(token=None, username=None)
