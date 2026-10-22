@@ -1,7 +1,7 @@
-# plugins/help.py
+# kitdev/plugins/help.py
 
-from config import PREFIX
-from core.decorators import cmd, HELP
+from kitdev.config import PREFIX
+from kitdev.core.decorators import cmd, HELP
 
 
 @cmd("help", "Lista los comandos disponibles")

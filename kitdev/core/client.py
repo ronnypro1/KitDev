@@ -1,7 +1,7 @@
-# core/client.py
+# kitdev/core/client.py
 
 from pyrogram import Client
-from config import API_ID, API_HASH, SESSION_STRING
+from kitdev.config import API_ID, API_HASH, SESSION_STRING
 
 app = Client(
     "kitdev",

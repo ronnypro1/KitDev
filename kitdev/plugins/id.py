@@ -1,6 +1,6 @@
-# plugins/id.py
+# kitdev/plugins/id.py
 
-from core.decorators import cmd
+from kitdev.core.decorators import cmd
 
 
 @cmd("id", "Muestra el ID del chat y del usuario")

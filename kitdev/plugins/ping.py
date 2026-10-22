@@ -1,7 +1,7 @@
-# plugins/ping.py
+# kitdev/plugins/ping.py
 
 import time
-from core.decorators import cmd
+from kitdev.core.decorators import cmd
 
 
 @cmd("ping", "Muestra la latencia")

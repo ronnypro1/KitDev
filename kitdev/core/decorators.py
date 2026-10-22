@@ -1,8 +1,8 @@
-# core/decorators.py
+# kitdev/core/decorators.py
 
 from pyrogram import filters
-from config import PREFIX
-from core.client import app
+from kitdev.config import PREFIX
+from kitdev.core.client import app
 
 HELP = {}
 

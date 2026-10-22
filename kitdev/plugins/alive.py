@@ -1,10 +1,10 @@
-# plugins/alive.py
+# kitdev/plugins/alive.py
 
 import platform
 import time
 
 from pyrogram import __version__
-from core.decorators import cmd
+from kitdev.core.decorators import cmd
 
 START = time.time()
 
