@@ -30,9 +30,9 @@ async def _chat_exists(client, chat_id):
         return True
     except Exception:
         pass
-    # La sesión no guarda caché: se recargan los chats y se reintenta
     try:
-        async for _ in client.get_dialogs():
+        # La sesión no guarda caché: se recargan los 100 chats más recientes
+        async for _ in client.get_dialogs(limit=100):
             pass
         await client.get_chat(chat_id)
         return True
