@@ -368,6 +368,45 @@ Reinicia el userbot con `.restart`. El plugin se carga solo y el comando aparece
 3. Haz commit y push de tu rama
 4. Abre un Pull Request
 
+## Aviso legal
+
+```
+TE ADVERTIMOS
+Tu cuenta de Telegram puede ser limitada o baneada.
+KitDev y sus autores no se hacen responsables de lo que le ocurra a tu cuenta.
+
+Este userbot está pensado para automatizar tareas y ayudar con
+algunos comandos útiles, no para hacer spam ni abusar de la API.
+
+Si haces spam en grupos, te reportan o terminas en problemas
+con Telegram, la responsabilidad es tuya.
+
+No se ofrece soporte personal. Si tienes un problema,
+abre un issue en el repositorio.
+```
+
+## Créditos
+
+- [Kurigram](https://github.com/kurigram-org/kurigram): framework MTProto de Telegram para Python (LGPL-3.0)
+- [Pyrogram](https://github.com/pyrogram/pyrogram): el proyecto original del que nace Kurigram
+- [TgCrypto](https://github.com/pyrogram/tgcrypto) y [uvloop](https://github.com/MagicStack/uvloop): rendimiento extra, se instalan con `kurigram[fast]`
+- [python-dotenv](https://github.com/theskumar/python-dotenv): carga del archivo `.env`
+- Inspirado en [Ultroid](https://github.com/TeamUltroid/Ultroid)
+
+Hecho por [ronnypro1](https://github.com/ronnypro1).
+
 ## Licencia
 
-Pendiente de definir.
+[![AGPLv3](https://www.gnu.org/graphics/agplv3-with-text-162x68.png)](https://www.gnu.org/licenses/agpl-3.0.html)
+
+Copyright (C) 2026 darkangeldev
+
+KitDev es software libre: puedes redistribuirlo y modificarlo bajo los términos de la
+[GNU Affero General Public License v3.0](LICENSE). Si distribuyes una versión modificada,
+o la ofreces como servicio en red, debes publicar su código fuente bajo la misma licencia.
+
+## Contacto
+
+- Web: [darkangelbots.dev](https://darkangelbots.dev)
+- Telegram: [@darkangeldev](https://t.me/darkangeldev)
+- Correo: contacto@darkangelbots.dev
