@@ -24,13 +24,31 @@ def setup_logging():
 def _to_html(text):
     return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
 
+async def _chat_exists(client, chat_id):
+    try:
+        await client.get_chat(chat_id)
+        return True
+    except Exception:
+        pass
+    # La sesión no guarda caché: se recargan los chats y se reintenta
+    try:
+        async for _ in client.get_dialogs():
+            pass
+        await client.get_chat(chat_id)
+        return True
+    except Exception:
+        return False
+
 
 async def get_log_chat(client):
     if LOG_CHAT_ID:
         return LOG_CHAT_ID
     data = state.load()
-    if "log_chat_id" in data:
-        return data["log_chat_id"]
+    chat_id = data.get("log_chat_id")
+    if chat_id and await _chat_exists(client, chat_id):
+        return chat_id
+    if chat_id:
+        log.warning("El grupo de logs guardado ya no existe, se crea uno nuevo")
     chat = await client.create_supergroup(GROUP_TITLE, "Logs automáticos de KitDev")
     data["log_chat_id"] = chat.id
     state.save(data)
