@@ -1,14 +1,14 @@
 # kitdev/core/logs.py
 
-import json
 import logging
-from pathlib import Path
+import re
 
 from kitdev.config import LOG_CHAT_ID
+from kitdev.core import state
+from kitdev.core.assistant import add_bot_to_chat, bot_send, get_assistant
 
 log = logging.getLogger("kitdev")
 
-STATE_FILE = Path("data/state.json")
 GROUP_TITLE = "KitDev Logs"
 
 
@@ -21,27 +21,19 @@ def setup_logging():
     logging.getLogger("pyrogram").setLevel(logging.WARNING)
 
 
-def _load_state():
-    try:
-        return json.loads(STATE_FILE.read_text())
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {}
-
-
-def _save_state(state):
-    STATE_FILE.parent.mkdir(exist_ok=True)
-    STATE_FILE.write_text(json.dumps(state))
+def _to_html(text):
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
 
 
 async def get_log_chat(client):
     if LOG_CHAT_ID:
         return LOG_CHAT_ID
-    state = _load_state()
-    if "log_chat_id" in state:
-        return state["log_chat_id"]
+    data = state.load()
+    if "log_chat_id" in data:
+        return data["log_chat_id"]
     chat = await client.create_supergroup(GROUP_TITLE, "Logs automáticos de KitDev")
-    state["log_chat_id"] = chat.id
-    _save_state(state)
+    data["log_chat_id"] = chat.id
+    state.save(data)
     log.info("Supergrupo de logs creado: %s", chat.id)
     return chat.id
 
@@ -49,6 +41,23 @@ async def get_log_chat(client):
 async def send_log(client, text):
     try:
         chat_id = await get_log_chat(client)
+    except Exception as e:
+        log.warning("No se pudo obtener el grupo de logs: %s", e)
+        return
+
+    token, username = await get_assistant(client)
+    if token:
+        for intento in range(2):
+            try:
+                await bot_send(token, chat_id, _to_html(text))
+                return
+            except Exception as e:
+                if intento == 0:
+                    await add_bot_to_chat(client, chat_id, username)
+                else:
+                    log.warning("El bot asistente no pudo enviar el log: %s", e)
+
+    try:
         await client.send_message(chat_id, text)
     except Exception as e:
         log.warning("No se pudo enviar el log a Telegram: %s", e)
