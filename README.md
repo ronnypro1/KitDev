@@ -6,6 +6,20 @@ Sin bot asistente, sin Redis y sin addons externos: solo un núcleo pequeño, un
 
 > **Aviso:** un userbot controla tu cuenta personal de Telegram. Telegram puede limitar o banear cuentas que hagan spam o abusen de la API. Úsalo bajo tu propia responsabilidad.
 
+## Índice
+
+- [Características](#características)
+- [Requisitos](#requisitos)
+- [Despliegue paso a paso](#despliegue-paso-a-paso)
+- [Mantenerlo corriendo en segundo plano](#mantenerlo-corriendo-en-segundo-plano)
+- [Comandos](#comandos)
+- [Actualizar](#actualizar)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Crear un plugin](#crear-un-plugin)
+- [Solución de problemas](#solución-de-problemas)
+- [Contribuir](#contribuir)
+- [Licencia](#licencia)
+
 ## Características
 
 - Un solo cliente con Kurigram y `SESSION_STRING`
@@ -17,23 +31,70 @@ Sin bot asistente, sin Redis y sin addons externos: solo un núcleo pequeño, un
 
 ## Requisitos
 
+- Un VPS o una PC con Linux o Windows
 - Python **3.10 o superior** (probado en 3.14)
 - Git
 - Una cuenta de Telegram
-- `API_ID` y `API_HASH` de tu cuenta (ver el paso 4)
+- `API_ID` y `API_HASH` de tu cuenta (se obtienen en el paso 2)
 
-## Instalación
+## Despliegue paso a paso
 
-### 1. Clonar el repositorio
+Si usas un VPS, conéctate primero por SSH:
+
+```bash
+ssh usuario@IP_DEL_SERVIDOR
+```
+
+### 1. Instalar Git, Python y un editor
+
+Linux (Debian / Ubuntu):
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y git python3 python3-pip python3-venv nano build-essential python3-dev
+```
+
+Linux (Arch / CachyOS / Manjaro):
+
+```bash
+sudo pacman -Syu --needed git python python-pip nano base-devel
+```
+
+Windows (PowerShell):
+
+```powershell
+winget install Git.Git
+winget install Python.Python.3.12
+```
+
+En Windows también puedes instalar Python desde [python.org](https://www.python.org/downloads/) y Git desde [git-scm.com](https://git-scm.com/). Durante la instalación de Python marca la casilla **Add Python to PATH**. Cierra y vuelve a abrir la terminal al terminar.
+
+Comprueba que todo quedó instalado:
+
+```bash
+git --version
+python3 --version
+```
+
+(En Windows usa `python --version`.) Debe mostrar Python 3.10 o superior.
+
+### 2. Obtener tu API_ID y API_HASH
+
+1. Entra a [my.telegram.org](https://my.telegram.org) e inicia sesión con tu número.
+2. Abre **API development tools**.
+3. Crea una aplicación (el nombre es libre).
+4. Copia el `api_id` y el `api_hash`.
+
+### 3. Clonar el repositorio
 
 ```bash
 git clone https://github.com/ronnypro1/KitDev.git
 cd KitDev
 ```
 
-### 2. Crear y activar el entorno virtual
+### 4. Crear y activar el entorno virtual
 
-Linux y macOS (bash/zsh):
+Linux y macOS (bash / zsh):
 
 ```bash
 python3 -m venv venv
@@ -54,26 +115,25 @@ python -m venv venv
 venv\Scripts\Activate.ps1
 ```
 
-### 3. Instalar las dependencias
+Si PowerShell bloquea el script, ejecuta primero `Set-ExecutionPolicy -Scope Process Bypass` y repite el comando.
+
+Cuando el entorno está activo, la terminal muestra `(venv)` al inicio de la línea.
+
+### 5. Instalar las dependencias
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Obtener tu API_ID y API_HASH
-
-1. Entra a [my.telegram.org](https://my.telegram.org) e inicia sesión con tu número.
-2. Abre **API development tools**.
-3. Crea una aplicación (el nombre es libre).
-4. Copia el `api_id` y el `api_hash`.
-
-### 5. Generar tu sesión (`SESSION_STRING`)
+### 6. Generar tu sesión (`SESSION_STRING`)
 
 Con el entorno virtual activo, ejecuta:
 
 ```bash
 python3 gen_session.py
 ```
+
+(En Windows: `python gen_session.py`.)
 
 El script te pedirá, en orden:
 
@@ -85,9 +145,9 @@ El script te pedirá, en orden:
 
 Al terminar, la sesión llega a tus **Mensajes guardados** de Telegram, en un mensaje que dice `KitDev SESSION_STRING`. Cópiala desde ahí, sin los acentos graves (`` ` ``).
 
-> La `SESSION_STRING` da acceso total a tu cuenta. No la compartas con nadie, no la subas a GitHub y no la pegues en capturas de pantalla.
+> La `SESSION_STRING` da acceso total a tu cuenta. No la compartas con nadie, no la subas a GitHub y no la pegues en capturas de pantalla. Si crees que se filtró, ve a Telegram → Ajustes → Privacidad y seguridad → Dispositivos y cierra esa sesión.
 
-### 6. Configurar el archivo `.env`
+### 7. Configurar el archivo `.env`
 
 Copia la plantilla:
 
@@ -95,7 +155,15 @@ Copia la plantilla:
 cp .env.example .env
 ```
 
-Abre `.env` y rellénalo. Después del `=` va el valor, sin comillas ni espacios:
+(En Windows: `copy .env.example .env`.)
+
+Abre `.env` con el editor que prefieras:
+
+```bash
+nano .env
+```
+
+Rellénalo. Después del `=` va el valor, sin comillas ni espacios:
 
 ```
 API_ID=123456
@@ -113,17 +181,100 @@ LOG_CHAT_ID=
 | `PREFIX` | No | Prefijo de los comandos (por defecto `.`) |
 | `LOG_CHAT_ID` | No | ID de un grupo propio para los logs. Si lo dejas vacío, KitDev crea uno automáticamente |
 
+**Guardar y salir según el editor:**
+
+- **nano:** `Ctrl+O` y `Enter` para guardar, `Ctrl+X` para salir.
+- **vim:** pulsa `i` para editar, luego `Esc`, escribe `:wq` y `Enter` para guardar y salir. Para salir sin guardar, `Esc` y `:q!`.
+- **VS Code:** abre el archivo y guarda con `Ctrl+S`.
+- **Windows:** `notepad .env`.
+
 El archivo `.env` está en el `.gitignore`, así que no se sube al repositorio.
 
-### 7. Ejecutar
+### 8. Ejecutar
 
 ```bash
 python3 -m kitdev
 ```
 
+(En Windows: `python -m kitdev`.)
+
 La consola mostrará los plugins cargados y `KitDev v0.1.0 iniciado como ...`. Para detenerlo usa `Ctrl+C`.
 
 En la primera ejecución, KitDev crea un supergrupo privado llamado **KitDev Logs** y guarda su ID en `data/state.json`. Ahí llegan los avisos de inicio y de parada. Si borras ese grupo y quieres que se cree otro, elimina `data/state.json`.
+
+> Telegram puede aplicar a los grupos nuevos la autoeliminación de mensajes que tengas configurada en tu cuenta. Si quieres conservar los logs, desactívala en los ajustes del grupo.
+
+## Mantenerlo corriendo en segundo plano
+
+Si cierras la terminal o se corta la conexión SSH, el userbot se detiene. Para que siga vivo, ejecútalo dentro de **screen**, **tmux** o **pm2**. Elige solo una opción.
+
+Entra siempre a la carpeta del proyecto y activa el entorno virtual antes de arrancar.
+
+### Opción A: screen
+
+```bash
+sudo apt install -y screen        # Arch: sudo pacman -S screen
+screen -S kitdev
+source venv/bin/activate
+python3 -m kitdev
+```
+
+| Acción | Comando |
+| --- | --- |
+| Salir sin detenerlo | `Ctrl+A` y luego `D` |
+| Volver a la sesión | `screen -r kitdev` |
+| Ver las sesiones | `screen -ls` |
+| Cerrar la sesión | `screen -X -S kitdev quit` |
+
+### Opción B: tmux
+
+```bash
+sudo apt install -y tmux          # Arch: sudo pacman -S tmux
+tmux new -s kitdev
+source venv/bin/activate
+python3 -m kitdev
+```
+
+| Acción | Comando |
+| --- | --- |
+| Salir sin detenerlo | `Ctrl+B` y luego `D` |
+| Volver a la sesión | `tmux attach -t kitdev` |
+| Ver las sesiones | `tmux ls` |
+| Cerrar la sesión | `tmux kill-session -t kitdev` |
+
+### Opción C: pm2
+
+pm2 necesita Node.js. Instálalo junto con pm2:
+
+```bash
+sudo apt install -y nodejs npm    # Arch: sudo pacman -S nodejs npm
+sudo npm install -g pm2
+```
+
+Desde la carpeta del proyecto, arranca KitDev usando el Python del entorno virtual:
+
+```bash
+pm2 start "venv/bin/python -m kitdev" --name kitdev
+```
+
+(En Windows el Python del entorno está en `venv\Scripts\python.exe`.)
+
+| Acción | Comando |
+| --- | --- |
+| Ver los logs | `pm2 logs kitdev` |
+| Ver el estado | `pm2 status` |
+| Reiniciar | `pm2 restart kitdev` |
+| Detener | `pm2 stop kitdev` |
+| Eliminar | `pm2 delete kitdev` |
+
+Para que arranque solo al encender el servidor:
+
+```bash
+pm2 save
+pm2 startup
+```
+
+`pm2 startup` imprime un comando; cópialo, pégalo y ejecútalo.
 
 ## Comandos
 
@@ -136,6 +287,17 @@ En la primera ejecución, KitDev crea un supergrupo privado llamado **KitDev Log
 | `.restart` | Reinicia el userbot |
 
 Los comandos se escriben en cualquier chat con tu cuenta. El mensaje se edita con la respuesta.
+
+## Actualizar
+
+Desde la carpeta del proyecto, con el entorno virtual activo:
+
+```bash
+git pull
+pip install -r requirements.txt
+```
+
+Luego reinicia con `.restart` en Telegram, o detén y arranca de nuevo según el método que uses.
 
 ## Estructura del proyecto
 
@@ -177,6 +339,17 @@ async def hola(client, message):
 ```
 
 Reinicia el userbot con `.restart`. El plugin se carga solo y el comando aparece en `.help`.
+
+## Solución de problemas
+
+| Problema | Solución |
+| --- | --- |
+| `No module named kitdev` | Ejecuta el comando desde la carpeta raíz del proyecto (`KitDev/`), no desde dentro de `kitdev/` |
+| `externally-managed-environment` al usar pip | Activa primero el entorno virtual (paso 4) |
+| Falla la instalación de `tgcrypto` o `uvloop` | En Debian / Ubuntu instala `build-essential python3-dev`. Si sigue fallando, crea el entorno con Python 3.12 o 3.13 |
+| `AUTH_KEY_UNREGISTERED` o sesión inválida | La sesión se cerró o se copió mal. Genera una nueva con `gen_session.py` |
+| Los comandos no responden | Revisa el `PREFIX` del `.env` y escribe los comandos desde la cuenta de la sesión |
+| El grupo de logs no se crea | Mira la consola: KitDev muestra un aviso con el motivo. Puedes poner tu propio grupo en `LOG_CHAT_ID` |
 
 ## Contribuir
 
