@@ -1,9 +1,27 @@
 # kitdev/core/client.py
 
 from pyrogram import Client
-from kitdev.config import API_ID, API_HASH, SESSION_STRING
 
-app = Client(
+from kitdev import __version__
+from kitdev.config import API_HASH, API_ID, SESSION_STRING
+from kitdev.core.logs import log, send_log
+
+
+class KitClient(Client):
+    async def start(self, *args, **kwargs):
+        await super().start(*args, **kwargs)
+        me = await self.get_me()
+        log.info("KitDev v%s iniciado como %s", __version__, me.first_name)
+        await send_log(self, f"✅ **KitDev v{__version__} iniciado**")
+        return self
+
+    async def stop(self, *args, **kwargs):
+        log.info("Deteniendo KitDev...")
+        await send_log(self, "🛑 **KitDev detenido**")
+        return await super().stop(*args, **kwargs)
+
+
+app = KitClient(
     "kitdev",
     api_id=API_ID,
     api_hash=API_HASH,
