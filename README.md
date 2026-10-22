@@ -1,8 +1,18 @@
-# KitDev
+<p align="center">
+  <img src="assets/banner.png" alt="KitDev" width="500">
+</p>
 
-Userbot de Telegram modular y minimalista, hecho con [Kurigram](https://github.com/kurigram-org/kurigram).
+<h1 align="center">KitDev</h1>
 
-Sin bot asistente, sin Redis y sin addons externos: solo un núcleo pequeño, un cargador automático de plugins y unos pocos comandos útiles.
+<p align="center">
+  Userbot de Telegram modular y minimalista, hecho con
+  <a href="https://github.com/kurigram-org/kurigram">Kurigram</a>.
+</p>
+
+<p align="center">
+  Sin bot asistente, sin Redis y sin addons externos: solo un núcleo pequeño,
+  un cargador automático de plugins y unos pocos comandos útiles.
+</p>
 
 > **Aviso:** un userbot controla tu cuenta personal de Telegram. Telegram puede limitar o banear cuentas que hagan spam o abusen de la API. Úsalo bajo tu propia responsabilidad.
 
