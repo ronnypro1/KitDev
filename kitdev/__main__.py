@@ -4,7 +4,7 @@ import importlib
 import pkgutil
 
 from kitdev import plugins
-from kitdev.core.client import app
+from kitdev.core.checks import report_problems
 from kitdev.core.logs import log, setup_logging
 
 
@@ -14,7 +14,22 @@ def load_plugins():
         log.info("Plugin cargado: %s", module.name)
 
 
-if __name__ == "__main__":
+def main():
     setup_logging()
+    report_problems()
+
+    from pyrogram.errors import RPCError
+
+    from kitdev.core.checks import explain_rpc_error
+    from kitdev.core.client import app
+
     load_plugins()
-    app.run()
+    try:
+        app.run()
+    except RPCError as e:
+        explain_rpc_error(e)
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

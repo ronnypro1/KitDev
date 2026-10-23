@@ -1,13 +1,28 @@
 # kitdev/config.py
 
 import os
+
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)
 
-API_ID = int(os.getenv("API_ID", 0))
-API_HASH = os.getenv("API_HASH", "")
-SESSION_STRING = os.getenv("SESSION_STRING", "")
-PREFIX = os.getenv("PREFIX", ".")
-LOG_CHAT_ID = int(os.getenv("LOG_CHAT_ID") or 0)
-BOT_TOKEN = os.getenv("BOT_TOKEN", "")
+
+def _get(name):
+    return os.getenv(name, "").strip()
+
+
+def _int(value):
+    try:
+        return int(value)
+    except ValueError:
+        return 0
+
+
+API_ID_RAW = _get("API_ID")
+API_ID = _int(API_ID_RAW)
+API_HASH = _get("API_HASH")
+SESSION_STRING = _get("SESSION_STRING")
+PREFIX = _get("PREFIX") or "."
+BOT_TOKEN = _get("BOT_TOKEN")
+LOG_CHAT_ID_RAW = _get("LOG_CHAT_ID")
+LOG_CHAT_ID = _int(LOG_CHAT_ID_RAW)
