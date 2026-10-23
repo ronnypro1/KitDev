@@ -13,11 +13,17 @@ class KitClient(Client):
         me = await self.get_me()
         log.info("KitDev v%s iniciado como %s", __version__, me.first_name)
         await send_log(self, f"✅ **KitDev v{__version__} iniciado**")
+        from kitdev.core.inline import start_bot
+
+        await start_bot(self)
         return self
 
     async def stop(self, *args, **kwargs):
+        from kitdev.core.inline import stop_bot
+
         log.info("Deteniendo KitDev...")
         await send_log(self, "🛑 **KitDev detenido**")
+        await stop_bot()
         return await super().stop(*args, **kwargs)
 
 

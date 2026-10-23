@@ -6,6 +6,7 @@ import logging
 import random
 import re
 import secrets
+import mimetypes
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -38,7 +39,7 @@ async def bot_send(token, chat_id, text):
     await _api(token, "sendMessage", chat_id=chat_id, text=text, parse_mode="HTML")
 
 
-async def _ask(client, text=None, photo=None, timeout=20):
+async def ask(client, text=None, photo=None, timeout=20):
     """Envía un mensaje o una foto a BotFather y devuelve su siguiente respuesta."""
     last = [m async for m in client.get_chat_history("BotFather", limit=1)]
     last_id = last[0].id if last else 0
@@ -54,7 +55,7 @@ async def _ask(client, text=None, photo=None, timeout=20):
     raise TimeoutError("BotFather no respondió")
 
 
-def _pick_avatar():
+def pick_avatar():
     if not AVATARS_DIR.is_dir():
         return None
     images = [p for p in AVATARS_DIR.iterdir() if p.suffix.lower() in IMAGE_EXTS]
@@ -63,14 +64,14 @@ def _pick_avatar():
 
 async def set_avatar(client, username):
     """Pone al bot una foto al azar de assets/avatars. Devuelve True si funcionó."""
-    avatar = _pick_avatar()
+    avatar = pick_avatar()
     if not avatar:
         log.info("No hay imágenes en assets/avatars, el bot queda sin foto")
         return False
     try:
-        await _ask(client, "/setuserpic")
-        await _ask(client, f"@{username}")
-        reply = await _ask(client, photo=avatar)
+        await ask(client, "/setuserpic")
+        await ask(client, f"@{username}")
+        reply = await ask(client, photo=avatar)
         if "success" not in reply.lower():
             raise RuntimeError(f"BotFather respondió: {reply[:150]}")
     except Exception as e:
@@ -81,13 +82,13 @@ async def set_avatar(client, username):
 
 
 async def _create_bot(client):
-    reply = await _ask(client, "/newbot")
+    reply = await ask(client, "/newbot")
     if "name" not in reply.lower():
         raise RuntimeError(f"BotFather respondió: {reply[:150]}")
-    await _ask(client, BOT_NAME)
+    await ask(client, BOT_NAME)
     for _ in range(5):
         username = f"kitdev_{secrets.token_hex(3)}_bot"
-        reply = await _ask(client, username)
+        reply = await ask(client, username)
         match = TOKEN_RE.search(reply)
         if match:
             return match.group(0), username
@@ -129,3 +130,51 @@ async def add_bot_to_chat(client, chat_id, username):
         log.info("Bot asistente @%s añadido al grupo de logs", username)
     except Exception as e:
         log.warning("No se pudo añadir el bot al grupo: %s", e)
+
+async def enable_inline(client, username):
+    """Activa el modo inline del bot con BotFather. Devuelve True si funcionó."""
+    try:
+        await ask(client, "/setinline")
+        await ask(client, f"@{username}")
+        reply = await ask(client, "help")
+        if "success" not in reply.lower():
+            raise RuntimeError(f"BotFather respondió: {reply[:150]}")
+    except Exception as e:
+        log.warning("No se pudo activar el modo inline: %s", e)
+        return False
+    return True
+
+
+def _multipart_photo(token, chat_id, path):
+    boundary = secrets.token_hex(16)
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    body = b"".join(
+        [
+            f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat_id}\r\n'.encode(),
+            f'--{boundary}\r\nContent-Disposition: form-data; name="disable_notification"\r\n\r\ntrue\r\n'.encode(),
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; '
+                f'filename="{path.name}"\r\nContent-Type: {mime}\r\n\r\n'
+            ).encode(),
+            path.read_bytes(),
+            f"\r\n--{boundary}--\r\n".encode(),
+        ]
+    )
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendPhoto",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+
+async def upload_photo(token, chat_id, path):
+    """Sube una foto con el bot, devuelve su file_id y borra el mensaje."""
+    result = (await asyncio.to_thread(_multipart_photo, token, chat_id, path))["result"]
+    file_id = result["photo"][-1]["file_id"]
+    try:
+        await _api(token, "deleteMessage", chat_id=chat_id, message_id=result["message_id"])
+    except Exception:
+        pass
+    return file_id
