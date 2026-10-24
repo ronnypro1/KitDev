@@ -1,0 +1,90 @@
+# kitdev/core/banner.py
+
+import os
+import platform
+import sys
+import time
+
+import pyrogram
+
+from kitdev import __version__
+
+ART = (
+    "██╗  ██╗██╗████████╗██████╗ ███████╗██╗   ██╗",
+    "██║ ██╔╝██║╚══██╔══╝██╔══██╗██╔════╝██║   ██║",
+    "█████╔╝ ██║   ██║   ██║  ██║█████╗  ██║   ██║",
+    "██╔═██╗ ██║   ██║   ██║  ██║██╔══╝  ╚██╗ ██╔╝",
+    "██║  ██╗██║   ██║   ██████╔╝███████╗ ╚████╔╝ ",
+    "╚═╝  ╚═╝╚═╝   ╚═╝   ╚═════╝ ╚══════╝  ╚═══╝  ",
+)
+COLORS = (51, 45, 39, 33, 27, 21)  # degradado de cian a azul (colores de 256)
+RESET = "\033[0m"
+DIM = "\033[2m"
+BAR_WIDTH = 24
+
+
+def animated():
+    return sys.stdout.isatty() and "NO_COLOR" not in os.environ
+
+
+def _enable_ansi():
+    if os.name == "nt":
+        os.system("")  # activa los colores ANSI en la consola de Windows
+
+
+def show_banner():
+    subtitle = (
+        f"Userbot de Telegram modular · v{__version__} · "
+        f"Kurigram {pyrogram.__version__} · Python {platform.python_version()}"
+    )
+    if not animated():
+        print("\n".join(ART))
+        print(subtitle + "\n")
+        return
+    _enable_ansi()
+    sys.stdout.write("\033[?25l")  # oculta el cursor
+    try:
+        print()
+        for line, color in zip(ART, COLORS):
+            print(f"\033[38;5;{color}m{line}{RESET}")
+            sys.stdout.flush()
+            time.sleep(0.07)
+        print(f"{DIM}{subtitle}{RESET}\n")
+    finally:
+        sys.stdout.write("\033[?25h")  # vuelve a mostrar el cursor
+        sys.stdout.flush()
+
+
+class Progress:
+    """Barra de progreso en una sola línea (solo se anima en una terminal)."""
+
+    def __init__(self, total):
+        self.total = max(total, 1)
+        self.active = animated()
+        self.open = False
+        if self.active:
+            _enable_ansi()
+            sys.stdout.write("\033[?25l")
+
+    def update(self, step, text):
+        if not self.active:
+            return
+        filled = BAR_WIDTH * step // self.total
+        bar = "█" * filled + "░" * (BAR_WIDTH - filled)
+        percent = 100 * step // self.total
+        sys.stdout.write(f"\r\033[38;5;39m[{bar}]{RESET} {percent:3d}% {text}\033[K")
+        sys.stdout.flush()
+        self.open = True
+        time.sleep(0.12)
+
+    def close(self, text=None):
+        if not self.active:
+            return
+        self.active = False
+        if text:
+            bar = "█" * BAR_WIDTH
+            sys.stdout.write(f"\r\033[38;5;39m[{bar}]{RESET} 100% {text}\033[K\n")
+        elif self.open:
+            sys.stdout.write("\n")
+        sys.stdout.write("\033[?25h")
+        sys.stdout.flush()
