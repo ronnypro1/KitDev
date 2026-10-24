@@ -1,14 +1,31 @@
 # kitdev/core/client.py
 
+import unicodedata
+
 from pyrogram import Client
 
 from kitdev import __version__
 from kitdev.config import API_HASH, API_ID, SESSION_STRING
 from kitdev.core.logs import log, send_log
 
+# Caracteres que parecen espacios pero no se ven (relleno de Hangul, braille vacío)
+INVISIBLE = {"\u3164", "\u115f", "\u1160", "\uffa0", "\u2800"}
+
+
+def _visible(text):
+    chars = (
+        c
+        for c in (text or "")
+        if c not in INVISIBLE and unicodedata.category(c) != "Cf"
+    )
+    return "".join(chars).strip()
+
 
 def _describe(me):
-    name = " ".join(filter(None, [me.first_name, me.last_name])).strip() or "sin nombre"
+    raw = " ".join(filter(None, [me.first_name, me.last_name]))
+    name = _visible(raw)
+    if not name:
+        name = f"nombre invisible {ascii(raw)}" if raw else "sin nombre"
     username = f"@{me.username}" if me.username else "sin username"
     return f"{name} ({username}, id {me.id})"
 
