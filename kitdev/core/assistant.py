@@ -62,9 +62,9 @@ def pick_avatar():
     return random.choice(images) if images else None
 
 
-async def set_avatar(client, username):
+async def set_avatar(client, username, avatar=None):
     """Pone al bot una foto al azar de assets/avatars. Devuelve True si funcionó."""
-    avatar = pick_avatar()
+    avatar = avatar or pick_avatar()
     if not avatar:
         log.info("No hay imágenes en assets/avatars, el bot queda sin foto")
         return False
