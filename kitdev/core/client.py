@@ -7,6 +7,7 @@ from pyrogram import Client
 from kitdev import __version__
 from kitdev.config import API_HASH, API_ID, SESSION_STRING
 from kitdev.core.logs import log, send_log
+from kitdev.core.emoji import set_premium
 
 # Caracteres que parecen espacios pero no se ven (relleno de Hangul, braille vacío)
 INVISIBLE = {"\u3164", "\u115f", "\u1160", "\uffa0", "\u2800"}
@@ -35,6 +36,11 @@ class KitClient(Client):
         await super().start(*args, **kwargs)
         me = await self.get_me()
         log.info("KitDev v%s iniciado como %s", __version__, _describe(me))
+        set_premium(me.is_premium)
+        log.info(
+            "Emojis premium: %s",
+            "activados" if me.is_premium else "desactivados (la cuenta no tiene Premium)",
+        )
         await send_log(self, f"✅ **KitDev v{__version__} iniciado**")
         from kitdev.core.inline import start_bot
 

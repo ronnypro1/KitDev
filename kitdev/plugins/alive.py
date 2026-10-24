@@ -4,7 +4,9 @@ import platform
 import time
 
 from pyrogram import __version__
+
 from kitdev.core.decorators import cmd
+from kitdev.core.emoji import e
 
 START = time.time()
 
@@ -19,8 +21,8 @@ def fmt(seconds):
 @cmd("alive", "Muestra el estado del userbot")
 async def alive(client, message):
     await message.edit_text(
-        "**KitDev está vivo**\n\n"
-        f"Uptime: `{fmt(time.time() - START)}`\n"
-        f"Python: `{platform.python_version()}`\n"
-        f"Kurigram: `{__version__}`"
+        f"{e('alive')} <b>KitDev está vivo</b>\n\n"
+        f"{e('uptime')} Uptime: <code>{fmt(time.time() - START)}</code>\n"
+        f"{e('python')} Python: <code>{platform.python_version()}</code>\n"
+        f"{e('kurigram')} Kurigram: <code>{__version__}</code>"
     )
