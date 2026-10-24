@@ -26,3 +26,4 @@ PREFIX = _get("PREFIX") or "."
 BOT_TOKEN = _get("BOT_TOKEN")
 LOG_CHAT_ID_RAW = _get("LOG_CHAT_ID")
 LOG_CHAT_ID = _int(LOG_CHAT_ID_RAW)
+DEV_MODE = _get("DEV_MODE").lower() in ("1", "true", "yes", "si", "sí", "on")
