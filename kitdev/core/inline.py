@@ -21,6 +21,7 @@ from kitdev.core.assistant import (
 )
 from kitdev.core.decorators import HELP
 from kitdev.core.logs import get_log_chat
+from kitdev.core.welcome import register as register_welcome
 
 log = logging.getLogger("kitdev")
 
@@ -143,6 +144,7 @@ async def start_bot(client):
     )
     bot.add_handler(InlineQueryHandler(_on_inline))
     bot.add_handler(CallbackQueryHandler(_on_callback, filters.regex(r"^help:")))
+    register_welcome(bot, client, _owner_id, username)
     try:
         await bot.start()
     except Exception as e:
