@@ -1,0 +1,222 @@
+# Instalación
+
+[← Volver al README](../README.md) · [Todas las guías](README.md)
+
+## Requisitos
+
+- Un VPS o una PC con Linux o Windows
+- Python **3.10 o superior** (probado en 3.12 y 3.14)
+- Git
+- Una cuenta de Telegram
+- `API_ID` y `API_HASH` de tu cuenta (se obtienen en el paso 2)
+
+## Despliegue paso a paso
+
+Si usas un VPS, conéctate primero por SSH:
+
+```bash
+ssh usuario@IP_DEL_SERVIDOR
+```
+
+### 1. Instalar Git, Python y un editor
+
+Linux (Debian / Ubuntu):
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y git python3 python3-pip python3-venv nano build-essential python3-dev
+```
+
+Linux (Arch / CachyOS / Manjaro):
+
+```bash
+sudo pacman -Syu --needed git python python-pip nano base-devel
+```
+
+Windows (PowerShell):
+
+```powershell
+winget install Git.Git
+winget install Python.Python.3.12
+```
+
+En Windows también puedes instalar Python desde [python.org](https://www.python.org/downloads/) y Git desde [git-scm.com](https://git-scm.com/). Durante la instalación de Python marca la casilla **Add Python to PATH**. Cierra y vuelve a abrir la terminal al terminar.
+
+Comprueba que todo quedó instalado:
+
+```bash
+git --version
+python3 --version
+```
+
+(En Windows usa `python --version`.) Debe mostrar Python 3.10 o superior.
+
+### 2. Obtener tu API_ID y API_HASH
+
+1. Entra a [my.telegram.org](https://my.telegram.org) e inicia sesión con tu número.
+2. Abre **API development tools**.
+3. Crea una aplicación (el nombre es libre).
+4. Copia el `api_id` y el `api_hash`.
+
+### 3. Clonar el repositorio
+
+```bash
+git clone https://github.com/ronnypro1/KitDev.git
+cd KitDev
+```
+
+### 4. Crear y activar el entorno virtual
+
+Linux y macOS (bash / zsh):
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
+
+Linux con fish:
+
+```bash
+python3 -m venv venv
+source venv/bin/activate.fish
+```
+
+Windows (PowerShell):
+
+```powershell
+python -m venv venv
+venv\Scripts\Activate.ps1
+```
+
+Si PowerShell bloquea el script, ejecuta primero `Set-ExecutionPolicy -Scope Process Bypass` y repite el comando.
+
+Cuando el entorno está activo, la terminal muestra `(venv)` al inicio de la línea.
+
+### 5. Instalar las dependencias
+
+```bash
+pip install -r requirements.txt
+```
+
+### 6. Generar tu sesión (`SESSION_STRING`)
+
+Con el entorno virtual activo, ejecuta:
+
+```bash
+python3 gen_session.py
+```
+
+(En Windows: `python gen_session.py`.)
+
+El script te pedirá, en orden:
+
+1. `API_ID`
+2. `API_HASH`
+3. Tu número de teléfono con código de país (por ejemplo `+593...`)
+4. El código que Telegram te envía a la app
+5. Tu contraseña de verificación en dos pasos, solo si la tienes activada
+
+Al terminar, la sesión llega a tus **Mensajes guardados** de Telegram, en un mensaje que dice `KitDev SESSION_STRING`. Cópiala desde ahí, sin los acentos graves (`` ` ``).
+
+> [!CAUTION]
+> La `SESSION_STRING` da acceso total a tu cuenta. No la compartas con nadie, no la subas a GitHub y no la pegues en capturas de pantalla. Si crees que se filtró, ve a Telegram → Ajustes → Privacidad y seguridad → Dispositivos y cierra esa sesión.
+>
+> Usa **una sesión distinta en cada instalación** (tu PC, tu VPS, etc.). Si la misma sesión se usa en dos lugares a la vez, Telegram la invalida.
+
+### 7. Configurar el archivo `.env`
+
+Copia la plantilla:
+
+```bash
+cp .env.example .env
+```
+
+(En Windows: `copy .env.example .env`.)
+
+Abre `.env` con el editor que prefieras:
+
+```bash
+nano .env
+```
+
+Rellénalo. Después del `=` va el valor, sin comillas ni espacios:
+
+```
+API_ID=123456
+API_HASH=tu_api_hash
+SESSION_STRING=la_cadena_completa
+PREFIX=.
+LOG_CHAT_ID=
+BOT_TOKEN=
+DEV_MODE=false
+DEV_KEY=
+```
+
+| Variable | Obligatoria | Descripción |
+| --- | --- | --- |
+| `API_ID` | Sí | ID numérico de my.telegram.org |
+| `API_HASH` | Sí | Hash de my.telegram.org (32 caracteres) |
+| `SESSION_STRING` | Sí | Sesión generada con `gen_session.py` |
+| `PREFIX` | No | Prefijo de los comandos (por defecto `.`) |
+| `LOG_CHAT_ID` | No | ID de un grupo propio para los logs. Si lo dejas vacío, KitDev crea uno automáticamente |
+| `BOT_TOKEN` | No | Token de un bot propio. Si lo dejas vacío, KitDev crea el [bot asistente](asistente.md) solo |
+| `DEV_MODE` | No | `true` activa el [modo dev](modo-dev.md). Por defecto está apagado |
+| `DEV_KEY` | Solo con `DEV_MODE=true` | Clave para desbloquear el modo dev desde Telegram |
+
+**Guardar y salir según el editor:**
+
+- **nano:** `Ctrl+O` y `Enter` para guardar, `Ctrl+X` para salir.
+- **vim:** pulsa `i` para editar, luego `Esc`, escribe `:wq` y `Enter` para guardar y salir. Para salir sin guardar, `Esc` y `:q!`.
+- **VS Code:** abre el archivo y guarda con `Ctrl+S`.
+- **Windows:** `notepad .env`.
+
+El archivo `.env` está en el `.gitignore`, así que no se sube al repositorio.
+
+Al arrancar, KitDev revisa el `.env`. Si falta una variable o está mal escrita, lo dice y se detiene sin pedir tu teléfono. Si te equivocas en un nombre (por ejemplo `SESSION=` en vez de `SESSION_STRING=`), te indica cómo renombrarlo.
+
+### 8. Ejecutar
+
+```bash
+python3 -m kitdev
+```
+
+(En Windows: `python -m kitdev`.)
+
+La consola muestra el logo de KitDev, una barra de progreso al cargar los plugins y `KitDev v0.1.0 iniciado como Nombre (@usuario, id ...)`. Para detenerlo usa `Ctrl+C`.
+
+**En la primera ejecución** KitDev prepara todo solo, y tarda unos segundos más:
+
+1. Crea el [bot asistente](asistente.md) con BotFather, le pone una foto y activa su modo inline.
+2. Crea un supergrupo privado llamado **KitDev Logs** y añade al bot.
+3. El bot envía ahí `✅ KitDev iniciado`. Al detenerlo envía `🛑 KitDev detenido`.
+
+El ID del grupo, el token del bot y los valores que guardes con [`.setdb`](modo-dev.md) se guardan en `data/state.json`. Si borras el grupo de logs, KitDev crea uno nuevo en el siguiente arranque.
+
+> [!CAUTION]
+> `data/state.json` contiene el **token de tu bot asistente**. Está en el `.gitignore`: no lo subas ni lo compartas. En Linux se guarda con permisos solo para tu usuario. Tampoco lo borres entero, porque se perdería el token (se crearía otro bot) y los valores guardados con `.setdb`. Para cambiar solo el grupo de logs, usa `LOG_CHAT_ID` en el `.env`.
+
+> [!NOTE]
+> Telegram puede aplicar a los grupos nuevos la autoeliminación de mensajes que tengas configurada en tu cuenta. Si quieres conservar los logs, desactívala en los ajustes del grupo.
+
+Si cierras la terminal, el userbot se detiene. Para dejarlo siempre encendido, mira [Segundo plano](segundo-plano.md).
+
+## Actualizar
+
+Desde la carpeta del proyecto, con el entorno virtual activo:
+
+```bash
+git pull
+pip install -r requirements.txt
+```
+
+Luego reinicia con `.restart` en Telegram, o detén y arranca de nuevo según el método que uses. `.restart` también aplica los cambios que hagas en el `.env`.
+
+Kurigram está fijado en una versión exacta (`2.2.26`). Si instalas otra, KitDev lo avisa al arrancar y te dice cómo volver a la versión probada.
+
+Si algo falla, revisa la [solución de problemas](solucion-de-problemas.md).
+
+---
+
+Siguiente: [Segundo plano →](segundo-plano.md)
+
+[← Volver al README](../README.md) · [Todas las guías](README.md)
