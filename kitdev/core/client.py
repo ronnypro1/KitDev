@@ -7,11 +7,17 @@ from kitdev.config import API_HASH, API_ID, SESSION_STRING
 from kitdev.core.logs import log, send_log
 
 
+def _describe(me):
+    name = " ".join(filter(None, [me.first_name, me.last_name])).strip() or "sin nombre"
+    username = f"@{me.username}" if me.username else "sin username"
+    return f"{name} ({username}, id {me.id})"
+
+
 class KitClient(Client):
     async def start(self, *args, **kwargs):
         await super().start(*args, **kwargs)
         me = await self.get_me()
-        log.info("KitDev v%s iniciado como %s", __version__, me.first_name)
+        log.info("KitDev v%s iniciado como %s", __version__, _describe(me))
         await send_log(self, f"✅ **KitDev v{__version__} iniciado**")
         from kitdev.core.inline import start_bot
 
