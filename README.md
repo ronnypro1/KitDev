@@ -5,7 +5,7 @@
 <h1 align="center">KitDev</h1>
 
 <p align="center">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=18&pause=1200&color=58A6FF&center=true&vCenter=true&width=520&lines=Userbot+de+Telegram+modular;Hecho+con+Kurigram;Sin+cosas+innecesarias" alt="KitDev">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=18&pause=1200&color=58A6FF&center=true&vCenter=true&width=520&lines=Userbot+de+Telegram+modular;Hecho+con+Kurigram;Bot+asistente+incluido;Sin+cosas+innecesarias" alt="KitDev">
 </p>
 
 <p align="center">
@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  Sin bot asistente, sin Redis y sin addons externos: solo un núcleo pequeño,
-  un cargador automático de plugins y unos pocos comandos útiles.
+  Sin Redis y sin addons externos: solo un núcleo pequeño, un cargador automático
+  de plugins, un bot asistente que se crea solo y unos pocos comandos útiles.
 </p>
 
 <p align="center">
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python"></a>
-  <a href="https://github.com/kurigram-org/kurigram"><img src="https://img.shields.io/badge/Kurigram-MTProto-0088cc" alt="Kurigram"></a>
+  <a href="https://github.com/kurigram-org/kurigram"><img src="https://img.shields.io/badge/Kurigram-2.2.26-0088cc" alt="Kurigram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="Licencia AGPL v3"></a>
   <img src="https://img.shields.io/badge/Linux%20%7C%20Windows-lightgrey" alt="Plataformas">
   <a href="https://t.me/darkangeldev"><img src="https://img.shields.io/badge/Telegram-%40darkangeldev-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
@@ -30,6 +30,7 @@
 
 <p align="center">
   <a href="#despliegue-paso-a-paso">Instalación</a> ·
+  <a href="#bot-asistente">Bot asistente</a> ·
   <a href="#comandos">Comandos</a> ·
   <a href="#crear-un-plugin">Plugins</a> ·
   <a href="#licencia">Licencia</a>
@@ -44,6 +45,7 @@
 - [Demo](#demo)
 - [Requisitos](#requisitos)
 - [Despliegue paso a paso](#despliegue-paso-a-paso)
+- [Bot asistente](#bot-asistente)
 - [Mantenerlo corriendo en segundo plano](#mantenerlo-corriendo-en-segundo-plano)
 - [Comandos](#comandos)
 - [Actualizar](#actualizar)
@@ -59,10 +61,15 @@
 ## Características
 
 - Un solo cliente con Kurigram y `SESSION_STRING`
+- Bot asistente que se crea solo con BotFather (nombre, username y foto)
+- Menú `.help` con foto y botones para navegar
 - Carga automática de plugins desde `kitdev/plugins/`
 - Prefijo de comandos configurable (por defecto `.`)
-- Solo responde a tus propios mensajes
+- Solo responde a tus propios mensajes; el menú con botones también es solo para ti
+- Logo y barra de progreso al arrancar
 - Logs en consola y en un supergrupo privado de Telegram (se crea solo)
+- Revisa el `.env` al arrancar y avisa de variables faltantes o mal escritas
+- Kurigram fijado en una versión probada (`2.2.26`) para evitar sorpresas
 - Se ejecuta como paquete: `python3 -m kitdev`
 
 ## Demo
@@ -70,9 +77,13 @@
 Próximamente: capturas y un GIF de KitDev funcionando.
 
 <!--
-Cuando tengas la imagen, borra la línea "Próximamente" de arriba y quita los
-marcadores de comentario de este bloque. Guarda el archivo como assets/demo.gif
-(o assets/demo.png y cambia la extensión aquí).
+Cuando tengas las imágenes, borra la línea "Próximamente" de arriba y quita los
+marcadores de comentario de este bloque. Guarda los archivos en assets/ con
+estos nombres (o cambia los nombres aquí).
+
+<p align="center">
+  <img src="assets/demo-consola.png" alt="KitDev en la consola" width="640">
+</p>
 
 <p align="center">
   <img src="assets/demo.gif" alt="KitDev en Telegram" width="420">
@@ -82,7 +93,7 @@ marcadores de comentario de este bloque. Guarda el archivo como assets/demo.gif
 ## Requisitos
 
 - Un VPS o una PC con Linux o Windows
-- Python **3.10 o superior** (probado en 3.14)
+- Python **3.10 o superior** (probado en 3.12 y 3.14)
 - Git
 - Una cuenta de Telegram
 - `API_ID` y `API_HASH` de tu cuenta (se obtienen en el paso 2)
@@ -197,6 +208,8 @@ Al terminar, la sesión llega a tus **Mensajes guardados** de Telegram, en un me
 
 > [!CAUTION]
 > La `SESSION_STRING` da acceso total a tu cuenta. No la compartas con nadie, no la subas a GitHub y no la pegues en capturas de pantalla. Si crees que se filtró, ve a Telegram → Ajustes → Privacidad y seguridad → Dispositivos y cierra esa sesión.
+>
+> Usa **una sesión distinta en cada instalación** (tu PC, tu VPS, etc.). Si la misma sesión se usa en dos lugares a la vez, Telegram la invalida.
 
 ### 7. Configurar el archivo `.env`
 
@@ -222,15 +235,17 @@ API_HASH=tu_api_hash
 SESSION_STRING=la_cadena_completa
 PREFIX=.
 LOG_CHAT_ID=
+BOT_TOKEN=
 ```
 
 | Variable | Obligatoria | Descripción |
 | --- | --- | --- |
 | `API_ID` | Sí | ID numérico de my.telegram.org |
-| `API_HASH` | Sí | Hash de my.telegram.org |
+| `API_HASH` | Sí | Hash de my.telegram.org (32 caracteres) |
 | `SESSION_STRING` | Sí | Sesión generada con `gen_session.py` |
 | `PREFIX` | No | Prefijo de los comandos (por defecto `.`) |
 | `LOG_CHAT_ID` | No | ID de un grupo propio para los logs. Si lo dejas vacío, KitDev crea uno automáticamente |
+| `BOT_TOKEN` | No | Token de un bot propio. Si lo dejas vacío, KitDev crea el [bot asistente](#bot-asistente) solo |
 
 **Guardar y salir según el editor:**
 
@@ -241,6 +256,8 @@ LOG_CHAT_ID=
 
 El archivo `.env` está en el `.gitignore`, así que no se sube al repositorio.
 
+Al arrancar, KitDev revisa el `.env`. Si falta una variable o está mal escrita, lo dice y se detiene sin pedir tu teléfono. Si te equivocas en un nombre (por ejemplo `SESSION=` en vez de `SESSION_STRING=`), te indica cómo renombrarlo.
+
 ### 8. Ejecutar
 
 ```bash
@@ -249,18 +266,43 @@ python3 -m kitdev
 
 (En Windows: `python -m kitdev`.)
 
-La consola mostrará los plugins cargados y `KitDev v0.1.0 iniciado como ...`. Para detenerlo usa `Ctrl+C`.
+La consola muestra el logo de KitDev, una barra de progreso al cargar los plugins y `KitDev v0.1.0 iniciado como Nombre (@usuario, id ...)`. Para detenerlo usa `Ctrl+C`.
 
-En la primera ejecución, KitDev crea un supergrupo privado llamado **KitDev Logs** y guarda su ID en `data/state.json`. Ahí llegan los avisos de inicio y de parada. Si borras ese grupo y quieres que se cree otro, elimina `data/state.json`.
+**En la primera ejecución** KitDev prepara todo solo, y tarda unos segundos más:
+
+1. Crea el [bot asistente](#bot-asistente) con BotFather, le pone una foto y activa su modo inline.
+2. Crea un supergrupo privado llamado **KitDev Logs** y añade al bot.
+3. El bot envía ahí `✅ KitDev iniciado`. Al detenerlo envía `🛑 KitDev detenido`.
+
+El ID del grupo y el token del bot se guardan en `data/state.json`. Si borras el grupo de logs, KitDev crea uno nuevo en el siguiente arranque.
+
+> [!CAUTION]
+> `data/state.json` contiene el **token de tu bot asistente**. Está en el `.gitignore`: no lo subas ni lo compartas. Tampoco lo borres entero, porque se perdería el token y se crearía otro bot. Para cambiar solo el grupo de logs, usa `LOG_CHAT_ID` en el `.env`.
 
 > [!NOTE]
 > Telegram puede aplicar a los grupos nuevos la autoeliminación de mensajes que tengas configurada en tu cuenta. Si quieres conservar los logs, desactívala en los ajustes del grupo.
+
+## Bot asistente
+
+Una cuenta de usuario no puede enviar botones en Telegram, solo un bot puede. Por eso KitDev crea un **bot asistente** y lo ejecuta dentro del mismo proceso mientras el userbot está encendido.
+
+- **Se crea solo:** el userbot habla con [@BotFather](https://t.me/BotFather) desde tu cuenta, con el nombre `KitDev Assistant` y un username aleatorio como `kitdev_a1b2c3_bot`.
+- **Foto:** al crearlo se le pone una imagen al azar de `assets/avatars/`. Puedes cambiarla cuando quieras con `.botfoto`.
+- **Logs:** el bot publica en el grupo **KitDev Logs** los avisos de inicio y de parada.
+- **Menú `.help`:** el userbot le pide el menú al bot mediante el modo inline, que se activa solo con BotFather. El menú aparece como "vía @tu_bot", con una foto y botones para cambiar de página.
+- **Solo para ti:** si otra persona pulsa un botón, ve un aviso y no pasa nada.
+
+**Añadir tus propias imágenes:** copia archivos `.png`, `.jpg` o `.jpeg` a `assets/avatars/`. Mejor cuadradas, de 512×512 o más y de menos de 1 MB. KitDev elige una al azar cada vez.
+
+**Usar un bot propio:** pon su token en `BOT_TOKEN`. Para que `.help` pueda usar botones, el bot debe pertenecer a tu misma cuenta en BotFather (KitDev activa su modo inline automáticamente). Si no es así, el menú se muestra como texto simple.
+
+**Límites:** BotFather limita cuántos bots puede crear una cuenta y puede pedir esperar si se crean muchos seguidos. Si algo falla, KitDev lo indica en la consola, sigue funcionando sin el asistente y `.help` se muestra como texto.
 
 ## Mantenerlo corriendo en segundo plano
 
 Si cierras la terminal o se corta la conexión SSH, el userbot se detiene. Para que siga vivo, ejecútalo dentro de **screen**, **tmux** o **pm2**. Elige solo una opción.
 
-Entra siempre a la carpeta del proyecto y activa el entorno virtual antes de arrancar.
+Entra siempre a la carpeta del proyecto y activa el entorno virtual antes de arrancar. Con pm2, el logo se muestra sin animación para no ensuciar los logs.
 
 <details>
 <summary><b>Opción A: screen</b></summary>
@@ -341,13 +383,14 @@ pm2 startup
 
 | Comando | Descripción |
 | --- | --- |
-| `.help` | Lista los comandos disponibles |
+| `.help` | Muestra el menú de ayuda con foto y botones |
 | `.ping` | Muestra la latencia |
 | `.alive` | Muestra el estado, el uptime y las versiones |
 | `.id` | Muestra el ID del chat y del usuario (responde a un mensaje para ver el ID de otra persona) |
+| `.botfoto` | Cambia la foto del bot asistente por una al azar de `assets/avatars/` |
 | `.restart` | Reinicia el userbot |
 
-Los comandos se escriben en cualquier chat con tu cuenta. El mensaje se edita con la respuesta.
+Los comandos se escriben en cualquier chat con tu cuenta. El mensaje se edita con la respuesta. `.help` es la excepción: tu mensaje se reemplaza por el menú del bot asistente, y si el bot no está disponible, se edita con la lista en texto.
 
 ## Actualizar
 
@@ -358,24 +401,34 @@ git pull
 pip install -r requirements.txt
 ```
 
-Luego reinicia con `.restart` en Telegram, o detén y arranca de nuevo según el método que uses.
+Luego reinicia con `.restart` en Telegram, o detén y arranca de nuevo según el método que uses. `.restart` también aplica los cambios que hagas en el `.env`.
+
+Kurigram está fijado en una versión exacta (`2.2.26`). Si instalas otra, KitDev lo avisa al arrancar y te dice cómo volver a la versión probada.
 
 ## Estructura del proyecto
 
 ```
 KitDev/
 ├── assets/
+│   ├── avatars/            # fotos del bot asistente y del menú .help
 │   └── banner.png
+├── data/                   # se crea solo: estado y token (no se sube a Git)
 ├── kitdev/
 │   ├── __init__.py
 │   ├── __main__.py
 │   ├── config.py
 │   ├── core/
+│   │   ├── assistant.py    # bot asistente y BotFather
+│   │   ├── banner.py       # logo y barra de progreso
+│   │   ├── checks.py       # revisión del .env y versiones
 │   │   ├── client.py
 │   │   ├── decorators.py
-│   │   └── logs.py
+│   │   ├── inline.py       # menú .help con botones
+│   │   ├── logs.py
+│   │   └── state.py
 │   └── plugins/
 │       ├── alive.py
+│       ├── botfoto.py
 │       ├── help.py
 │       ├── id.py
 │       ├── ping.py
@@ -403,7 +456,7 @@ async def hola(client, message):
     await message.edit_text("Hola!")
 ```
 
-Reinicia el userbot con `.restart`. El plugin se carga solo y el comando aparece en `.help`.
+Reinicia el userbot con `.restart`. El plugin se carga solo y el comando aparece en el menú de `.help`, con la descripción que le pusiste.
 
 ## Solución de problemas
 
@@ -415,9 +468,16 @@ Reinicia el userbot con `.restart`. El plugin se carga solo y el comando aparece
 | `No module named kitdev` | Ejecuta el comando desde la carpeta raíz del proyecto (`KitDev/`), no desde dentro de `kitdev/` |
 | `externally-managed-environment` al usar pip | Activa primero el entorno virtual (paso 4) |
 | Falla la instalación de `tgcrypto` o `uvloop` | En Debian / Ubuntu instala `build-essential python3-dev`. Si sigue fallando, crea el entorno con Python 3.12 o 3.13 |
+| `Revisa tu archivo .env` al arrancar | Lee la lista que aparece debajo: indica qué variable falta o está mal escrita. Si el nombre está mal, sugiere el correcto |
+| Pide número de teléfono o `Enter phone number or bot token` | Es una versión antigua de KitDev y falta `SESSION_STRING`. Haz `git pull` y revisa el `.env` |
 | `AUTH_KEY_UNREGISTERED` o sesión inválida | La sesión se cerró o se copió mal. Genera una nueva con `gen_session.py` |
+| `AUTH_KEY_DUPLICATED` | La misma sesión se usa en dos lugares a la vez. Genera una sesión distinta para cada instalación |
 | Los comandos no responden | Revisa el `PREFIX` del `.env` y escribe los comandos desde la cuenta de la sesión |
-| El grupo de logs no se crea | Mira la consola: KitDev muestra un aviso con el motivo. Puedes poner tu propio grupo en `LOG_CHAT_ID` |
+| `.help` sale como texto, sin foto ni botones | Mira la consola: debe decir `Bot asistente en línea`. Si no, revisa el aviso que aparece. Comprueba también `assets/avatars/` y que Kurigram sea la versión fijada con `pip install -r requirements.txt` |
+| `Unknown thumbnail_source` | Kurigram desactualizado: `pip install -r requirements.txt` |
+| `No se pudo preparar el bot asistente` | BotFather no respondió, pidió esperar o la cuenta llegó a su límite de bots. Reinicia más tarde, o pon un bot propio en `BOT_TOKEN` |
+| `Waiting for N seconds` | Telegram limita temporalmente algunas peticiones. KitDev espera y continúa. Evita reiniciar muchas veces seguidas |
+| El grupo de logs no se crea o da `CHANNEL_INVALID` | KitDev crea uno nuevo si el guardado ya no existe. Si persiste, mira el aviso de la consola o usa tu propio grupo en `LOG_CHAT_ID` |
 
 </details>
 
