@@ -1,8 +1,9 @@
 # kitdev/core/checks.py
 
+import difflib
 import re
 
-from dotenv import find_dotenv
+from dotenv import dotenv_values, find_dotenv
 
 from kitdev import config
 from kitdev.core.logs import log
@@ -12,6 +13,19 @@ SESSION_RE = re.compile(r"[A-Za-z0-9_-]+=*")
 TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
 
 SESSION_HINT = "Genera una nueva con: python3 gen_session.py"
+
+KNOWN = ("API_ID", "API_HASH", "SESSION_STRING", "PREFIX", "BOT_TOKEN", "LOG_CHAT_ID")
+
+# Nombres alternativos comunes. Las mayúsculas, guiones y guiones bajos
+# se ignoran al comparar, y los errores de tecleo se detectan aparte.
+ALIASES = {
+    "API_ID": ("APP_ID", "TELEGRAM_API_ID"),
+    "API_HASH": ("APP_HASH", "TELEGRAM_API_HASH"),
+    "SESSION_STRING": ("SESSION", "STRING_SESSION", "PYROGRAM_SESSION", "KURIGRAM_SESSION"),
+    "PREFIX": ("PREFIJO", "CMD_PREFIX", "COMMAND_PREFIX", "HANDLER", "HNDLR"),
+    "BOT_TOKEN": ("TOKEN", "ASSISTANT_TOKEN", "BOT_API_TOKEN"),
+    "LOG_CHAT_ID": ("LOG_CHANNEL", "LOG_CHAT", "LOG_GROUP", "LOG_GROUP_ID", "LOG_CHANNEL_ID", "LOGGER_ID"),
+}
 
 RPC_ERRORS = {
     "API_ID_INVALID": "API_ID o API_HASH incorrectos: no corresponden a una app de my.telegram.org",
@@ -25,16 +39,46 @@ RPC_ERRORS = {
 }
 
 
-def find_problems():
+def _normalize(name):
+    return re.sub(r"[^A-Z0-9]", "", name.upper())
+
+
+def _env_keys():
+    path = find_dotenv()
+    return list(dotenv_values(path)) if path else []
+
+
+def _find_typos():
+    """Devuelve {nombre_mal_escrito: nombre_correcto} con las claves desconocidas del .env."""
+    typos = {}
+    for key in _env_keys():
+        if key in KNOWN:
+            continue
+        norm = _normalize(key)
+        for name in KNOWN:
+            options = [_normalize(name)] + [_normalize(a) for a in ALIASES.get(name, ())]
+            if norm in options or difflib.get_close_matches(norm, options, n=1, cutoff=0.8):
+                typos[key] = name
+                break
+    return typos
+
+
+def find_problems(typos):
+    def hint(name):
+        for wrong, right in typos.items():
+            if right == name:
+                return f" (encontré {wrong}: renómbrala a {name})"
+        return ""
+
     problems = []
 
     if not config.API_ID_RAW:
-        problems.append("API_ID: falta. Cópialo de my.telegram.org")
+        problems.append(f"API_ID: falta{hint('API_ID')}. Cópialo de my.telegram.org")
     elif not re.fullmatch(r"\d+", config.API_ID_RAW):
         problems.append("API_ID: debe ser un número, solo dígitos (sin comillas ni espacios)")
 
     if not config.API_HASH:
-        problems.append("API_HASH: falta. Cópialo de my.telegram.org")
+        problems.append(f"API_HASH: falta{hint('API_HASH')}. Cópialo de my.telegram.org")
     elif not API_HASH_RE.fullmatch(config.API_HASH):
         problems.append(
             f"API_HASH: debe tener 32 caracteres hexadecimales (tiene {len(config.API_HASH)})"
@@ -42,7 +86,7 @@ def find_problems():
 
     session = config.SESSION_STRING
     if not session:
-        problems.append(f"SESSION_STRING: falta. {SESSION_HINT}")
+        problems.append(f"SESSION_STRING: falta{hint('SESSION_STRING')}. {SESSION_HINT}")
     elif not SESSION_RE.fullmatch(session):
         problems.append(
             "SESSION_STRING: tiene caracteres no válidos (¿copiaste los acentos graves ` o espacios?)"
@@ -70,7 +114,15 @@ def find_problems():
 
 def report_problems():
     """Revisa el .env y termina el programa si hay variables faltantes o mal escritas."""
-    problems = find_problems()
+    typos = _find_typos()
+    problems = find_problems(typos)
+
+    for wrong, right in typos.items():
+        if not any(f"encontré {wrong}:" in p for p in problems):
+            log.warning(
+                "%s: nombre no reconocido, se ignora. ¿Quisiste decir %s?", wrong, right
+            )
+
     if not problems:
         return
     if not find_dotenv():
