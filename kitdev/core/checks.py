@@ -3,6 +3,7 @@
 import difflib
 import re
 
+import pyrogram
 from dotenv import dotenv_values, find_dotenv
 
 from kitdev import config
@@ -13,6 +14,8 @@ SESSION_RE = re.compile(r"[A-Za-z0-9_-]+=*")
 TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
 
 SESSION_HINT = "Genera una nueva con: python3 gen_session.py"
+
+TESTED_KURIGRAM = "2.2.26"
 
 KNOWN = ("API_ID", "API_HASH", "SESSION_STRING", "PREFIX", "BOT_TOKEN", "LOG_CHAT_ID")
 
@@ -137,3 +140,26 @@ def explain_rpc_error(error):
     code = getattr(error, "ID", "")
     reason = RPC_ERRORS.get(code, f"{code or type(error).__name__}: {error}")
     log.error("Telegram rechazó el inicio de sesión: %s", reason)
+
+
+def _version_tuple(version):
+    return tuple(int(n) for n in re.findall(r"\d+", version)[:3])
+
+
+def warn_kurigram_version():
+    current = pyrogram.__version__
+    if current == TESTED_KURIGRAM:
+        return
+    if _version_tuple(current) < _version_tuple(TESTED_KURIGRAM):
+        log.warning(
+            "Kurigram %s es antigua y algunas funciones (como .help con foto) "
+            "pueden fallar. Actualiza con: pip install -r requirements.txt",
+            current,
+        )
+    else:
+        log.warning(
+            "KitDev está probado con Kurigram %s y tienes %s. "
+            "Si algo falla, vuelve con: pip install -r requirements.txt",
+            TESTED_KURIGRAM,
+            current,
+        )

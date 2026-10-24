@@ -3,8 +3,14 @@
 import importlib
 import pkgutil
 
+from pyrogram.errors import RPCError
+
 from kitdev import plugins
-from kitdev.core.checks import report_problems
+from kitdev.core.checks import (
+    explain_rpc_error,
+    report_problems,
+    warn_kurigram_version,
+)
 from kitdev.core.logs import log, setup_logging
 
 
@@ -17,10 +23,9 @@ def load_plugins():
 def main():
     setup_logging()
     report_problems()
+    warn_kurigram_version()
 
-    from pyrogram.errors import RPCError
-
-    from kitdev.core.checks import explain_rpc_error
+    # El cliente se crea al importarlo, por eso se importa después de revisar el .env
     from kitdev.core.client import app
 
     load_plugins()

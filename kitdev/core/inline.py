@@ -60,10 +60,18 @@ async def _on_inline(client, inline_query):
         await inline_query.answer([], cache_time=0)
         return
     text, markup = build_page(0)
-    result = InlineQueryResultCachedPhoto(
-        photo_file_id=file_id, id="help", caption=text, reply_markup=markup
-    )
-    await inline_query.answer([result], cache_time=0, is_personal=True)
+    try:
+        result = InlineQueryResultCachedPhoto(
+            photo_file_id=file_id, id="help", caption=text, reply_markup=markup
+        )
+        await inline_query.answer([result], cache_time=0, is_personal=True)
+    except Exception as e:
+        log.warning(
+            "No se pudo preparar el menú con foto (¿Kurigram desactualizado? "
+            "Prueba: pip install -r requirements.txt): %s",
+            e,
+        )
+        await inline_query.answer([], cache_time=0)
 
 
 async def _on_callback(client, callback_query):
