@@ -2,10 +2,13 @@
 
 import logging
 import re
+import io
 
 from kitdev.config import LOG_CHAT_ID
 from kitdev.core import state
-from kitdev.core.assistant import add_bot_to_chat, bot_send, get_assistant
+from kitdev.core.errors import report
+from pyrogram.enums import ParseMode
+from kitdev.core.assistant import add_bot_to_chat, bot_send, bot_send_document, get_assistant
 
 log = logging.getLogger("kitdev")
 
@@ -56,26 +59,42 @@ async def get_log_chat(client):
     return chat.id
 
 
-async def send_log(client, text):
+async def send_log(client, text, document=None, html_text=False):
+    """Envía un aviso al grupo de logs, con un archivo opcional.
+
+    html_text=True indica que `text` ya viene en HTML y no hay que convertirlo.
+    """
     try:
         chat_id = await get_log_chat(client)
     except Exception as e:
-        log.warning("No se pudo obtener el grupo de logs: %s", e)
+        report(e, "grupo de logs", notify=False)
         return
 
+    body = text if html_text else _to_html(text)
     token, username = await get_assistant(client)
     if token:
         for intento in range(2):
             try:
-                await bot_send(token, chat_id, _to_html(text))
+                if document:
+                    filename, data = document
+                    await bot_send_document(token, chat_id, filename, data, body)
+                else:
+                    await bot_send(token, chat_id, body)
                 return
             except Exception as e:
                 if intento == 0:
                     await add_bot_to_chat(client, chat_id, username)
                 else:
-                    log.warning("El bot asistente no pudo enviar el log: %s", e)
+                    report(e, "envío de logs con el bot", notify=False)
 
+    options = {"parse_mode": ParseMode.HTML} if html_text else {}
     try:
-        await client.send_message(chat_id, text)
+        if document:
+            filename, data = document
+            buffer = io.BytesIO(data)
+            buffer.name = filename
+            await client.send_document(chat_id, buffer, caption=text, **options)
+        else:
+            await client.send_message(chat_id, text, **options)
     except Exception as e:
-        log.warning("No se pudo enviar el log a Telegram: %s", e)
+        report(e, "envío de logs", notify=False)

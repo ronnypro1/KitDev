@@ -13,6 +13,7 @@ from pathlib import Path
 
 from kitdev.config import BOT_TOKEN
 from kitdev.core import state
+from kitdev.core.errors import report
 
 log = logging.getLogger("kitdev")
 
@@ -75,7 +76,7 @@ async def set_avatar(client, username, avatar=None):
         if "success" not in reply.lower():
             raise RuntimeError(f"BotFather respondió: {reply[:150]}")
     except Exception as e:
-        log.warning("No se pudo poner la foto del bot: %s", e)
+        report(e, "foto del bot", notify=False)
         return False
     log.info("Foto del bot asistente: %s", avatar.name)
     return True
@@ -117,7 +118,7 @@ async def get_assistant(client):
                 log.info("Bot asistente creado: @%s", username)
                 await set_avatar(client, username)
     except Exception as e:
-        log.warning("No se pudo preparar el bot asistente: %s", e)
+        report(e, "bot asistente", notify=False)
         _cache.update(token=None, username=None)
         return None, None
     _cache.update(token=token, username=username)
@@ -129,7 +130,7 @@ async def add_bot_to_chat(client, chat_id, username):
         await client.add_chat_members(chat_id, username)
         log.info("Bot asistente @%s añadido al grupo de logs", username)
     except Exception as e:
-        log.warning("No se pudo añadir el bot al grupo: %s", e)
+        report(e, "añadir el bot al grupo", notify=False)
 
 async def enable_inline(client, username):
     """Activa el modo inline del bot con BotFather. Devuelve True si funcionó."""
@@ -140,7 +141,7 @@ async def enable_inline(client, username):
         if "success" not in reply.lower():
             raise RuntimeError(f"BotFather respondió: {reply[:150]}")
     except Exception as e:
-        log.warning("No se pudo activar el modo inline: %s", e)
+        report(e, "modo inline", notify=False)
         return False
     return True
 
@@ -178,3 +179,32 @@ async def upload_photo(token, chat_id, path):
     except Exception:
         pass
     return file_id
+
+def _send_document_request(token, chat_id, filename, data, caption):
+    boundary = secrets.token_hex(16)
+
+    def field(name, value):
+        return (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+        ).encode()
+
+    body = field("chat_id", chat_id)
+    if caption:
+        body += field("caption", caption)
+        body += field("parse_mode", "HTML")
+    body += (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="document"; '
+        f'filename="{filename}"\r\nContent-Type: text/plain\r\n\r\n'
+    ).encode()
+    body += data + f"\r\n--{boundary}--\r\n".encode()
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendDocument",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+
+async def bot_send_document(token, chat_id, filename, data, caption=None):
+    await asyncio.to_thread(_send_document_request, token, chat_id, filename, data, caption)

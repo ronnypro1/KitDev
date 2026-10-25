@@ -1,5 +1,6 @@
 # kitdev/core/welcome.py
 
+import asyncio
 import logging
 import tempfile
 import time
@@ -10,8 +11,10 @@ from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
+from kitdev.core import broadcast, users
 from kitdev.core.assistant import set_avatar
 from kitdev.core.decorators import HELP
+from kitdev.core.errors import safe
 
 log = logging.getLogger("kitdev")
 
@@ -24,7 +27,22 @@ WELCOME = (
     "Elige una opción:"
 )
 
-_ctx = {"userbot": None, "owner_id": None, "username": None, "until": 0, "started": 0}
+GUEST_WELCOME = (
+    "👋 <b>Hola, soy el asistente de KitDev</b>\n\n"
+    "Si el dueño envía un aviso, lo recibirás aquí."
+)
+
+_ctx = {
+    "userbot": None,
+    "owner_id": None,
+    "username": None,
+    "mode": None,  # None, "avatar" o "broadcast"
+    "until": 0,
+    "started": 0,
+    "bc_msg": None,
+    "running": False,
+    "task": None,
+}
 
 
 def _menu():
@@ -44,18 +62,24 @@ def _menu():
     )
 
 
-def _cancel():
-    return InlineKeyboardMarkup(
-        [[InlineKeyboardButton("✖ Cancelar", callback_data="avatar:cancel")]]
-    )
+def _cancel(data):
+    return InlineKeyboardMarkup([[InlineKeyboardButton("✖ Cancelar", callback_data=data)]])
+
+
+def _stop():
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⛔ Detener", callback_data="bc:stop")]])
 
 
 def _is_owner(user):
     return user is not None and user.id == _ctx["owner_id"]
 
 
-def _waiting():
-    return time.time() < _ctx["until"]
+def _mode():
+    return _ctx["mode"] if time.time() < _ctx["until"] else None
+
+
+def _reset_wait():
+    _ctx.update(mode=None, until=0, bc_msg=None)
 
 
 def _uptime():
@@ -67,7 +91,7 @@ def _uptime():
 
 async def _stats_text():
     me = await _ctx["userbot"].get_me()
-    name = " ".join(filter(None, [me.first_name, me.last_name])).strip()[:25] or "sin nombre"
+    name = " ".join(filter(None, [me.first_name, me.last_name])).strip()[:20] or "sin nombre"
     username = f"@{me.username}" if me.username else "sin username"
     phone = f"+{me.phone_number.lstrip('+')}" if me.phone_number else "oculto"
     premium = "sí" if me.is_premium else "no"
@@ -78,18 +102,25 @@ async def _stats_text():
         f"📱 {phone}\n"
         f"⭐ Premium: {premium}\n"
         f"⏱ Activo: {_uptime()}\n"
-        f"🧩 {len(HELP)} comandos · KitDev v{__version__}"
+        f"👥 Usuarios: {users.count()}\n"
+        f"🧩 {len(HELP)} comandos · v{__version__}"
     )
     return text[:ALERT_LIMIT]
 
 
+# ---------- /start y menú ----------
+
+@safe("asistente /start", reply=None)
 async def _on_start(client, message):
     if not _is_owner(message.from_user):
-        await message.reply_text("Este bot es de uso privado.")
+        if message.from_user:
+            users.add(message.from_user)
+        await message.reply_text(GUEST_WELCOME)
         return
+    _reset_wait()
     await message.reply_text(WELCOME, reply_markup=_menu())
 
-
+@safe("menú del asistente", reply="alert")
 async def _on_menu(client, callback_query):
     if not _is_owner(callback_query.from_user):
         await callback_query.answer("Este bot es de uso privado.", show_alert=True)
@@ -102,35 +133,35 @@ async def _on_menu(client, callback_query):
             log.warning("No se pudieron cargar las estadísticas: %s", e)
             text = "No se pudieron cargar las estadísticas."
         await callback_query.answer(text, show_alert=True)
-        return
-    await callback_query.answer("🚧 Próximamente")
+    elif action == "broadcast":
+        await _ask_broadcast(callback_query)
+    else:
+        await callback_query.answer("🚧 Próximamente")
 
 
-async def _on_callback(client, callback_query):
+# ---------- cambio de foto ----------
+
+@safe("cambio de foto", reply="alert")
+async def _on_avatar(client, callback_query):
     if not _is_owner(callback_query.from_user):
         await callback_query.answer("Este bot es de uso privado.", show_alert=True)
         return
     action = callback_query.data.split(":", 1)[1]
     if action == "change":
-        _ctx["until"] = time.time() + WAIT_SECONDS
+        _ctx.update(mode="avatar", until=time.time() + WAIT_SECONDS, bc_msg=None)
         await callback_query.edit_message_text(
             "📷 <b>Envíame la nueva foto</b>\n\n"
             "Mándala como <b>foto normal</b>, no como archivo. Tienes 5 minutos.",
-            reply_markup=_cancel(),
+            reply_markup=_cancel("avatar:cancel"),
         )
     else:
-        _ctx["until"] = 0
+        _reset_wait()
         await callback_query.edit_message_text(WELCOME, reply_markup=_menu())
     await callback_query.answer()
 
 
-async def _on_photo(client, message):
-    if not _is_owner(message.from_user):
-        return
-    if not _waiting():
-        await message.reply_text("Pulsa /start y el botón para cambiar la foto.")
-        return
-    _ctx["until"] = 0
+async def _apply_photo(message):
+    _reset_wait()
     status = await message.reply_text("⏳ Procesando la foto...")
     path = None
     ok = False
@@ -150,9 +181,123 @@ async def _on_photo(client, message):
     )
 
 
-async def _on_document(client, message):
-    if _is_owner(message.from_user) and _waiting():
-        await message.reply_text("Envíala como <b>foto normal</b>, no como archivo.")
+# ---------- broadcast ----------
+
+
+async def _ask_broadcast(callback_query):
+    if _ctx["running"]:
+        await callback_query.answer("Ya hay un broadcast en curso.", show_alert=True)
+        return
+    total = users.count()
+    if total == 0:
+        await callback_query.answer(
+            "Aún no hay usuarios que hayan iniciado el bot.", show_alert=True
+        )
+        return
+    _ctx.update(mode="broadcast", until=time.time() + WAIT_SECONDS, bc_msg=None)
+    await callback_query.edit_message_text(
+        f"📻 <b>Broadcast a {total} usuarios</b>\n\n"
+        "Envíame el mensaje que quieres difundir (texto, foto, etc.). "
+        "Antes de enviarlo te pediré confirmación. Tienes 5 minutos.",
+        reply_markup=_cancel("bc:cancel"),
+    )
+    await callback_query.answer()
+
+
+async def _confirm_broadcast(message):
+    _ctx.update(mode=None, until=0, bc_msg=message.id)
+    await message.reply_text(
+        f"¿Enviar este mensaje a <b>{users.count()}</b> usuarios?",
+        reply_markup=InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton("✅ Enviar", callback_data="bc:go"),
+                    InlineKeyboardButton("✖ Cancelar", callback_data="bc:cancel"),
+                ]
+            ]
+        ),
+    )
+
+
+async def _run_broadcast(bot, status, message_id):
+    async def progress(done, total, sent, blocked, failed):
+        try:
+            await status.edit_text(
+                f"📤 <b>Enviando...</b> {done}/{total}\n"
+                f"✔ {sent} · 🚫 {blocked} · ⚠ {failed}",
+                reply_markup=_stop(),
+            )
+        except Exception:
+            pass
+
+    try:
+        sent, blocked, failed, stopped = await broadcast.run(
+            bot, _ctx["owner_id"], message_id, progress
+        )
+        title = "⛔ <b>Broadcast detenido</b>" if stopped else "✅ <b>Broadcast terminado</b>"
+        text = (
+            f"{title}\n\n"
+            f"✔ Enviados: {sent}\n"
+            f"🚫 Bloqueados: {blocked}\n"
+            f"⚠ Fallidos: {failed}"
+        )
+        log.info(
+            "Broadcast: %d enviados, %d bloqueados, %d fallidos", sent, blocked, failed
+        )
+    except Exception as e:
+        log.warning("El broadcast falló: %s", e)
+        text = "❌ El broadcast falló. Revisa la consola."
+    finally:
+        _ctx["running"] = False
+    try:
+        await status.edit_text(text, reply_markup=_menu())
+    except Exception as e:
+        log.warning("No se pudo mostrar el resultado del broadcast: %s", e)
+
+@safe("broadcast", reply="alert")
+async def _on_broadcast(client, callback_query):
+    if not _is_owner(callback_query.from_user):
+        await callback_query.answer("Este bot es de uso privado.", show_alert=True)
+        return
+    action = callback_query.data.split(":", 1)[1]
+    if action == "go":
+        message_id = _ctx["bc_msg"]
+        if _ctx["running"] or not message_id:
+            await callback_query.answer("No hay un mensaje pendiente.", show_alert=True)
+            return
+        _ctx.update(bc_msg=None, running=True)
+        await callback_query.edit_message_text(
+            "📤 <b>Enviando...</b>", reply_markup=_stop()
+        )
+        _ctx["task"] = asyncio.create_task(
+            _run_broadcast(client, callback_query.message, message_id)
+        )
+        await callback_query.answer()
+    elif action == "stop":
+        broadcast.request_stop()
+        await callback_query.answer("Deteniendo...")
+    else:
+        _reset_wait()
+        await callback_query.edit_message_text(WELCOME, reply_markup=_menu())
+        await callback_query.answer()
+
+
+# ---------- mensajes privados del dueño ----------
+
+@safe("mensaje privado", reply="reply")
+async def _on_private(client, message):
+    if not _is_owner(message.from_user):
+        return
+    mode = _mode()
+    if mode == "broadcast":
+        await _confirm_broadcast(message)
+    elif mode == "avatar":
+        if message.photo:
+            await _apply_photo(message)
+        elif message.document:
+            await message.reply_text("Envíala como <b>foto normal</b>, no como archivo.")
+    elif message.photo:
+        await message.reply_text("Pulsa /start y el botón para cambiar la foto.")
 
 
 def register(bot, userbot, owner_id, username):
@@ -160,11 +305,16 @@ def register(bot, userbot, owner_id, username):
         userbot=userbot,
         owner_id=owner_id,
         username=username,
+        mode=None,
         until=0,
         started=time.time(),
+        bc_msg=None,
+        running=False,
     )
     bot.add_handler(MessageHandler(_on_start, filters.command("start") & filters.private))
-    bot.add_handler(MessageHandler(_on_photo, filters.photo & filters.private))
-    bot.add_handler(MessageHandler(_on_document, filters.document & filters.private))
-    bot.add_handler(CallbackQueryHandler(_on_callback, filters.regex(r"^avatar:")))
+    bot.add_handler(
+        MessageHandler(_on_private, filters.private & ~filters.command("start"))
+    )
+    bot.add_handler(CallbackQueryHandler(_on_avatar, filters.regex(r"^avatar:")))
     bot.add_handler(CallbackQueryHandler(_on_menu, filters.regex(r"^menu:")))
+    bot.add_handler(CallbackQueryHandler(_on_broadcast, filters.regex(r"^bc:")))

@@ -6,8 +6,9 @@ from pyrogram import Client
 
 from kitdev import __version__
 from kitdev.config import API_HASH, API_ID, SESSION_STRING
-from kitdev.core.logs import log, send_log
 from kitdev.core.emoji import set_premium
+from kitdev.core.errors import safe_call, set_notifier
+from kitdev.core.logs import log, send_log
 
 # Caracteres que parecen espacios pero no se ven (relleno de Hangul, braille vacío)
 INVISIBLE = {"\u3164", "\u115f", "\u1160", "\uffa0", "\u2800"}
@@ -41,10 +42,11 @@ class KitClient(Client):
             "Emojis premium: %s",
             "activados" if me.is_premium else "desactivados (la cuenta no tiene Premium)",
         )
+        set_notifier(lambda text, document=None: send_log(self, text, document, html_text=True))
         await send_log(self, f"✅ **KitDev v{__version__} iniciado**")
         from kitdev.core.inline import start_bot
 
-        await start_bot(self)
+        await safe_call("bot asistente", start_bot(self))
         return self
 
     async def stop(self, *args, **kwargs):
@@ -52,7 +54,7 @@ class KitClient(Client):
 
         log.info("Deteniendo KitDev...")
         await send_log(self, "🛑 **KitDev detenido**")
-        await stop_bot()
+        await safe_call("detener el asistente", stop_bot())
         return await super().stop(*args, **kwargs)
 
 

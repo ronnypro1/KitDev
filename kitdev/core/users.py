@@ -1,0 +1,82 @@
+# kitdev/core/users.py
+
+import os
+import sqlite3
+import time
+from pathlib import Path
+
+DB_FILE = Path("data/kitdev.sqlite3")
+
+_conn = None
+
+
+def _db():
+    global _conn
+    if _conn is None:
+        DB_FILE.parent.mkdir(exist_ok=True)
+        _conn = sqlite3.connect(DB_FILE)
+        _conn.execute("PRAGMA journal_mode=WAL")
+        _conn.execute(
+            "CREATE TABLE IF NOT EXISTS users ("
+            "user_id INTEGER PRIMARY KEY, "
+            "first_name TEXT, "
+            "username TEXT, "
+            "joined_at INTEGER NOT NULL, "
+            "blocked INTEGER NOT NULL DEFAULT 0)"
+        )
+        _conn.commit()
+        try:
+            os.chmod(DB_FILE, 0o600)
+        except OSError:
+            pass
+    return _conn
+
+
+def add(user):
+    """Registra a un usuario que inició el bot. Devuelve True si es nuevo."""
+    db = _db()
+    cursor = db.execute(
+        "INSERT OR IGNORE INTO users (user_id, first_name, username, joined_at) "
+        "VALUES (?, ?, ?, ?)",
+        (user.id, user.first_name, user.username, int(time.time())),
+    )
+    is_new = cursor.rowcount == 1
+    if not is_new:
+        # Ya existía: actualiza sus datos y lo reactiva (volvió a iniciar el bot)
+        db.execute(
+            "UPDATE users SET first_name = ?, username = ?, blocked = 0 WHERE user_id = ?",
+            (user.first_name, user.username, user.id),
+        )
+    db.commit()
+    return is_new
+
+
+def count(active_only=True):
+    where = " WHERE blocked = 0" if active_only else ""
+    return _db().execute(f"SELECT COUNT(*) FROM users{where}").fetchone()[0]
+
+
+def iter_ids(batch=1000):
+    """Devuelve los IDs activos por tandas, sin cargarlos todos en memoria."""
+    last = 0
+    while True:
+        rows = (
+            _db()
+            .execute(
+                "SELECT user_id FROM users WHERE blocked = 0 AND user_id > ? "
+                "ORDER BY user_id LIMIT ?",
+                (last, batch),
+            )
+            .fetchall()
+        )
+        if not rows:
+            return
+        for (user_id,) in rows:
+            yield user_id
+        last = rows[-1][0]
+
+
+def mark_blocked(user_id):
+    db = _db()
+    db.execute("UPDATE users SET blocked = 1 WHERE user_id = ?", (user_id,))
+    db.commit()

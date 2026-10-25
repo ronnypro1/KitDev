@@ -8,12 +8,11 @@ from dotenv import dotenv_values, find_dotenv
 
 from kitdev import config
 from kitdev.core.logs import log
+from kitdev.core.errors import SESSION_HINT, explain
 
 API_HASH_RE = re.compile(r"[0-9a-fA-F]{32}")
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]+=*")
 TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
-
-SESSION_HINT = "Genera una nueva con: python3 gen_session.py"
 
 TESTED_KURIGRAM = "2.2.26"
 
@@ -28,17 +27,6 @@ ALIASES = {
     "PREFIX": ("PREFIJO", "CMD_PREFIX", "COMMAND_PREFIX", "HANDLER", "HNDLR"),
     "BOT_TOKEN": ("TOKEN", "ASSISTANT_TOKEN", "BOT_API_TOKEN"),
     "LOG_CHAT_ID": ("LOG_CHANNEL", "LOG_CHAT", "LOG_GROUP", "LOG_GROUP_ID", "LOG_CHANNEL_ID", "LOGGER_ID"),
-}
-
-RPC_ERRORS = {
-    "API_ID_INVALID": "API_ID o API_HASH incorrectos: no corresponden a una app de my.telegram.org",
-    "AUTH_KEY_UNREGISTERED": f"La SESSION_STRING ya no es válida (se cerró o se copió mal). {SESSION_HINT}",
-    "AUTH_KEY_INVALID": f"La SESSION_STRING no es válida. {SESSION_HINT}",
-    "SESSION_REVOKED": f"La sesión se cerró desde Telegram. {SESSION_HINT}",
-    "SESSION_EXPIRED": f"La sesión expiró. {SESSION_HINT}",
-    "AUTH_KEY_DUPLICATED": f"La misma sesión se usa en dos lugares a la vez. Usa una sesión por instalación. {SESSION_HINT}",
-    "USER_DEACTIVATED": "La cuenta de Telegram está desactivada",
-    "USER_DEACTIVATED_BAN": "Telegram baneó esta cuenta",
 }
 
 
@@ -137,9 +125,7 @@ def report_problems():
 
 
 def explain_rpc_error(error):
-    code = getattr(error, "ID", "")
-    reason = RPC_ERRORS.get(code, f"{code or type(error).__name__}: {error}")
-    log.error("Telegram rechazó el inicio de sesión: %s", reason)
+    log.error("Telegram rechazó el inicio de sesión: %s", explain(error))
 
 
 def _version_tuple(version):
