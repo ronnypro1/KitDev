@@ -16,16 +16,19 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.core import broadcast, settings, users
-from kitdev.core.assistant import bot_api, get_assistant, set_avatar
+from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import safe
 from kitdev.core.logs import get_log_chat
+from collections import deque
 
 log = logging.getLogger("kitdev")
 
 WAIT_SECONDS = 300
 ALERT_LIMIT = 190  # Telegram corta los avisos a 200 caracteres
 ACK_EVERY = 60  # segundos mínimos entre confirmaciones al mismo usuario
+RATE_LIMIT = 5  # mensajes que un usuario puede enviar...
+RATE_WINDOW = 60  # ...cada tantos segundos
 MAX_MEDIA = 20 * 1024 * 1024
 MEDIA_DIR = Path("data/media")
 MEDIA_TYPES = ("photo", "animation", "video")
@@ -52,6 +55,8 @@ _ctx = {
     "running": False,
     "task": None,
     "acks": {},
+    "hits": {},
+    "flood": {},
 }
 
 
@@ -243,6 +248,19 @@ def _should_ack(user_id):
     _ctx["acks"][user_id] = now
     return True
 
+def _rate_state(user_id):
+    """Devuelve 'ok', 'limit' (primer exceso: hay que avisar) o 'ignore' (exceso ya avisado)."""
+    now = time.time()
+    hits = _ctx["hits"].setdefault(user_id, deque())
+    while hits and now - hits[0] > RATE_WINDOW:
+        hits.popleft()
+    if len(hits) < RATE_LIMIT:
+        hits.append(now)
+        return "ok"
+    if now - _ctx["flood"].get(user_id, 0) > RATE_WINDOW:
+        _ctx["flood"][user_id] = now
+        return "limit"
+    return "ignore"
 
 async def _owner_name():
     if _ctx["owner_name"] is None:
@@ -659,13 +677,28 @@ async def _pm_destination():
 async def _on_guest(client, message):
     """Mensaje de alguien que no es el dueño: se reenvía al dueño si el PM Bot está activo."""
     user = message.from_user
+    if users.is_banned(user.id):
+        return
     if not settings.get("pm_enabled"):
         if _should_ack(user.id):
             await message.reply_text("ℹ️ Este bot no recibe mensajes por ahora.")
         return
-    users.add(user)
+    rate = _rate_state(user.id)
+    if rate == "ignore":
+        return
     token, _ = await get_assistant(_ctx["userbot"])
     destination = await _pm_destination()
+    if rate == "limit":
+        await message.reply_text("⏳ Vas muy rápido. Espera un momento antes de escribir otra vez.")
+        name = html.escape(user.first_name or "Alguien")
+        await bot_send(
+            token,
+            destination,
+            f"⚠️ <b>{name}</b> (<code>{user.id}</code>) está enviando muchos mensajes. "
+            "Responde <code>/ban</code> a uno de sus mensajes para bloquearlo.",
+        )
+        return
+    users.add(user)
     result = await bot_api(
         token,
         "forwardMessage",
@@ -691,6 +724,16 @@ async def _is_pm_reply(_, __, message):
 async def _on_pm_reply(client, message):
     """El dueño responde a un mensaje reenviado: se entrega a quien lo escribió."""
     user_id = users.find_pm(message.chat.id, message.reply_to_message.id)
+    command = (message.text or "").strip().lower()
+    if command in ("/ban", "/unban"):
+        banned = command == "/ban"
+        users.set_banned(user_id, banned)
+        await message.reply_text(
+            "🚫 Usuario bloqueado: ya no recibirás sus mensajes."
+            if banned
+            else "✅ Usuario desbloqueado."
+        )
+        return
     token, _ = await get_assistant(_ctx["userbot"])
     try:
         await bot_api(

@@ -33,6 +33,10 @@ def _db():
             "created_at INTEGER NOT NULL, "
             "PRIMARY KEY (chat_id, message_id))"
         )
+        try:
+            _conn.execute("ALTER TABLE users ADD COLUMN banned INTEGER NOT NULL DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass  # la columna ya existe
         _conn.execute(
             "DELETE FROM pm_map WHERE created_at < ?",
             (int(time.time()) - PM_KEEP_DAYS * 86400,),
@@ -116,3 +120,19 @@ def find_pm(chat_id, message_id):
         .fetchone()
     )
     return row[0] if row else None
+
+def set_banned(user_id, banned=True):
+    db = _db()
+    db.execute(
+        "UPDATE users SET banned = ? WHERE user_id = ?", (1 if banned else 0, user_id)
+    )
+    db.commit()
+
+
+def is_banned(user_id):
+    row = (
+        _db()
+        .execute("SELECT banned FROM users WHERE user_id = ?", (user_id,))
+        .fetchone()
+    )
+    return bool(row and row[0])
