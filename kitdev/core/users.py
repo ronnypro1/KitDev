@@ -51,6 +51,8 @@ def _db():
 
 def add(user):
     """Registra a un usuario que inició el bot. Devuelve True si es nuevo."""
+    if getattr(user, "is_bot", False):
+        return False
     db = _db()
     cursor = db.execute(
         "INSERT OR IGNORE INTO users (user_id, first_name, username, joined_at) "

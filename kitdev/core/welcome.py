@@ -677,7 +677,7 @@ async def _pm_destination():
 async def _on_guest(client, message):
     """Mensaje de alguien que no es el dueño: se reenvía al dueño si el PM Bot está activo."""
     user = message.from_user
-    if users.is_banned(user.id):
+    if user.is_bot or message.outgoing or users.is_banned(user.id):
         return
     if not settings.get("pm_enabled"):
         if _should_ack(user.id):
@@ -765,7 +765,12 @@ def register(bot, userbot, owner_id, username):
     )
     owner = filters.create(lambda _, __, m: _is_owner(m.from_user))
     guest = filters.create(
-        lambda _, __, m: m.from_user is not None and not _is_owner(m.from_user)
+        lambda _, __, m: (
+            m.from_user is not None
+            and not m.from_user.is_bot
+            and not m.outgoing
+            and not _is_owner(m.from_user)
+        )
     )
     pm_reply = filters.create(_is_pm_reply)
 
@@ -775,7 +780,10 @@ def register(bot, userbot, owner_id, username):
         MessageHandler(_on_private, filters.private & owner & ~filters.command("start"))
     )
     bot.add_handler(
-        MessageHandler(_on_guest, filters.private & guest & ~filters.command("start"))
+        MessageHandler(
+            _on_guest,
+            filters.private & filters.incoming & guest & ~filters.command("start"),
+        )
     )
     bot.add_handler(CallbackQueryHandler(_on_avatar, filters.regex(r"^avatar:")))
     bot.add_handler(CallbackQueryHandler(_on_menu, filters.regex(r"^menu:")))
