@@ -707,8 +707,7 @@ async def _on_guest(client, message):
         message_id=message.id,
     )
     users.link_pm(destination, result["result"]["message_id"], user.id)
-    if _should_ack(user.id):
-        await message.reply_text("✅ Enviado")
+    await message.reply_text("✅ Enviado")
 
 
 async def _is_pm_reply(_, __, message):
