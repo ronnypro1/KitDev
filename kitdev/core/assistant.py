@@ -208,3 +208,5 @@ def _send_document_request(token, chat_id, filename, data, caption):
 
 async def bot_send_document(token, chat_id, filename, data, caption=None):
     await asyncio.to_thread(_send_document_request, token, chat_id, filename, data, caption)
+
+bot_api = _api

@@ -1,9 +1,13 @@
 # kitdev/core/welcome.py
 
 import asyncio
+import html
+import json
 import logging
+import re
 import tempfile
 import time
+import urllib.error
 from pathlib import Path
 
 from pyrogram import filters
@@ -11,63 +15,187 @@ from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import broadcast, users
-from kitdev.core.assistant import set_avatar
+from kitdev.core import broadcast, settings, users
+from kitdev.core.assistant import bot_api, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import safe
+from kitdev.core.logs import get_log_chat
 
 log = logging.getLogger("kitdev")
 
 WAIT_SECONDS = 300
 ALERT_LIMIT = 190  # Telegram corta los avisos a 200 caracteres
+ACK_EVERY = 60  # segundos mínimos entre confirmaciones al mismo usuario
+MAX_MEDIA = 20 * 1024 * 1024
+MEDIA_DIR = Path("data/media")
+MEDIA_TYPES = ("photo", "animation", "video")
+MEDIA_EXT = {"photo": ".jpg", "animation": ".mp4", "video": ".mp4"}
+MEDIA_NAME = {"photo": "foto", "animation": "GIF", "video": "video"}
+CUSTOM_EMOJI = re.compile(r'<emoji id="\d+">(.*?)</emoji>', re.S)
 
 WELCOME = (
     "👋 <b>Hola, soy el asistente de KitDev</b>\n\n"
     "Publico los logs de tu userbot y muestro el menú de <code>.help</code>.\n\n"
     "Elige una opción:"
 )
-
-GUEST_WELCOME = (
-    "👋 <b>Hola, soy el asistente de KitDev</b>\n\n"
-    "Si el dueño envía un aviso, lo recibirás aquí."
-)
+SETTINGS_TEXT = "⚙️ <b>Ajustes</b>\n\nElige una opción:"
 
 _ctx = {
     "userbot": None,
     "owner_id": None,
     "username": None,
-    "mode": None,  # None, "avatar" o "broadcast"
+    "owner_name": None,
+    "mode": None,  # avatar, broadcast, welcome_text, welcome_media, alive_text, alive_media
     "until": 0,
     "started": 0,
     "bc_msg": None,
     "running": False,
     "task": None,
+    "acks": {},
 }
+
+
+# ---------- teclados ----------
+
+
+def _btn(text, data):
+    return InlineKeyboardButton(text, callback_data=data)
 
 
 def _menu():
     return InlineKeyboardMarkup(
         [
-            [
-                InlineKeyboardButton("🌐 Idioma", callback_data="menu:language"),
-                InlineKeyboardButton("⚙️ Ajustes", callback_data="menu:settings"),
-            ],
-            [
-                InlineKeyboardButton("✨ Stats", callback_data="menu:stats"),
-                InlineKeyboardButton("📻 Broadcast", callback_data="menu:broadcast"),
-            ],
-            [InlineKeyboardButton("🌎 Zona horaria", callback_data="menu:timezone")],
-            [InlineKeyboardButton("🖼 Cambiar foto del bot", callback_data="avatar:change")],
+            [_btn("🌐 Idioma", "menu:language"), _btn("⚙️ Ajustes", "menu:settings")],
+            [_btn("✨ Stats", "menu:stats"), _btn("📻 Broadcast", "menu:broadcast")],
+            [_btn("🌎 Zona horaria", "menu:timezone")],
+            [_btn("🖼 Cambiar foto del bot", "avatar:change")],
         ]
     )
 
 
 def _cancel(data):
-    return InlineKeyboardMarkup([[InlineKeyboardButton("✖ Cancelar", callback_data=data)]])
+    return InlineKeyboardMarkup([[_btn("✖ Cancelar", data)]])
 
 
 def _stop():
-    return InlineKeyboardMarkup([[InlineKeyboardButton("⛔ Detener", callback_data="bc:stop")]])
+    return InlineKeyboardMarkup([[_btn("⛔ Detener", "bc:stop")]])
+
+
+def _settings_menu():
+    return InlineKeyboardMarkup(
+        [
+            [_btn("💬 PM Bot", "set:pm"), _btn("🟢 Alive", "set:alive")],
+            [_btn("« Atrás", "menu:home")],
+        ]
+    )
+
+
+def _pm_menu():
+    where = "chat del bot" if settings.get("pm_mode") == "bot" else "grupo de logs"
+    return InlineKeyboardMarkup(
+        [
+            [_btn("🟢 Activar", "set:pm:on"), _btn("🔴 Desactivar", "set:pm:off")],
+            [_btn(f"📍 Recibir en: {where}", "set:pm:mode")],
+            [
+                _btn("👋 Mensaje de bienvenida", "set:pm:welcome"),
+                _btn("🖼 Media de bienvenida", "set:pm:media"),
+            ],
+            [_btn("👁 Vista previa", "set:pm:preview")],
+            [_btn("« Atrás", "set:home")],
+        ]
+    )
+
+
+def _alive_menu():
+    return InlineKeyboardMarkup(
+        [
+            [_btn("📝 Texto", "set:alive:text"), _btn("🎞 Media", "set:alive:media")],
+            [_btn("🗑 Borrar media", "set:alive:delmedia")],
+            [_btn("« Atrás", "set:home")],
+        ]
+    )
+
+
+def _prompt_keyboard(back, reset=None, reset_label="↩ Restablecer"):
+    row = []
+    if reset:
+        row.append(_btn(reset_label, reset))
+    row.append(_btn("✖ Cancelar", back))
+    return InlineKeyboardMarkup([row])
+
+
+# ---------- textos ----------
+
+
+def _pm_text():
+    on = settings.get("pm_enabled")
+    where = "el chat de este bot" if settings.get("pm_mode") == "bot" else "el grupo de logs"
+    return (
+        "💬 <b>PM Bot</b>\n\n"
+        "Quien escriba a este bot podrá hablar contigo. Sus mensajes te llegan y tú le "
+        "respondes <b>respondiendo al mensaje</b> (opción «Responder»).\n\n"
+        f"Estado: {'✅ activado' if on else '❌ desactivado'}\n"
+        f"Recibes los mensajes en: {where}"
+    )
+
+
+def _media_label(key):
+    media = settings.get(key)
+    return MEDIA_NAME[media["type"]] if media else "ninguna"
+
+
+def _alive_status():
+    text = "personalizado" if settings.get("alive_text") else "por defecto"
+    return (
+        "🟢 <b>Alive</b>\n\n"
+        "Personaliza lo que muestra <code>.alive</code>.\n\n"
+        f"Texto: {text}\n"
+        f"Media: {_media_label('alive_media')}"
+    )
+
+
+def _welcome_prompt():
+    return (
+        "👋 <b>Mensaje de bienvenida</b>\n\n"
+        "Envíame el mensaje que verá quien inicie el bot. Admite el formato de Telegram.\n\n"
+        "Puedes usar <code>{me}</code> (tu nombre) y <code>{mention}</code> "
+        "(mención de quien inicia el bot).\n\n"
+        "Tienes 5 minutos."
+    )
+
+
+def _alive_prompt():
+    example = re.sub(r"</?(b|code)>", "", settings.DEFAULT_ALIVE)
+    return (
+        "📝 <b>Texto de .alive</b>\n\n"
+        "Envíame el nuevo texto. Admite el formato de Telegram.\n\n"
+        "<b>Variables:</b> <code>{uptime}</code> <code>{python}</code> <code>{kurigram}</code> "
+        "<code>{version}</code> <code>{name}</code> <code>{username}</code>\n\n"
+        "<b>Emojis</b> (premium si tu cuenta tiene Telegram Premium, normales si no): "
+        "<code>{e:alive}</code> <code>{e:uptime}</code> <code>{e:python}</code> "
+        "<code>{e:kurigram}</code>\n\n"
+        f"Texto por defecto:\n<pre>{html.escape(example)}</pre>\n\n"
+        "Tienes 5 minutos."
+    )
+
+
+def _media_prompt(title):
+    return (
+        f"🖼 <b>{title}</b>\n\n"
+        "Envíame una <b>foto, video o GIF</b> (normal, no como archivo). "
+        "Máximo 20 MB. Tienes 5 minutos."
+    )
+
+
+def _default_welcome():
+    if settings.get("pm_enabled"):
+        extra = "Escríbeme aquí y le haré llegar tu mensaje."
+    else:
+        extra = "Si el dueño envía un aviso, lo recibirás aquí."
+    return f"👋 <b>Hola {{mention}}, soy el asistente de {{me}}</b>\n\n{extra}"
+
+
+# ---------- utilidades ----------
 
 
 def _is_owner(user):
@@ -76,6 +204,10 @@ def _is_owner(user):
 
 def _mode():
     return _ctx["mode"] if time.time() < _ctx["until"] else None
+
+
+def _wait_for(mode):
+    _ctx.update(mode=mode, until=time.time() + WAIT_SECONDS, bc_msg=None)
 
 
 def _reset_wait():
@@ -87,6 +219,47 @@ def _uptime():
     days, rest = divmod(seconds, 86400)
     hours, rest = divmod(rest, 3600)
     return f"{days}d {hours}h {rest // 60}m"
+
+
+async def _edit(callback_query, text, markup):
+    try:
+        await callback_query.edit_message_text(text, reply_markup=markup)
+    except Exception as e:
+        if getattr(e, "ID", "") != "MESSAGE_NOT_MODIFIED":
+            raise
+
+
+def _api_error(error):
+    try:
+        return json.loads(error.read()).get("description", str(error))
+    except Exception:
+        return str(error)
+
+
+def _should_ack(user_id):
+    now = time.time()
+    if now - _ctx["acks"].get(user_id, 0) < ACK_EVERY:
+        return False
+    _ctx["acks"][user_id] = now
+    return True
+
+
+async def _owner_name():
+    if _ctx["owner_name"] is None:
+        me = await _ctx["userbot"].get_me()
+        name = " ".join(filter(None, [me.first_name, me.last_name])).strip()
+        _ctx["owner_name"] = name[:40] or "el dueño"
+    return _ctx["owner_name"]
+
+
+def _drop_media(key):
+    media = settings.get(key)
+    if media:
+        try:
+            Path(media["path"]).unlink(missing_ok=True)
+        except OSError:
+            pass
+    settings.reset(key)
 
 
 async def _stats_text():
@@ -108,17 +281,49 @@ async def _stats_text():
     return text[:ALERT_LIMIT]
 
 
-# ---------- /start y menú ----------
+# ---------- bienvenida ----------
+
+
+async def _render_welcome(user):
+    template = settings.get("welcome_text") or _default_welcome()
+    guest = html.escape(user.first_name or "amigo")
+    mention = f'<a href="tg://user?id={user.id}">{guest}</a>'
+    text = template.replace("{me}", html.escape(await _owner_name()))
+    text = text.replace("{mention}", mention)
+    # El bot no puede enviar emojis premium: se deja el emoji normal
+    return CUSTOM_EMOJI.sub(r"\1", text)
+
+
+async def _send_welcome(message, user):
+    text = await _render_welcome(user)
+    media = settings.get("welcome_media")
+    if media and Path(media["path"]).exists():
+        senders = {
+            "photo": message.reply_photo,
+            "video": message.reply_video,
+            "animation": message.reply_animation,
+        }
+        sender = senders[media["type"]]
+        if len(text) <= 1000:
+            await sender(media["path"], caption=text)
+            return
+        await sender(media["path"])
+    await message.reply_text(text)
+
+
+# ---------- /start y menú principal ----------
+
 
 @safe("asistente /start", reply=None)
 async def _on_start(client, message):
     if not _is_owner(message.from_user):
         if message.from_user:
             users.add(message.from_user)
-        await message.reply_text(GUEST_WELCOME)
+            await _send_welcome(message, message.from_user)
         return
     _reset_wait()
     await message.reply_text(WELCOME, reply_markup=_menu())
+
 
 @safe("menú del asistente", reply="alert")
 async def _on_menu(client, callback_query):
@@ -135,11 +340,152 @@ async def _on_menu(client, callback_query):
         await callback_query.answer(text, show_alert=True)
     elif action == "broadcast":
         await _ask_broadcast(callback_query)
+    elif action == "settings":
+        _reset_wait()
+        await _edit(callback_query, SETTINGS_TEXT, _settings_menu())
+        await callback_query.answer()
+    elif action == "home":
+        _reset_wait()
+        await _edit(callback_query, WELCOME, _menu())
+        await callback_query.answer()
     else:
         await callback_query.answer("🚧 Próximamente")
 
 
-# ---------- cambio de foto ----------
+# ---------- ajustes: PM Bot y Alive ----------
+
+
+async def _pm(callback_query, action):
+    toast = None
+    if action == "on":
+        settings.put("pm_enabled", True)
+        toast = "PM Bot activado"
+    elif action == "off":
+        settings.put("pm_enabled", False)
+        toast = "PM Bot desactivado"
+    elif action == "mode":
+        new = "log" if settings.get("pm_mode") == "bot" else "bot"
+        settings.put("pm_mode", new)
+        toast = "Recibirás los mensajes en el grupo de logs" if new == "log" else (
+            "Recibirás los mensajes en el chat del bot"
+        )
+    elif action == "welcome":
+        _wait_for("welcome_text")
+        await _edit(
+            callback_query,
+            _welcome_prompt(),
+            _prompt_keyboard("set:pm", "set:pm:welcome_reset"),
+        )
+        return None
+    elif action == "welcome_reset":
+        settings.reset("welcome_text")
+        toast = "Bienvenida restablecida"
+    elif action == "media":
+        _wait_for("welcome_media")
+        await _edit(
+            callback_query,
+            _media_prompt("Media de bienvenida"),
+            _prompt_keyboard("set:pm", "set:pm:media_delete", "🗑 Eliminar media"),
+        )
+        return None
+    elif action == "media_delete":
+        _drop_media("welcome_media")
+        toast = "Media eliminada"
+    elif action == "preview":
+        await _send_welcome(callback_query.message, callback_query.from_user)
+        return "Vista previa enviada"
+    await _edit(callback_query, _pm_text(), _pm_menu())
+    return toast
+
+
+async def _alive(callback_query, action):
+    toast = None
+    if action == "text":
+        _wait_for("alive_text")
+        await _edit(
+            callback_query,
+            _alive_prompt(),
+            _prompt_keyboard("set:alive", "set:alive:text_reset"),
+        )
+        return None
+    if action == "text_reset":
+        settings.reset("alive_text")
+        toast = "Texto restablecido"
+    elif action == "media":
+        _wait_for("alive_media")
+        await _edit(
+            callback_query,
+            _media_prompt("Media de .alive"),
+            _prompt_keyboard("set:alive", "set:alive:delmedia", "🗑 Eliminar media"),
+        )
+        return None
+    elif action == "delmedia":
+        _drop_media("alive_media")
+        toast = "Media eliminada"
+    await _edit(callback_query, _alive_status(), _alive_menu())
+    return toast
+
+
+@safe("ajustes del asistente", reply="alert")
+async def _on_settings(client, callback_query):
+    if not _is_owner(callback_query.from_user):
+        await callback_query.answer("Este bot es de uso privado.", show_alert=True)
+        return
+    parts = callback_query.data.split(":")[1:]
+    section = parts[0]
+    action = parts[1] if len(parts) > 1 else None
+    _reset_wait()  # moverse por los menús cancela cualquier espera pendiente
+    toast = None
+    if section == "home":
+        await _edit(callback_query, SETTINGS_TEXT, _settings_menu())
+    elif section == "pm":
+        toast = await _pm(callback_query, action)
+    elif section == "alive":
+        toast = await _alive(callback_query, action)
+    await callback_query.answer(toast)
+
+
+async def _save_text(message, mode):
+    if not message.text:
+        await message.reply_text("Envíame un mensaje de texto.")
+        return
+    key = "welcome_text" if mode == "welcome_text" else "alive_text"
+    settings.put(key, message.text.html)
+    _reset_wait()
+    back = "set:pm" if mode == "welcome_text" else "set:alive"
+    await message.reply_text(
+        "✅ Guardado.", reply_markup=InlineKeyboardMarkup([[_btn("« Volver", back)]])
+    )
+
+
+async def _save_media(message, mode):
+    media_type = next((t for t in MEDIA_TYPES if getattr(message, t, None)), None)
+    if media_type is None:
+        await message.reply_text(
+            "Envíame una foto, un video o un GIF (normal, no como archivo)."
+        )
+        return
+    media = getattr(message, media_type)
+    if (getattr(media, "file_size", 0) or 0) > MAX_MEDIA:
+        await message.reply_text("Ese archivo pesa más de 20 MB. Envía uno más ligero.")
+        return
+    key = "welcome_media" if mode == "welcome_media" else "alive_media"
+    status = await message.reply_text("⏳ Guardando...")
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    _drop_media(key)
+    target = (MEDIA_DIR / f"{key}{MEDIA_EXT[media_type]}").resolve()
+    path = await message.download(file_name=str(target))
+    settings.put(key, {"type": media_type, "path": str(path or target)})
+    _reset_wait()
+    back = "set:pm" if mode == "welcome_media" else "set:alive"
+    await status.edit_text(
+        f"✅ Media guardada ({MEDIA_NAME[media_type]}).",
+        reply_markup=InlineKeyboardMarkup([[_btn("« Volver", back)]]),
+    )
+
+
+# ---------- cambio de foto del bot ----------
+
 
 @safe("cambio de foto", reply="alert")
 async def _on_avatar(client, callback_query):
@@ -148,7 +494,7 @@ async def _on_avatar(client, callback_query):
         return
     action = callback_query.data.split(":", 1)[1]
     if action == "change":
-        _ctx.update(mode="avatar", until=time.time() + WAIT_SECONDS, bc_msg=None)
+        _wait_for("avatar")
         await callback_query.edit_message_text(
             "📷 <b>Envíame la nueva foto</b>\n\n"
             "Mándala como <b>foto normal</b>, no como archivo. Tienes 5 minutos.",
@@ -194,7 +540,7 @@ async def _ask_broadcast(callback_query):
             "Aún no hay usuarios que hayan iniciado el bot.", show_alert=True
         )
         return
-    _ctx.update(mode="broadcast", until=time.time() + WAIT_SECONDS, bc_msg=None)
+    _wait_for("broadcast")
     await callback_query.edit_message_text(
         f"📻 <b>Broadcast a {total} usuarios</b>\n\n"
         "Envíame el mensaje que quieres difundir (texto, foto, etc.). "
@@ -209,12 +555,7 @@ async def _confirm_broadcast(message):
     await message.reply_text(
         f"¿Enviar este mensaje a <b>{users.count()}</b> usuarios?",
         reply_markup=InlineKeyboardMarkup(
-            [
-                [
-                    InlineKeyboardButton("✅ Enviar", callback_data="bc:go"),
-                    InlineKeyboardButton("✖ Cancelar", callback_data="bc:cancel"),
-                ]
-            ]
+            [[_btn("✅ Enviar", "bc:go"), _btn("✖ Cancelar", "bc:cancel")]]
         ),
     )
 
@@ -254,6 +595,7 @@ async def _run_broadcast(bot, status, message_id):
     except Exception as e:
         log.warning("No se pudo mostrar el resultado del broadcast: %s", e)
 
+
 @safe("broadcast", reply="alert")
 async def _on_broadcast(client, callback_query):
     if not _is_owner(callback_query.from_user):
@@ -282,12 +624,12 @@ async def _on_broadcast(client, callback_query):
         await callback_query.answer()
 
 
-# ---------- mensajes privados del dueño ----------
+# ---------- mensajes privados ----------
+
 
 @safe("mensaje privado", reply="reply")
 async def _on_private(client, message):
-    if not _is_owner(message.from_user):
-        return
+    """Mensajes del dueño en el chat del bot, según lo que esté esperando."""
     mode = _mode()
     if mode == "broadcast":
         await _confirm_broadcast(message)
@@ -296,8 +638,74 @@ async def _on_private(client, message):
             await _apply_photo(message)
         elif message.document:
             await message.reply_text("Envíala como <b>foto normal</b>, no como archivo.")
+    elif mode in ("welcome_text", "alive_text"):
+        await _save_text(message, mode)
+    elif mode in ("welcome_media", "alive_media"):
+        await _save_media(message, mode)
     elif message.photo:
         await message.reply_text("Pulsa /start y el botón para cambiar la foto.")
+
+
+# ---------- PM Bot ----------
+
+
+async def _pm_destination():
+    if settings.get("pm_mode") == "log":
+        return await get_log_chat(_ctx["userbot"])
+    return _ctx["owner_id"]
+
+
+@safe("mensaje de un usuario", reply=None)
+async def _on_guest(client, message):
+    """Mensaje de alguien que no es el dueño: se reenvía al dueño si el PM Bot está activo."""
+    user = message.from_user
+    if not settings.get("pm_enabled"):
+        if _should_ack(user.id):
+            await message.reply_text("ℹ️ Este bot no recibe mensajes por ahora.")
+        return
+    users.add(user)
+    token, _ = await get_assistant(_ctx["userbot"])
+    destination = await _pm_destination()
+    result = await bot_api(
+        token,
+        "forwardMessage",
+        chat_id=destination,
+        from_chat_id=message.chat.id,
+        message_id=message.id,
+    )
+    users.link_pm(destination, result["result"]["message_id"], user.id)
+    if _should_ack(user.id):
+        await message.reply_text("✅ Enviado")
+
+
+async def _is_pm_reply(_, __, message):
+    reply = message.reply_to_message
+    return (
+        reply is not None
+        and _is_owner(message.from_user)
+        and users.find_pm(message.chat.id, reply.id) is not None
+    )
+
+
+@safe("respuesta al usuario", reply="reply")
+async def _on_pm_reply(client, message):
+    """El dueño responde a un mensaje reenviado: se entrega a quien lo escribió."""
+    user_id = users.find_pm(message.chat.id, message.reply_to_message.id)
+    token, _ = await get_assistant(_ctx["userbot"])
+    try:
+        await bot_api(
+            token,
+            "copyMessage",
+            chat_id=user_id,
+            from_chat_id=message.chat.id,
+            message_id=message.id,
+        )
+    except urllib.error.HTTPError as e:
+        if e.code == 403:
+            users.mark_blocked(user_id)
+        await message.reply_text(f"❌ No se pudo entregar: {html.escape(_api_error(e))}")
+        return
+    await message.reply_text("✅ Entregado")
 
 
 def register(bot, userbot, owner_id, username):
@@ -305,16 +713,28 @@ def register(bot, userbot, owner_id, username):
         userbot=userbot,
         owner_id=owner_id,
         username=username,
+        owner_name=None,
         mode=None,
         until=0,
         started=time.time(),
         bc_msg=None,
         running=False,
     )
+    owner = filters.create(lambda _, __, m: _is_owner(m.from_user))
+    guest = filters.create(
+        lambda _, __, m: m.from_user is not None and not _is_owner(m.from_user)
+    )
+    pm_reply = filters.create(_is_pm_reply)
+
     bot.add_handler(MessageHandler(_on_start, filters.command("start") & filters.private))
+    bot.add_handler(MessageHandler(_on_pm_reply, pm_reply))
     bot.add_handler(
-        MessageHandler(_on_private, filters.private & ~filters.command("start"))
+        MessageHandler(_on_private, filters.private & owner & ~filters.command("start"))
+    )
+    bot.add_handler(
+        MessageHandler(_on_guest, filters.private & guest & ~filters.command("start"))
     )
     bot.add_handler(CallbackQueryHandler(_on_avatar, filters.regex(r"^avatar:")))
     bot.add_handler(CallbackQueryHandler(_on_menu, filters.regex(r"^menu:")))
+    bot.add_handler(CallbackQueryHandler(_on_settings, filters.regex(r"^set:")))
     bot.add_handler(CallbackQueryHandler(_on_broadcast, filters.regex(r"^bc:")))

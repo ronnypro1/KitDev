@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 DB_FILE = Path("data/kitdev.sqlite3")
+PM_KEEP_DAYS = 30
 
 _conn = None
 
@@ -23,6 +24,18 @@ def _db():
             "username TEXT, "
             "joined_at INTEGER NOT NULL, "
             "blocked INTEGER NOT NULL DEFAULT 0)"
+        )
+        _conn.execute(
+            "CREATE TABLE IF NOT EXISTS pm_map ("
+            "chat_id INTEGER NOT NULL, "
+            "message_id INTEGER NOT NULL, "
+            "user_id INTEGER NOT NULL, "
+            "created_at INTEGER NOT NULL, "
+            "PRIMARY KEY (chat_id, message_id))"
+        )
+        _conn.execute(
+            "DELETE FROM pm_map WHERE created_at < ?",
+            (int(time.time()) - PM_KEEP_DAYS * 86400,),
         )
         _conn.commit()
         try:
@@ -80,3 +93,26 @@ def mark_blocked(user_id):
     db = _db()
     db.execute("UPDATE users SET blocked = 1 WHERE user_id = ?", (user_id,))
     db.commit()
+
+
+def link_pm(chat_id, message_id, user_id):
+    """Guarda de qué usuario viene un mensaje reenviado, para poder responderle."""
+    db = _db()
+    db.execute(
+        "INSERT OR REPLACE INTO pm_map (chat_id, message_id, user_id, created_at) "
+        "VALUES (?, ?, ?, ?)",
+        (chat_id, message_id, user_id, int(time.time())),
+    )
+    db.commit()
+
+
+def find_pm(chat_id, message_id):
+    row = (
+        _db()
+        .execute(
+            "SELECT user_id FROM pm_map WHERE chat_id = ? AND message_id = ?",
+            (chat_id, message_id),
+        )
+        .fetchone()
+    )
+    return row[0] if row else None
