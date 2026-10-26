@@ -22,6 +22,7 @@ from kitdev.core.assistant import (
 from kitdev.core.decorators import HELP
 from kitdev.core.logs import get_log_chat
 from kitdev.core.welcome import register as register_welcome
+from kitdev.core.errors import report, safe
 
 log = logging.getLogger("kitdev")
 
@@ -51,6 +52,7 @@ def build_page(page):
     return text, markup
 
 
+@safe("menú inline", reply=None)
 async def _on_inline(client, inline_query):
     allowed = (
         inline_query.from_user.id == _owner_id
@@ -74,7 +76,7 @@ async def _on_inline(client, inline_query):
         )
         await inline_query.answer([], cache_time=0)
 
-
+@safe("menú de ayuda", reply="alert")
 async def _on_callback(client, callback_query):
     if callback_query.from_user.id != _owner_id:
         await callback_query.answer("Este menú no es tuyo.", show_alert=True)
@@ -119,7 +121,7 @@ async def send_help(client, message):
         await message.delete()
         return True
     except Exception as e:
-        log.warning("No se pudo mostrar la ayuda con botones: %s", e)
+        report(e, "ayuda con botones", notify=False)
         return False
 
 
@@ -148,7 +150,7 @@ async def start_bot(client):
     try:
         await bot.start()
     except Exception as e:
-        log.warning("No se pudo iniciar el bot asistente: %s", e)
+        report(e, "iniciar el bot asistente", notify=False)
         return
     _bot = bot
     log.info("Bot asistente en línea: @%s", username)
@@ -160,5 +162,5 @@ async def stop_bot():
         try:
             await _bot.stop()
         except Exception as e:
-            log.warning("No se pudo detener el bot asistente: %s", e)
+            report(e, "detener el bot asistente", notify=False)
         _bot = None

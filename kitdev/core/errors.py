@@ -14,11 +14,13 @@ El resto del código llama a estas funciones en vez de repetir bloques try/excep
 import asyncio
 import functools
 import html
+import json
 import logging
 import platform
 import re
 import time
 import traceback
+import urllib.error
 
 import pyrogram
 from pyrogram.errors import FloodWait, RPCError
@@ -50,6 +52,36 @@ KNOWN = {
     "BOT_RESPONSE_TIMEOUT": "El bot no respondió a tiempo",
 }
 
+HTTP_KNOWN = (
+    ("bot was blocked by the user", "El usuario bloqueó al bot"),
+    ("user is deactivated", "La cuenta del usuario está eliminada"),
+    ("chat not found", "Chat no encontrado, o el bot no está en él"),
+    ("not a member", "El bot no es miembro de ese chat"),
+    ("message to forward not found", "El mensaje a reenviar ya no existe"),
+    ("message to copy not found", "El mensaje a copiar ya no existe"),
+    ("message is too long", "El mensaje es demasiado largo"),
+    ("can't parse entities", "El formato del mensaje no es válido"),
+)
+
+
+def _http_info(error):
+    """Respuesta JSON de la API de bots. Solo se puede leer una vez, así que se guarda en el error."""
+    if not hasattr(error, "_kit_info"):
+        try:
+            error._kit_info = json.loads(error.read())
+        except Exception:
+            error._kit_info = {}
+    return error._kit_info
+
+
+def _retry_after(error):
+    """Segundos que pide esperar Telegram (Kurigram o API de bots), o None."""
+    if isinstance(error, FloodWait):
+        return getattr(error, "value", 5)
+    if isinstance(error, urllib.error.HTTPError) and error.code == 429:
+        return (_http_info(error).get("parameters") or {}).get("retry_after", 5)
+    return None
+
 TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
 LONG_RE = re.compile(r"[A-Za-z0-9_=-]{150,}")
 
@@ -66,6 +98,16 @@ def explain(error):
     """Devuelve un texto claro en español para cualquier error."""
     if isinstance(error, FloodWait):
         return f"Telegram pide esperar {getattr(error, 'value', '?')} segundos"
+    if isinstance(error, urllib.error.HTTPError):
+        info = _http_info(error)
+        retry = (info.get("parameters") or {}).get("retry_after")
+        if retry:
+            return f"Telegram pide esperar {retry} segundos"
+        description = info.get("description", "")
+        for fragment, text in HTTP_KNOWN:
+            if fragment in description.lower():
+                return text
+        return f"API de bots ({error.code}): {description or error.reason}"
     code = getattr(error, "ID", "")
     if code in KNOWN:
         return KNOWN[code]
@@ -278,11 +320,12 @@ async def safe_call(where, awaitable, default=None, notify=None):
 
 
 async def retry_flood(func, *args, tries=2, **kwargs):
-    """Llama a `func`; si Telegram pide esperar, espera y reintenta."""
+    """Llama a `func`; si Telegram pide esperar (Kurigram o API de bots), espera y reintenta."""
     for attempt in range(tries):
         try:
             return await func(*args, **kwargs)
-        except FloodWait as e:
-            if attempt == tries - 1:
+        except Exception as e:
+            wait = _retry_after(e)
+            if wait is None or attempt == tries - 1:
                 raise
-            await asyncio.sleep(getattr(e, "value", 5) + 1)
+            await asyncio.sleep(wait + 1)

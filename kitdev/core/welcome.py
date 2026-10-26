@@ -2,7 +2,6 @@
 
 import asyncio
 import html
-import json
 import logging
 import re
 import tempfile
@@ -18,7 +17,7 @@ from kitdev import __version__
 from kitdev.core import broadcast, settings, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
-from kitdev.core.errors import safe
+from kitdev.core.errors import explain, report, retry_flood, safe
 from kitdev.core.logs import get_log_chat
 from collections import deque
 
@@ -234,13 +233,6 @@ async def _edit(callback_query, text, markup):
             raise
 
 
-def _api_error(error):
-    try:
-        return json.loads(error.read()).get("description", str(error))
-    except Exception:
-        return str(error)
-
-
 def _should_ack(user_id):
     now = time.time()
     if now - _ctx["acks"].get(user_id, 0) < ACK_EVERY:
@@ -353,7 +345,7 @@ async def _on_menu(client, callback_query):
         try:
             text = await _stats_text()
         except Exception as e:
-            log.warning("No se pudieron cargar las estadísticas: %s", e)
+            report(e, "estadísticas")
             text = "No se pudieron cargar las estadísticas."
         await callback_query.answer(text, show_alert=True)
     elif action == "broadcast":
@@ -368,7 +360,6 @@ async def _on_menu(client, callback_query):
         await callback_query.answer()
     else:
         await callback_query.answer("🚧 Próximamente")
-
 
 # ---------- ajustes: PM Bot y Alive ----------
 
@@ -536,7 +527,7 @@ async def _apply_photo(message):
             path = Path(tmp.name)
         ok = await set_avatar(_ctx["userbot"], _ctx["username"], path)
     except Exception as e:
-        log.warning("No se pudo procesar la foto enviada: %s", e)
+        report(e, "foto enviada al bot")
     finally:
         if path:
             path.unlink(missing_ok=True)
@@ -604,14 +595,14 @@ async def _run_broadcast(bot, status, message_id):
             "Broadcast: %d enviados, %d bloqueados, %d fallidos", sent, blocked, failed
         )
     except Exception as e:
-        log.warning("El broadcast falló: %s", e)
+        report(e, "broadcast")
         text = "❌ El broadcast falló. Revisa la consola."
     finally:
         _ctx["running"] = False
     try:
         await status.edit_text(text, reply_markup=_menu())
     except Exception as e:
-        log.warning("No se pudo mostrar el resultado del broadcast: %s", e)
+        report(e, "resultado del broadcast", notify=False)
 
 
 @safe("broadcast", reply="alert")
@@ -699,24 +690,34 @@ async def _on_guest(client, message):
         )
         return
     users.add(user)
-    result = await bot_api(
-        token,
-        "forwardMessage",
-        chat_id=destination,
-        from_chat_id=message.chat.id,
-        message_id=message.id,
-    )
+    try:
+        result = await retry_flood(
+            bot_api,
+            token,
+            "forwardMessage",
+            chat_id=destination,
+            from_chat_id=message.chat.id,
+            message_id=message.id,
+        )
+    except Exception as e:
+        report(e, "reenvío al dueño", notify=True)
+        await message.reply_text("❌ No se pudo enviar tu mensaje. Inténtalo más tarde.")
+        return
     users.link_pm(destination, result["result"]["message_id"], user.id)
     await message.reply_text("✅ Enviado")
 
 
 async def _is_pm_reply(_, __, message):
-    reply = message.reply_to_message
-    return (
-        reply is not None
-        and _is_owner(message.from_user)
-        and users.find_pm(message.chat.id, reply.id) is not None
-    )
+    try:
+        reply = message.reply_to_message
+        return (
+            reply is not None
+            and _is_owner(message.from_user)
+            and users.find_pm(message.chat.id, reply.id) is not None
+        )
+    except Exception as e:
+        report(e, "filtro de respuestas", notify=False)
+        return False
 
 
 @safe("respuesta al usuario", reply="reply")
@@ -735,7 +736,8 @@ async def _on_pm_reply(client, message):
         return
     token, _ = await get_assistant(_ctx["userbot"])
     try:
-        await bot_api(
+        await retry_flood(
+            bot_api,
             token,
             "copyMessage",
             chat_id=user_id,
@@ -745,7 +747,8 @@ async def _on_pm_reply(client, message):
     except urllib.error.HTTPError as e:
         if e.code == 403:
             users.mark_blocked(user_id)
-        await message.reply_text(f"❌ No se pudo entregar: {html.escape(_api_error(e))}")
+        report(e, "entrega de tu respuesta", notify=False)
+        await message.reply_text(f"❌ No se pudo entregar: {html.escape(explain(e))}")
         return
     await message.reply_text("✅ Entregado")
 
