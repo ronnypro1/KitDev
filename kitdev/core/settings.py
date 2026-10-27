@@ -11,6 +11,8 @@ DEFAULTS = {
     "welcome_media": None,  # {"type": "photo" | "video" | "animation", "path": "..."}
     "alive_text": None,
     "alive_media": None,
+    "spam_enabled": False,
+    "spam_scripts": ["zh", "ar", "ru"],
 }
 
 DEFAULT_ALIVE = (

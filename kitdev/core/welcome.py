@@ -14,11 +14,11 @@ from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import broadcast, settings, users
+from kitdev.core import antispam, broadcast, settings, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import explain, report, retry_flood, safe
-from kitdev.core.logs import get_log_chat
+from kitdev.core.logs import get_log_chat, send_log
 from collections import deque
 
 log = logging.getLogger("kitdev")
@@ -104,7 +104,7 @@ def _pm_menu():
                 _btn("👋 Mensaje de bienvenida", "set:pm:welcome"),
                 _btn("🖼 Media de bienvenida", "set:pm:media"),
             ],
-            [_btn("👁 Vista previa", "set:pm:preview")],
+            [_btn("🛡 Antispam", "set:spam"), _btn("👁 Vista previa", "set:pm:preview")],
             [_btn("« Atrás", "set:home")],
         ]
     )
@@ -327,9 +327,10 @@ async def _send_welcome(message, user):
 @safe("asistente /start", reply=None)
 async def _on_start(client, message):
     if not _is_owner(message.from_user):
-        if message.from_user:
-            users.add(message.from_user)
-            await _send_welcome(message, message.from_user)
+        user = message.from_user
+        if user and not users.is_banned(user.id):
+            users.add(user)
+            await _send_welcome(message, user)
         return
     _reset_wait()
     await message.reply_text(WELCOME, reply_markup=_menu())
@@ -434,6 +435,51 @@ async def _alive(callback_query, action):
     await _edit(callback_query, _alive_status(), _alive_menu())
     return toast
 
+def _spam_text():
+    on = settings.get("spam_enabled")
+    active = settings.get("spam_scripts")
+    names = ", ".join(antispam.label(c) for c in antispam.CODES if c in active) or "ninguno"
+    warning = "\n\n⚠️ No hay ningún alfabeto elegido: no se bloquea nada." if on and not active else ""
+    return (
+        "🛡 <b>Antispam de alfabetos</b>\n\n"
+        "Si alguien escribe al bot con texto en un alfabeto bloqueado, se le bloquea al instante, "
+        "recibe el motivo y se te avisa en el grupo de logs.\n\n"
+        f"Estado: {'✅ activado' if on else '❌ desactivado'}\n"
+        f"Bloqueando: {names}{warning}"
+    )
+
+
+def _spam_menu():
+    active = settings.get("spam_scripts")
+
+    def mark(code):
+        return f"{'✅' if code in active else '⬜'} {antispam.label(code)}"
+
+    return InlineKeyboardMarkup(
+        [
+            [_btn("🟢 Activar", "set:spam:on"), _btn("🔴 Desactivar", "set:spam:off")],
+            [_btn(mark(code), f"set:spam:{code}") for code in antispam.CODES],
+            [_btn("« Atrás", "set:pm")],
+        ]
+    )
+
+
+async def _spam(callback_query, action):
+    toast = None
+    if action == "on":
+        settings.put("spam_enabled", True)
+        toast = "Antispam activado"
+    elif action == "off":
+        settings.put("spam_enabled", False)
+        toast = "Antispam desactivado"
+    elif action in antispam.CODES:
+        active = set(settings.get("spam_scripts"))
+        active.symmetric_difference_update({action})
+        settings.put("spam_scripts", sorted(active))
+        state_text = "bloqueado" if action in active else "permitido"
+        toast = f"{antispam.label(action)}: {state_text}"
+    await _edit(callback_query, _spam_text(), _spam_menu())
+    return toast
 
 @safe("ajustes del asistente", reply="alert")
 async def _on_settings(client, callback_query):
@@ -451,6 +497,8 @@ async def _on_settings(client, callback_query):
         toast = await _pm(callback_query, action)
     elif section == "alive":
         toast = await _alive(callback_query, action)
+    elif section == "spam":
+        toast = await _spam(callback_query, action)
     await callback_query.answer(toast)
 
 
@@ -663,13 +711,44 @@ async def _pm_destination():
         return await get_log_chat(_ctx["userbot"])
     return _ctx["owner_id"]
 
+async def _ban_spam(message, user, code, text):
+    """Bloquea a quien escribe en un alfabeto prohibido, le explica el motivo y avisa en el log."""
+    users.add(user)
+    users.set_banned(user.id, True)
+    label = antispam.label(code)
+    try:
+        await message.reply_text(
+            "🚫 <b>Has sido bloqueado automáticamente.</b>\n\n"
+            f"Motivo: tu mensaje contiene texto en {label}, un alfabeto que este bot "
+            "no acepta (protección antispam).\n\n"
+            "Ya no podrás enviar más mensajes a este bot."
+        )
+    except Exception as e:
+        report(e, "aviso de bloqueo antispam", notify=False)
+    name = html.escape(user.first_name or "Sin nombre")
+    username = f" @{html.escape(user.username)}" if user.username else ""
+    await send_log(
+        _ctx["userbot"],
+        "🛡 <b>Antispam: usuario bloqueado</b>\n\n"
+        f"<b>Usuario:</b> {name} (<code>{user.id}</code>){username}\n"
+        f"<b>Motivo:</b> texto en {label}\n"
+        f"<b>Mensaje:</b>\n<pre>{html.escape(text[:150])}</pre>\n\n"
+        f"Para desbloquearlo, envía <code>/unban {user.id}</code> al bot.",
+        html_text=True,
+    )
 
 @safe("mensaje de un usuario", reply=None)
 async def _on_guest(client, message):
-    """Mensaje de alguien que no es el dueño: se reenvía al dueño si el PM Bot está activo."""
+    """Mensaje de alguien que no es el dueño: antispam y, si pasa, se reenvía al dueño."""
     user = message.from_user
     if user.is_bot or message.outgoing or users.is_banned(user.id):
         return
+    if settings.get("spam_enabled"):
+        text = message.text or message.caption or ""
+        code = antispam.detect(text, settings.get("spam_scripts"))
+        if code:
+            await _ban_spam(message, user, code, text)
+            return
     if not settings.get("pm_enabled"):
         if _should_ack(user.id):
             await message.reply_text("ℹ️ Este bot no recibe mensajes por ahora.")
@@ -752,6 +831,19 @@ async def _on_pm_reply(client, message):
         return
     await message.reply_text("✅ Entregado")
 
+@safe("desbloquear usuario", reply="reply")
+async def _on_unban(client, message):
+    """/unban ID: el dueño desbloquea a un usuario, en el chat del bot o en el grupo de logs."""
+    parts = (message.text or "").split()
+    if len(parts) < 2 or not parts[1].isdigit():
+        await message.reply_text("Uso: <code>/unban ID</code>")
+        return
+    user_id = int(parts[1])
+    if not users.is_banned(user_id):
+        await message.reply_text(f"El usuario <code>{user_id}</code> no estaba bloqueado.")
+        return
+    users.set_banned(user_id, False)
+    await message.reply_text(f"✅ Usuario <code>{user_id}</code> desbloqueado.")
 
 def register(bot, userbot, owner_id, username):
     _ctx.update(
@@ -787,6 +879,7 @@ def register(bot, userbot, owner_id, username):
             filters.private & filters.incoming & guest & ~filters.command("start"),
         )
     )
+    bot.add_handler(MessageHandler(_on_unban, filters.command("unban") & owner))
     bot.add_handler(CallbackQueryHandler(_on_avatar, filters.regex(r"^avatar:")))
     bot.add_handler(CallbackQueryHandler(_on_menu, filters.regex(r"^menu:")))
     bot.add_handler(CallbackQueryHandler(_on_settings, filters.regex(r"^set:")))
