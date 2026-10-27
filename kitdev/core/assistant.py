@@ -210,3 +210,15 @@ async def bot_send_document(token, chat_id, filename, data, caption=None):
     await asyncio.to_thread(_send_document_request, token, chat_id, filename, data, caption)
 
 bot_api = _api
+
+async def upload_document(token, chat_id, filename, data):
+    """Sube un archivo con el bot, devuelve su file_id y borra el mensaje."""
+    result = (
+        await asyncio.to_thread(_send_document_request, token, chat_id, filename, data, None)
+    )["result"]
+    file_id = result["document"]["file_id"]
+    try:
+        await _api(token, "deleteMessage", chat_id=chat_id, message_id=result["message_id"])
+    except Exception:
+        pass
+    return file_id

@@ -2,6 +2,8 @@
 
 import html
 import logging
+import re
+from pathlib import Path
 
 from pyrogram import Client, filters
 from pyrogram.handlers import CallbackQueryHandler, InlineQueryHandler
@@ -9,86 +11,140 @@ from pyrogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     InlineQueryResultCachedPhoto,
+    InputMediaDocument,
+    InputMediaPhoto,
 )
 
+from kitdev import plugins as plugins_package
 from kitdev.config import API_HASH, API_ID, PREFIX
-from kitdev.core import state
+from kitdev.core import loader, state
 from kitdev.core.assistant import (
     enable_inline,
     get_assistant,
     pick_avatar,
+    upload_document,
     upload_photo,
 )
-from kitdev.core.decorators import HELP
+from kitdev.core.decorators import HELP, PLUGINS
+from kitdev.core.errors import report, safe
 from kitdev.core.logs import get_log_chat
 from kitdev.core.welcome import register as register_welcome
-from kitdev.core.errors import report, safe
 
 log = logging.getLogger("kitdev")
 
-PAGE_SIZE = 4
+PER_PAGE = 8
+CAPTION_LIMIT = 900
 
 _bot = None
+_userbot = None
 _owner_id = None
+_bot_username = None
 _photo = {}
+_documents = {}
 
 
-def build_page(page):
-    entries = sorted(HELP.items())
-    pages = max(1, -(-len(entries) // PAGE_SIZE))
+# ---------- menús ----------
+
+
+def _button(text, data):
+    return InlineKeyboardButton(text, callback_data=data)
+
+
+def _names(kind):
+    return sorted(name for name, info in PLUGINS.items() if info["kind"] == kind)
+
+
+def _valid(kind, name):
+    return kind in ("plugin", "addon") and re.fullmatch(r"[a-z0-9_]{1,32}", name or "") is not None
+
+
+def _home():
+    lines = [
+        "<b>KitDev</b> · Menú principal",
+        "",
+        f"Plugins ~ {len(_names('plugin'))}",
+        f"Addons ~ {len(_names('addon'))}",
+        f"Comandos totales ~ {len(HELP)}",
+    ]
+    if loader.FAILED:
+        lines += ["", f"⚠️ Con errores al cargar: {len(loader.FAILED)}"]
+    last = []
+    if _bot_username:
+        last.append(InlineKeyboardButton("⚙️ Ajustes", url=f"https://t.me/{_bot_username}"))
+    last.append(_button("✖ Cerrar", "help:close"))
+    rows = [
+        [_button("📦 Plugins", "help:list:plugin:0"), _button("🧩 Addons", "help:list:addon:0")],
+        last,
+    ]
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+def _list(kind, page):
+    names = _names(kind)
+    pages = max(1, -(-len(names) // PER_PAGE))
     page %= pages
-    chunk = entries[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]
-    lines = [f"<code>{PREFIX}{name}</code> - {html.escape(desc)}" for name, desc in chunk]
-    text = f"<b>Comandos de KitDev</b> ({page + 1}/{pages})\n\n" + "\n".join(lines)
-    markup = InlineKeyboardMarkup(
-        [
+    title = "Plugins" if kind == "plugin" else "Addons"
+    if names:
+        text = f"<b>{title}</b> ({page + 1}/{pages})\n\nElige uno para ver sus comandos."
+    else:
+        text = (
+            f"<b>{title}</b>\n\nNo hay addons instalados.\n"
+            f"Instala uno respondiendo a su archivo con <code>{PREFIX}install</code>."
+        )
+    chunk = names[page * PER_PAGE : (page + 1) * PER_PAGE]
+    rows = []
+    for i in range(0, len(chunk), 2):
+        rows.append([_button(f"✘ {n} ✘", f"help:plug:{kind}:{n}") for n in chunk[i : i + 2]])
+    if pages > 1:
+        rows.append(
             [
-                InlineKeyboardButton("◀ Anterior", callback_data=f"help:{(page - 1) % pages}"),
-                InlineKeyboardButton(f"{page + 1}/{pages}", callback_data="help:noop"),
-                InlineKeyboardButton("Siguiente ▶", callback_data=f"help:{(page + 1) % pages}"),
+                _button("« Anterior", f"help:list:{kind}:{page - 1}"),
+                _button("« Atrás »", "help:home"),
+                _button("Siguiente »", f"help:list:{kind}:{page + 1}"),
             ]
+        )
+    else:
+        rows.append([_button("« Atrás »", "help:home")])
+    return text, InlineKeyboardMarkup(rows)
+
+
+def _detail(kind, name, sent=False):
+    info = PLUGINS.get(name)
+    if not info or info["kind"] != kind:
+        return (
+            "Ese plugin ya no está disponible.",
+            InlineKeyboardMarkup([[_button("« Atrás »", f"help:list:{kind}:0")]]),
+        )
+    commands = sorted(info["commands"].items())
+    header = f"{'📄' if sent else '📦'} <b>{html.escape(name)}.py</b> · {len(commands)} comando(s)\n"
+    lines = [header]
+    used = len(header)
+    for index, (command, desc) in enumerate(commands):
+        line = f"• <code>{PREFIX}{html.escape(command)}</code> — {html.escape(desc)}"
+        if used + len(line) > CAPTION_LIMIT:
+            lines.append(f"… y {len(commands) - index} más")
+            break
+        lines.append(line)
+        used += len(line) + 1
+    if sent:
+        lines.append(f"\nPara instalarlo en otro userbot, responde a este archivo con <code>{PREFIX}install</code>.")
+        rows = [[_button("« Atrás »", f"help:unsend:{kind}:{name}")]]
+    else:
+        page = _names(kind).index(name) // PER_PAGE
+        rows = [
+            [_button("« Enviar plugin »", f"help:send:{kind}:{name}")],
+            [_button("« Atrás »", f"help:list:{kind}:{page}")],
         ]
-    )
-    return text, markup
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
-@safe("menú inline", reply=None)
-async def _on_inline(client, inline_query):
-    allowed = (
-        inline_query.from_user.id == _owner_id
-        and inline_query.query.strip() == "help"
-    )
-    file_id = _photo.get("file_id")
-    if not allowed or not file_id:
-        await inline_query.answer([], cache_time=0)
-        return
-    text, markup = build_page(0)
-    try:
-        result = InlineQueryResultCachedPhoto(
-            photo_file_id=file_id, id="help", caption=text, reply_markup=markup
-        )
-        await inline_query.answer([result], cache_time=0, is_personal=True)
-    except Exception as e:
-        log.warning(
-            "No se pudo preparar el menú con foto (¿Kurigram desactualizado? "
-            "Prueba: pip install -r requirements.txt): %s",
-            e,
-        )
-        await inline_query.answer([], cache_time=0)
+# ---------- archivos y fotos ----------
 
-@safe("menú de ayuda", reply="alert")
-async def _on_callback(client, callback_query):
-    if callback_query.from_user.id != _owner_id:
-        await callback_query.answer("Este menú no es tuyo.", show_alert=True)
-        return
-    value = callback_query.data.split(":", 1)[1]
-    if value != "noop":
-        text, markup = build_page(int(value))
-        try:
-            await callback_query.edit_message_caption(text, reply_markup=markup)
-        except Exception as e:
-            log.debug("No se pudo editar el menú: %s", e)
-    await callback_query.answer()
+
+def _plugin_path(kind, name):
+    if kind == "addon":
+        return loader.ADDONS_DIR / f"{name}.py"
+    return Path(plugins_package.__file__).parent / f"{name}.py"
 
 
 async def _avatar_file_id(client, token):
@@ -102,6 +158,112 @@ async def _avatar_file_id(client, token):
         cache[avatar.name] = await upload_photo(token, chat_id, avatar)
         state.save(data)
     return cache[avatar.name]
+
+
+async def _photo_id(token):
+    if not _photo.get("file_id"):
+        _photo["file_id"] = await _avatar_file_id(_userbot, token)
+    return _photo["file_id"]
+
+
+async def _document_id(token, kind, name, path):
+    info = path.stat()
+    stamp = (kind, name, info.st_mtime_ns, info.st_size)
+    if stamp not in _documents:
+        chat_id = await get_log_chat(_userbot)
+        _documents[stamp] = await upload_document(
+            token, chat_id, f"{name}.py", path.read_bytes()
+        )
+    return _documents[stamp]
+
+
+async def _edit_caption(callback_query, text, markup):
+    try:
+        await callback_query.edit_message_caption(text, reply_markup=markup)
+    except Exception as e:
+        if getattr(e, "ID", "") != "MESSAGE_NOT_MODIFIED":
+            raise
+
+
+async def _send_plugin(callback_query, kind, name):
+    """Convierte el mensaje en el archivo .py. Devuelve un texto de error o None."""
+    token, _ = await get_assistant(_userbot)
+    path = _plugin_path(kind, name)
+    if not token or not path.exists():
+        return "No pude preparar ese archivo."
+    file_id = await _document_id(token, kind, name, path)
+    text, markup = _detail(kind, name, sent=True)
+    await callback_query.edit_message_media(
+        InputMediaDocument(file_id, caption=text), reply_markup=markup
+    )
+    return None
+
+
+async def _unsend_plugin(callback_query, kind, name):
+    """Vuelve de la vista de archivo a la de foto. Devuelve un texto de error o None."""
+    token, _ = await get_assistant(_userbot)
+    photo = await _photo_id(token) if token else None
+    if not photo:
+        return "No pude recuperar la foto del menú. Abre .help de nuevo."
+    text, markup = _detail(kind, name)
+    await callback_query.edit_message_media(
+        InputMediaPhoto(photo, caption=text), reply_markup=markup
+    )
+    return None
+
+
+# ---------- manejadores ----------
+
+
+@safe("menú inline", reply=None)
+async def _on_inline(client, inline_query):
+    allowed = (
+        inline_query.from_user.id == _owner_id
+        and inline_query.query.strip() == "help"
+    )
+    file_id = _photo.get("file_id")
+    if not allowed or not file_id:
+        await inline_query.answer([], cache_time=0)
+        return
+    text, markup = _home()
+    try:
+        result = InlineQueryResultCachedPhoto(
+            photo_file_id=file_id, id="help", caption=text, reply_markup=markup
+        )
+        await inline_query.answer([result], cache_time=0, is_personal=True)
+    except Exception as e:
+        report(e, "menú con foto", notify=False)
+        await inline_query.answer([], cache_time=0)
+
+
+@safe("menú de ayuda", reply="alert")
+async def _on_help(client, callback_query):
+    if callback_query.from_user.id != _owner_id:
+        await callback_query.answer("Este menú no es tuyo.", show_alert=True)
+        return
+    parts = callback_query.data.split(":")[1:]
+    action = parts[0]
+    kind = parts[1] if len(parts) > 1 else ""
+    arg = parts[2] if len(parts) > 2 else ""
+    alert = None
+
+    if action == "close":
+        await _edit_caption(callback_query, "✖ Menú cerrado", None)
+    elif action == "home":
+        await _edit_caption(callback_query, *_home())
+    elif action == "list" and kind in ("plugin", "addon"):
+        await _edit_caption(callback_query, *_list(kind, int(arg or 0)))
+    elif action == "plug" and _valid(kind, arg):
+        await _edit_caption(callback_query, *_detail(kind, arg))
+    elif action == "send" and _valid(kind, arg):
+        alert = await _send_plugin(callback_query, kind, arg)
+    elif action == "unsend" and _valid(kind, arg):
+        alert = await _unsend_plugin(callback_query, kind, arg)
+
+    if alert:
+        await callback_query.answer(alert, show_alert=True)
+    else:
+        await callback_query.answer()
 
 
 async def send_help(client, message):
@@ -126,7 +288,7 @@ async def send_help(client, message):
 
 
 async def start_bot(client):
-    global _bot, _owner_id
+    global _bot, _userbot, _owner_id, _bot_username
     token, username = await get_assistant(client)
     if not token:
         return
@@ -136,6 +298,8 @@ async def start_bot(client):
             data["inline_enabled"] = True
             state.save(data)
             log.info("Modo inline activado en @%s", username)
+    _userbot = client
+    _bot_username = username
     _owner_id = (await client.get_me()).id
     bot = Client(
         "kitdev-bot",
@@ -145,7 +309,7 @@ async def start_bot(client):
         in_memory=True,
     )
     bot.add_handler(InlineQueryHandler(_on_inline))
-    bot.add_handler(CallbackQueryHandler(_on_callback, filters.regex(r"^help:")))
+    bot.add_handler(CallbackQueryHandler(_on_help, filters.regex(r"^help:")))
     register_welcome(bot, client, _owner_id, username)
     try:
         await bot.start()

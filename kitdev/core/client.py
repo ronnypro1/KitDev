@@ -1,5 +1,6 @@
 # kitdev/core/client.py
 
+import html
 import unicodedata
 
 from pyrogram import Client
@@ -44,6 +45,16 @@ class KitClient(Client):
         )
         set_notifier(lambda text, document=None: send_log(self, text, document, html_text=True))
         await send_log(self, f"✅ **KitDev v{__version__} iniciado**")
+
+        from kitdev.core.loader import FAILED
+
+        if FAILED:
+            lines = "\n".join(f"• {name}: {reason}" for name, reason in FAILED.items())
+            await send_log(
+                self,
+                f"⚠️ **Plugins con errores al cargar**\n{html.escape(lines)}",
+            )
+
         from kitdev.core.inline import start_bot
 
         await safe_call("bot asistente", start_bot(self))

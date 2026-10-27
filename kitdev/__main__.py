@@ -1,11 +1,7 @@
 # kitdev/__main__.py
 
-import importlib
-import pkgutil
-
 from pyrogram.errors import RPCError
 
-from kitdev import plugins
 from kitdev.core.banner import Progress, show_banner
 from kitdev.core.checks import (
     explain_rpc_error,
@@ -16,16 +12,26 @@ from kitdev.core.logs import log, setup_logging
 
 
 def load_plugins():
-    names = sorted(m.name for m in pkgutil.iter_modules(plugins.__path__))
-    progress = Progress(len(names))
+    from kitdev.core import loader
+
+    entries = [("plugin", name) for name in loader.plugin_names()]
+    entries += [("addon", path) for path in loader.addon_files()]
+    progress = Progress(len(entries))
     try:
-        for step, name in enumerate(names, 1):
-            progress.update(step, f"Cargando plugin {name}")
-            importlib.import_module(f"kitdev.plugins.{name}")
-        progress.close(f"{len(names)} plugins cargados")
+        for step, (kind, item) in enumerate(entries, 1):
+            label = item if kind == "plugin" else item.stem
+            progress.update(step, f"Cargando {kind} {label}")
+            if kind == "plugin":
+                loader.load_plugin(item)
+            else:
+                loader.load_addon(item)
+        progress.close(f"{len(entries)} plugins cargados")
     finally:
         progress.close()
+    names = [item if kind == "plugin" else f"{item.stem} (addon)" for kind, item in entries]
     log.info("Plugins: %s", ", ".join(names))
+    for label, reason in loader.FAILED.items():
+        log.warning("No se cargó %s: %s", label, reason)
 
 
 def main():

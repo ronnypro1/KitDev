@@ -1,21 +1,52 @@
 # kitdev/core/decorators.py
 
 from pyrogram import filters
+from pyrogram.handlers import MessageHandler
 
 from kitdev.config import PREFIX
 from kitdev.core.client import app
 from kitdev.core.errors import safe
 
-HELP = {}
+ADDON_PREFIX = "kitdev_addon_"
+
+HELP = {}  # comando -> descripción
+PLUGINS = {}  # plugin -> {"kind": "plugin" | "addon", "commands": {comando: descripción}}
+HANDLERS = {}  # módulo -> manejadores registrados (para poder quitarlos)
+
+
+def _plugin_info(module):
+    if module.startswith(ADDON_PREFIX):
+        return module[len(ADDON_PREFIX):], "addon"
+    return module.rsplit(".", 1)[-1], "plugin"
 
 
 def cmd(name, desc=""):
     HELP[name] = desc
 
     def decorator(func):
+        module = func.__module__
+        plugin, kind = _plugin_info(module)
+        entry = PLUGINS.setdefault(plugin, {"kind": kind, "commands": {}})
+        entry["commands"][name] = desc
         wrapped = safe(f"{PREFIX}{name}", reply="edit")(func)
-        return app.on_message(
-            filters.me & filters.command(name, prefixes=PREFIX)
-        )(wrapped)
+        handler = MessageHandler(
+            wrapped, filters.me & filters.command(name, prefixes=PREFIX)
+        )
+        app.add_handler(handler)
+        HANDLERS.setdefault(module, []).append(handler)
+        return wrapped
 
     return decorator
+
+
+def forget(module):
+    """Quita los comandos de un módulo (al desinstalar o si falla su carga)."""
+    plugin, _ = _plugin_info(module)
+    info = PLUGINS.pop(plugin, None)
+    for name in (info or {}).get("commands", {}):
+        HELP.pop(name, None)
+    for handler in HANDLERS.pop(module, []):
+        try:
+            app.remove_handler(handler)
+        except Exception:
+            pass
