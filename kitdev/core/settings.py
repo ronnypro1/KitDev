@@ -13,6 +13,7 @@ DEFAULTS = {
     "alive_media": None,
     "spam_enabled": False,
     "spam_scripts": ["zh", "ar", "ru"],
+    "spam_text": None,
 }
 
 DEFAULT_ALIVE = (

@@ -42,6 +42,19 @@ WELCOME = (
 )
 SETTINGS_TEXT = "⚙️ <b>Ajustes</b>\n\nElige una opción:"
 
+DEFAULT_SPAM_TEXT = (
+    "🚫 <b>Has sido bloqueado automáticamente.</b>\n\n"
+    "Motivo: tu mensaje contiene texto en {motivo}, un alfabeto que este bot "
+    "no acepta (protección antispam).\n\n"
+    "Ya no podrás enviar más mensajes a este bot."
+)
+
+TEXT_BACK = {
+    "welcome_text": "set:pm",
+    "alive_text": "set:alive",
+    "spam_text": "set:spam",
+}
+
 _ctx = {
     "userbot": None,
     "owner_id": None,
@@ -439,13 +452,15 @@ def _spam_text():
     on = settings.get("spam_enabled")
     active = settings.get("spam_scripts")
     names = ", ".join(antispam.label(c) for c in antispam.CODES if c in active) or "ninguno"
+    custom = "personalizado" if settings.get("spam_text") else "por defecto"
     warning = "\n\n⚠️ No hay ningún alfabeto elegido: no se bloquea nada." if on and not active else ""
     return (
         "🛡 <b>Antispam de alfabetos</b>\n\n"
         "Si alguien escribe al bot con texto en un alfabeto bloqueado, se le bloquea al instante, "
-        "recibe el motivo y se te avisa en el grupo de logs.\n\n"
+        "recibe un mensaje con el motivo y se te avisa en el grupo de logs.\n\n"
         f"Estado: {'✅ activado' if on else '❌ desactivado'}\n"
-        f"Bloqueando: {names}{warning}"
+        f"Bloqueando: {names}\n"
+        f"Mensaje de bloqueo: {custom}{warning}"
     )
 
 
@@ -459,10 +474,36 @@ def _spam_menu():
         [
             [_btn("🟢 Activar", "set:spam:on"), _btn("🔴 Desactivar", "set:spam:off")],
             [_btn(mark(code), f"set:spam:{code}") for code in antispam.CODES],
+            [
+                _btn("✏️ Mensaje de bloqueo", "set:spam:text"),
+                _btn("👁 Vista previa", "set:spam:preview"),
+            ],
             [_btn("« Atrás", "set:pm")],
         ]
     )
 
+def _spam_prompt():
+    example = re.sub(r"</?(b|code)>", "", DEFAULT_SPAM_TEXT)
+    return (
+        "✏️ <b>Mensaje de bloqueo</b>\n\n"
+        "Envíame el texto que recibirá quien sea bloqueado por el antispam. "
+        "Admite el formato de Telegram.\n\n"
+        "<b>Variables:</b> <code>{motivo}</code> (el alfabeto detectado, por ejemplo Ruso), "
+        "<code>{mention}</code> (mención de la persona) y <code>{me}</code> (tu nombre).\n\n"
+        f"Texto por defecto:\n<pre>{html.escape(example)}</pre>\n\n"
+        "Tienes 5 minutos."
+    )
+
+
+async def _render_spam(user, label):
+    template = settings.get("spam_text") or DEFAULT_SPAM_TEXT
+    guest = html.escape(user.first_name or "amigo")
+    mention = f'<a href="tg://user?id={user.id}">{guest}</a>'
+    text = template.replace("{motivo}", html.escape(label))
+    text = text.replace("{me}", html.escape(await _owner_name()))
+    text = text.replace("{mention}", mention)
+    # El bot no puede enviar emojis premium: se deja el emoji normal
+    return CUSTOM_EMOJI.sub(r"\1", text)
 
 async def _spam(callback_query, action):
     toast = None
@@ -478,6 +519,21 @@ async def _spam(callback_query, action):
         settings.put("spam_scripts", sorted(active))
         state_text = "bloqueado" if action in active else "permitido"
         toast = f"{antispam.label(action)}: {state_text}"
+    elif action == "text":
+        _wait_for("spam_text")
+        await _edit(
+            callback_query,
+            _spam_prompt(),
+            _prompt_keyboard("set:spam", "set:spam:text_reset"),
+        )
+        return None
+    elif action == "text_reset":
+        settings.reset("spam_text")
+        toast = "Mensaje de bloqueo restablecido"
+    elif action == "preview":
+        text = await _render_spam(callback_query.from_user, antispam.label("ru"))
+        await callback_query.message.reply_text(text)
+        return "Vista previa enviada"
     await _edit(callback_query, _spam_text(), _spam_menu())
     return toast
 
@@ -506,12 +562,11 @@ async def _save_text(message, mode):
     if not message.text:
         await message.reply_text("Envíame un mensaje de texto.")
         return
-    key = "welcome_text" if mode == "welcome_text" else "alive_text"
-    settings.put(key, message.text.html)
+    settings.put(mode, message.text.html)
     _reset_wait()
-    back = "set:pm" if mode == "welcome_text" else "set:alive"
     await message.reply_text(
-        "✅ Guardado.", reply_markup=InlineKeyboardMarkup([[_btn("« Volver", back)]])
+        "✅ Guardado.",
+        reply_markup=InlineKeyboardMarkup([[_btn("« Volver", TEXT_BACK[mode])]]),
     )
 
 
@@ -695,7 +750,7 @@ async def _on_private(client, message):
             await _apply_photo(message)
         elif message.document:
             await message.reply_text("Envíala como <b>foto normal</b>, no como archivo.")
-    elif mode in ("welcome_text", "alive_text"):
+    elif mode in TEXT_BACK:
         await _save_text(message, mode)
     elif mode in ("welcome_media", "alive_media"):
         await _save_media(message, mode)
@@ -717,12 +772,7 @@ async def _ban_spam(message, user, code, text):
     users.set_banned(user.id, True)
     label = antispam.label(code)
     try:
-        await message.reply_text(
-            "🚫 <b>Has sido bloqueado automáticamente.</b>\n\n"
-            f"Motivo: tu mensaje contiene texto en {label}, un alfabeto que este bot "
-            "no acepta (protección antispam).\n\n"
-            "Ya no podrás enviar más mensajes a este bot."
-        )
+        await message.reply_text(await _render_spam(user, label))
     except Exception as e:
         report(e, "aviso de bloqueo antispam", notify=False)
     name = html.escape(user.first_name or "Sin nombre")
