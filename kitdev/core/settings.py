@@ -5,6 +5,7 @@ from kitdev.core import state
 NAMESPACE = "settings"
 
 DEFAULTS = {
+    "lang": "es",
     "pm_enabled": False,
     "pm_mode": "bot",  # "bot": chat del bot, "log": grupo de logs
     "welcome_text": None,

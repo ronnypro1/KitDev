@@ -1,0 +1,14 @@
+{
+  "_file": "kitdev/locales/es.json",
+  "welcome": "👋 <b>Hola, soy el asistente de KitDev</b>\n\nPublico los logs de tu userbot y muestro el menú de <code>.help</code>.\n\nElige una opción:",
+  "private": "Este bot es de uso privado.",
+  "back": "« Atrás",
+  "menu.language": "🌐 Idioma",
+  "menu.settings": "⚙️ Ajustes",
+  "menu.stats": "✨ Stats",
+  "menu.broadcast": "📻 Broadcast",
+  "menu.timezone": "🌎 Zona horaria",
+  "menu.avatar": "🖼 Cambiar foto del bot",
+  "lang.title": "🌐 <b>Idioma</b>\n\nElige el idioma del asistente:",
+  "lang.saved": "Idioma: {name}"
+}
