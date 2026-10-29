@@ -36,8 +36,8 @@ MEDIA_EXT = {"photo": ".jpg", "animation": ".mp4", "video": ".mp4"}
 MEDIA_NAME = {"photo": "foto", "animation": "GIF", "video": "video"}
 CUSTOM_EMOJI = re.compile(r'<emoji id="\d+">(.*?)</emoji>', re.S)
 
-SETTINGS_TEXT = "⚙️ <b>Ajustes</b>\n\nElige una opción:"
 
+SETTINGS_TEXT = i18n.t("settings")
 DEFAULT_SPAM_TEXT = (
     "🚫 <b>Has sido bloqueado automáticamente.</b>\n\n"
     "Motivo: tu mensaje contiene texto en {motivo}, un alfabeto que este bot "
@@ -78,22 +78,12 @@ def _btn(text, data):
 def _menu():
     return InlineKeyboardMarkup(
         [
-            [_btn(t("menu.language"), "menu:language"), _btn(t("menu.settings"), "menu:settings")],
-            [_btn(t("menu.stats"), "menu:stats"), _btn(t("menu.broadcast"), "menu:broadcast")],
-            [_btn(t("menu.timezone"), "menu:timezone")],
-            [_btn(t("menu.avatar"), "avatar:change")],
+            [_btn("🌐 Idioma", "menu:language"), _btn("⚙️ Ajustes", "menu:settings")],
+            [_btn("✨ Stats", "menu:stats"), _btn("📻 Broadcast", "menu:broadcast")],
+            [_btn("🌎 Zona horaria", "menu:timezone")],
+            [_btn("🖼 Cambiar foto del bot", "avatar:change")],
         ]
     )
-
-
-def _lang_menu():
-    current = i18n.current()
-    rows = [
-        [_btn(("✅ " if code == current else "") + name, f"lang:{code}")]
-        for code, name in i18n.LANGS.items()
-    ]
-    rows.append([_btn(t("back"), "menu:home")])
-    return InlineKeyboardMarkup(rows)
 
 
 def _cancel(data):
@@ -352,7 +342,7 @@ async def _on_start(client, message):
             await _send_welcome(message, user)
         return
     _reset_wait()
-    await message.reply_text(t("welcome"), reply_markup=_menu())
+    await message.reply_text(WELCOME, reply_markup=_menu())
 
 
 @safe("menú del asistente", reply="alert")
@@ -376,29 +366,10 @@ async def _on_menu(client, callback_query):
         await callback_query.answer()
     elif action == "home":
         _reset_wait()
-        await _edit(callback_query, t("welcome"), _menu())
-        await callback_query.answer()
-    elif action == "language":
-        _reset_wait()
-        await _edit(callback_query, t("lang.title"), _lang_menu())
+        await _edit(callback_query, WELCOME, _menu())
         await callback_query.answer()
     else:
         await callback_query.answer("🚧 Próximamente")
-
-@safe("idioma del asistente", reply="alert")
-async def _on_lang(client, callback_query):
-    if not _is_owner(callback_query.from_user):
-        await callback_query.answer(t("private"), show_alert=True)
-        return
-    code = callback_query.data.split(":", 1)[1]
-    _reset_wait()
-    if code not in i18n.LANGS:
-        await callback_query.answer()
-        return
-    settings.put("lang", code)
-    await _edit(callback_query, t("lang.title"), _lang_menu())
-    await callback_query.answer(t("lang.saved", name=i18n.LANGS[code]))
-
 
 # ---------- ajustes: PM Bot y Alive ----------
 
@@ -639,7 +610,7 @@ async def _on_avatar(client, callback_query):
         )
     else:
         _reset_wait()
-        await callback_query.edit_message_text(t("welcome"), reply_markup=_menu())
+        await callback_query.edit_message_text(WELCOME, reply_markup=_menu())
     await callback_query.answer()
 
 
@@ -757,7 +728,7 @@ async def _on_broadcast(client, callback_query):
         await callback_query.answer("Deteniendo...")
     else:
         _reset_wait()
-        await callback_query.edit_message_text(t("welcome"), reply_markup=_menu())
+        await callback_query.edit_message_text(WELCOME, reply_markup=_menu())
         await callback_query.answer()
 
 
@@ -957,6 +928,5 @@ def register(bot, userbot, owner_id, username):
     bot.add_handler(MessageHandler(_on_unban, filters.command("unban") & owner))
     bot.add_handler(CallbackQueryHandler(_on_avatar, filters.regex(r"^avatar:")))
     bot.add_handler(CallbackQueryHandler(_on_menu, filters.regex(r"^menu:")))
-    bot.add_handler(CallbackQueryHandler(_on_lang, filters.regex(r"^lang:")))
     bot.add_handler(CallbackQueryHandler(_on_settings, filters.regex(r"^set:")))
     bot.add_handler(CallbackQueryHandler(_on_broadcast, filters.regex(r"^bc:")))
