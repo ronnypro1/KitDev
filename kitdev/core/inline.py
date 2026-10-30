@@ -27,7 +27,7 @@ from kitdev.core.assistant import (
 )
 from kitdev.core.decorators import HELP, PLUGINS
 from kitdev.core.errors import report, safe
-from kitdev.core.i18n import t
+from kitdev.core.i18n import lookup, t
 from kitdev.core.logs import get_log_chat
 from kitdev.core.welcome import register as register_welcome
 
@@ -118,7 +118,14 @@ def _detail(kind, name, sent=False):
     header = t("help.header", icon=icon, name=html.escape(name), count=len(commands)) + "\n"
     lines = [header]
     used = len(header)
+    # Los plugins incluidos pueden traer explicación y descripciones traducidas (plugin.* y cmd.*)
+    note = lookup(f"plugin.{name}", prefix=PREFIX) if kind == "plugin" else None
+    if note:
+        lines.append(note + "\n")
+        used += len(note) + 2
     for index, (command, desc) in enumerate(commands):
+        if kind == "plugin":
+            desc = lookup(f"cmd.{command}", desc, prefix=PREFIX)
         line = f"• <code>{PREFIX}{html.escape(command)}</code> — {html.escape(desc)}"
         if used + len(line) > CAPTION_LIMIT:
             lines.append(t("help.more", count=len(commands) - index))

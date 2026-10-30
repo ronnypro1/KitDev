@@ -27,9 +27,7 @@ def current():
     return code if code in LANGS else DEFAULT
 
 
-def t(key, **kwargs):
-    """Texto en el idioma actual; si falta, usa español; si tampoco, devuelve la clave."""
-    text = _load(current()).get(key) or _load(DEFAULT).get(key) or key
+def _fill(text, kwargs):
     if not kwargs:
         return text
     # Una sola pasada: solo cambia {nombre} si viene en kwargs; deja el resto
@@ -39,3 +37,14 @@ def t(key, **kwargs):
         lambda m: str(kwargs[m.group(1)]) if m.group(1) in kwargs else m.group(0),
         text,
     )
+
+
+def lookup(key, default=None, **kwargs):
+    """Texto en el idioma actual (o en español); `default` si la clave no existe."""
+    text = _load(current()).get(key) or _load(DEFAULT).get(key)
+    return _fill(text, kwargs) if text else default
+
+
+def t(key, **kwargs):
+    """Texto en el idioma actual; si falta, usa español; si tampoco, devuelve la clave."""
+    return lookup(key, key, **kwargs)

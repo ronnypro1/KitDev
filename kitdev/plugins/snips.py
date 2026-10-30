@@ -11,31 +11,17 @@ from kitdev.core import snips
 from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS, cmd
 from kitdev.core.errors import safe
+from kitdev.core.i18n import t
 
 # $nombre  o  $snip nombre
 TRIGGER = r"^\$(?:snip\s+)?([\w-]{1,32})$"
 
 # Orden importa: un GIF es "animation", no "document"
 MEDIA = ("sticker", "animation", "photo", "video", "video_note", "voice", "audio", "document")
-LABELS = {
-    "text": "texto",
-    "sticker": "sticker",
-    "animation": "GIF",
-    "photo": "foto",
-    "video": "video",
-    "video_note": "nota de video",
-    "voice": "nota de voz",
-    "audio": "audio",
-    "document": "archivo",
-}
 LIST_LIMIT = 3800  # Telegram permite 4096 caracteres por mensaje
 
-USAGE = (
-    "**Uso:**\n"
-    f"• Responde a un mensaje con `{PREFIX}snip nombre`\n"
-    f"• O escribe `{PREFIX}snip nombre texto`\n\n"
-    "Después envíalo con `$nombre`."
-)
+def _label(kind):
+    return t(f"snips.kind.{kind}")
 
 
 def _extract(message):
@@ -54,45 +40,41 @@ def _extract(message):
 async def snip_cmd(client, message):
     args = message.command[1:]
     if not args:
-        await message.edit_text(USAGE)
+        await message.edit_text(t("snips.usage", prefix=PREFIX))
         return
     name = snips.clean_name(args[0])
     if not name:
-        await message.edit_text("Nombre no válido. Usa letras, números, `_` o `-` (máximo 32).")
+        await message.edit_text(t("snips.bad_name"))
         return
     reply = message.reply_to_message
     if reply:
         data = _extract(reply)
         if not data:
-            await message.edit_text("Ese tipo de mensaje no se puede guardar.")
+            await message.edit_text(t("snips.unsupported"))
             return
     else:
         parts = message.text.html.split(None, 2)  # comando, nombre, resto (con formato)
         if len(parts) < 3:
-            await message.edit_text(USAGE)
+            await message.edit_text(t("snips.usage", prefix=PREFIX))
             return
         data = ("text", parts[2], None)
     is_new = snips.save(name, *data)
-    action = "guardado" if is_new else "actualizado"
-    await message.edit_text(
-        f"✅ Snip `{name}` {action} ({LABELS[data[0]]}).\nEnvíalo con `${name}`."
-    )
+    key = "snips.saved" if is_new else "snips.updated"
+    await message.edit_text(t(key, name=name, kind=_label(data[0])))
 
 
 @cmd("snips", "Lista los snips guardados")
 async def snips_cmd(client, message):
     items = snips.all_snips()
     if not items:
-        await message.edit_text(
-            f"No hay snips guardados.\nGuarda uno respondiendo a un mensaje con `{PREFIX}snip nombre`."
-        )
+        await message.edit_text(t("snips.empty", prefix=PREFIX))
         return
-    lines = [f"**Snips guardados ({len(items)}):**"]
+    lines = [t("snips.list_title", count=len(items))]
     size = len(lines[0])
     for shown, (name, kind) in enumerate(items):
-        line = f"• `${name}` · {LABELS.get(kind, kind)}"
+        line = f"• `${name}` · {_label(kind)}"
         if size + len(line) > LIST_LIMIT:
-            lines.append(f"… y {len(items) - shown} más")
+            lines.append(t("snips.more", count=len(items) - shown))
             break
         lines.append(line)
         size += len(line) + 1
@@ -103,12 +85,12 @@ async def snips_cmd(client, message):
 async def delsnip_cmd(client, message):
     name = snips.clean_name(message.command[1]) if len(message.command) > 1 else None
     if not name:
-        await message.edit_text(f"Uso: `{PREFIX}delsnip nombre`")
+        await message.edit_text(t("snips.del_usage", prefix=PREFIX))
         return
     if snips.delete(name):
-        await message.edit_text(f"🗑 Snip `{name}` eliminado.")
+        await message.edit_text(t("snips.deleted", name=name))
     else:
-        await message.edit_text(f"No existe el snip `{name}`.")
+        await message.edit_text(t("snips.not_found", name=name))
 
 
 async def send_snip(client, message):
