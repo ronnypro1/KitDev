@@ -14,7 +14,7 @@ from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import antispam, broadcast, i18n, settings, users
+from kitdev.core import antispam, broadcast, i18n, settings, tz, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import explain, report, retry_flood, safe
@@ -35,6 +35,18 @@ MEDIA_TYPES = ("photo", "animation", "video")
 MEDIA_EXT = {"photo": ".jpg", "animation": ".mp4", "video": ".mp4"}
 CUSTOM_EMOJI = re.compile(r'<emoji id="\d+">(.*?)</emoji>', re.S)
 
+# zonas rápidas del menú Zona horaria (se puede escribir cualquier otra)
+TIMEZONES = (
+    "America/Guayaquil",
+    "America/Bogota",
+    "America/Lima",
+    "America/Mexico_City",
+    "America/Argentina/Buenos_Aires",
+    "Europe/Madrid",
+    "America/New_York",
+    "UTC",
+)
+
 # avisos que recibe quien escribe al bot (editables en Ajustes > PM Bot > Textos)
 NOTICES = {"pm_off_text": "🔕", "pm_limit_text": "⏳", "pm_sent_text": "✅"}
 
@@ -50,7 +62,7 @@ _ctx = {
     "owner_id": None,
     "username": None,
     "owner_name": None,
-    "mode": None,  # avatar, broadcast, welcome_text, welcome_media, alive_text, alive_media
+    "mode": None,  # avatar, broadcast, welcome_text, welcome_media, alive_text, alive_media, timezone
     "until": 0,
     "started": 0,
     "bc_msg": None,
@@ -358,6 +370,10 @@ async def _on_menu(client, callback_query):
         _reset_wait()
         await _edit(callback_query, t("lang.title"), _lang_menu())
         await callback_query.answer()
+    elif action == "timezone":
+        _reset_wait()
+        await _edit(callback_query, _tz_text(), _tz_menu())
+        await callback_query.answer()
     else:
         await callback_query.answer(t("coming_soon"))
 
@@ -374,6 +390,73 @@ async def _on_lang(client, callback_query):
     settings.put("lang", code)
     await _edit(callback_query, t("lang.title"), _lang_menu())
     await callback_query.answer(t("lang.saved", name=i18n.LANGS[code]))
+
+
+# ---------- zona horaria ----------
+
+
+def _tz_text():
+    return t("tz.status", zone=tz.current(), now=tz.local_time())
+
+
+def _tz_menu():
+    current = tz.current()
+    buttons = [
+        _btn(
+            ("✅ " if zone == current else "") + zone.split("/")[-1].replace("_", " "),
+            f"tz:set:{zone}",
+        )
+        for zone in TIMEZONES
+    ]
+    rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
+    rows.append([_btn(t("tz.custom_btn"), "tz:custom")])
+    rows.append([_btn(t("back"), "menu:home")])
+    return InlineKeyboardMarkup(rows)
+
+
+@safe("zona horaria del asistente", reply="alert")
+async def _on_tz(client, callback_query):
+    if not _is_owner(callback_query.from_user):
+        await callback_query.answer(t("private"), show_alert=True)
+        return
+    parts = callback_query.data.split(":", 2)[1:]
+    action = parts[0]
+    value = parts[1] if len(parts) > 1 else None
+    _reset_wait()
+    toast = None
+    if action == "set" and tz.valid(value):
+        settings.put("timezone", tz.valid(value))
+        toast = t("tz.toast", zone=tz.current())
+    elif action == "reset":
+        settings.reset("timezone")
+        toast = t("tz.toast", zone=tz.current())
+    elif action == "custom":
+        _wait_for("timezone")
+        await _edit(
+            callback_query,
+            t("tz.prompt", zone=tz.current()),
+            _prompt_keyboard("tz:home", "tz:reset", "↩ UTC"),
+        )
+        await callback_query.answer()
+        return
+    await _edit(callback_query, _tz_text(), _tz_menu())
+    await callback_query.answer(toast)
+
+
+async def _save_timezone(message):
+    if not message.text:
+        await message.reply_text(t("send_text"))
+        return
+    zone = tz.valid(message.text)
+    if zone is None:
+        await message.reply_text(t("tz.invalid"))  # sigue esperando otra zona
+        return
+    settings.put("timezone", zone)
+    _reset_wait()
+    await message.reply_text(
+        t("tz.saved", zone=zone, now=tz.local_time()),
+        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "tz:home")]]),
+    )
 
 
 # ---------- ajustes: PM Bot y Alive ----------
@@ -770,6 +853,8 @@ async def _on_private(client, message):
             await _apply_photo(message)
         elif message.document:
             await message.reply_text(t("avatar.as_photo"))
+    elif mode == "timezone":
+        await _save_timezone(message)
     elif mode in TEXT_BACK:
         await _save_text(message, mode)
     elif mode in ("welcome_media", "alive_media"):
@@ -948,5 +1033,6 @@ def register(bot, userbot, owner_id, username):
     bot.add_handler(CallbackQueryHandler(_on_avatar, filters.regex(r"^avatar:")))
     bot.add_handler(CallbackQueryHandler(_on_menu, filters.regex(r"^menu:")))
     bot.add_handler(CallbackQueryHandler(_on_lang, filters.regex(r"^lang:")))
+    bot.add_handler(CallbackQueryHandler(_on_tz, filters.regex(r"^tz:")))
     bot.add_handler(CallbackQueryHandler(_on_settings, filters.regex(r"^set:")))
     bot.add_handler(CallbackQueryHandler(_on_broadcast, filters.regex(r"^bc:")))

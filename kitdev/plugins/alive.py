@@ -9,7 +9,7 @@ from pathlib import Path
 from pyrogram import __version__ as KURIGRAM_VERSION
 
 from kitdev import __version__
-from kitdev.core import settings
+from kitdev.core import settings, tz
 from kitdev.core.decorators import cmd
 from kitdev.core.emoji import EMOJIS, e, is_premium
 
@@ -39,6 +39,7 @@ async def render(client, template):
         "version": __version__,
         "name": " ".join(filter(None, [me.first_name, me.last_name])).strip(),
         "username": f"@{me.username}" if me.username else "",
+        "time": tz.local_time(),
     }
     for key, value in values.items():
         text = text.replace("{" + key + "}", html.escape(str(value)))

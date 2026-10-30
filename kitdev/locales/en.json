@@ -47,7 +47,7 @@
   "alive.delmedia_btn": "🗑 Delete media",
   "alive.status": "🟢 <b>Alive</b>\n\nCustomize what <code>.alive</code> shows.\n\nText: {text}\nMedia: {media}",
   "alive.media_title": "Media for .alive",
-  "alive.prompt": "📝 <b>.alive text</b>\n\nSend me the new text. Telegram formatting is supported.\n\n<b>Variables:</b> <code>{uptime}</code> <code>{python}</code> <code>{kurigram}</code> <code>{version}</code> <code>{name}</code> <code>{username}</code>\n\n<b>Emojis</b> (premium if your account has Telegram Premium, regular otherwise): <code>{e:alive}</code> <code>{e:uptime}</code> <code>{e:python}</code> <code>{e:kurigram}</code>\n\nDefault text:\n<pre>{example}</pre>\n\nYou have 5 minutes.",
+  "alive.prompt": "📝 <b>.alive text</b>\n\nSend me the new text. Telegram formatting is supported.\n\n<b>Variables:</b> <code>{uptime}</code> <code>{python}</code> <code>{kurigram}</code> <code>{version}</code> <code>{name}</code> <code>{username}</code> <code>{time}</code>\n\n<b>Emojis</b> (premium if your account has Telegram Premium, regular otherwise): <code>{e:alive}</code> <code>{e:uptime}</code> <code>{e:python}</code> <code>{e:kurigram}</code>\n\nDefault text:\n<pre>{example}</pre>\n\nYou have 5 minutes.",
   "media.photo": "photo",
   "media.animation": "GIF",
   "media.video": "video",
@@ -126,5 +126,11 @@
   "bc.result": "{title}\n\n✔ Sent: {sent}\n🚫 Blocked: {blocked}\n⚠ Failed: {failed}",
   "bc.failed": "❌ The broadcast failed. Check the console.",
   "bc.no_pending": "There is no pending message.",
-  "bc.stopping": "Stopping..."
+  "bc.stopping": "Stopping...",
+  "tz.status": "🌎 <b>Time zone</b>\n\nZone: <code>{zone}</code>\nCurrent time: <code>{now}</code>\n\nUsed by the <code>{time}</code> variable in <code>.alive</code>.\nPick a zone or type another one.",
+  "tz.custom_btn": "✏️ Other zone",
+  "tz.prompt": "✏️ <b>Time zone</b>\n\nSend me your zone name in <code>Continent/City</code> format, for example <code>America/Guayaquil</code> or <code>Europe/Madrid</code>.\n\nCurrent zone: <code>{zone}</code>\nYou have 5 minutes.",
+  "tz.invalid": "❌ I don't recognize that zone. Use the <code>Continent/City</code> format, for example <code>America/Guayaquil</code>.",
+  "tz.saved": "✅ Time zone saved: <code>{zone}</code>\nCurrent time: <code>{now}</code>",
+  "tz.toast": "Zone: {zone}"
 }
