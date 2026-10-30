@@ -27,6 +27,7 @@ from kitdev.core.assistant import (
 )
 from kitdev.core.decorators import HELP, PLUGINS
 from kitdev.core.errors import report, safe
+from kitdev.core.i18n import t
 from kitdev.core.logs import get_log_chat
 from kitdev.core.welcome import register as register_welcome
 
@@ -60,18 +61,18 @@ def _valid(kind, name):
 
 def _home():
     lines = [
-        "<b>KitDev</b> · Menú principal",
+        t("help.title"),
         "",
         f"Plugins ~ {len(_names('plugin'))}",
         f"Addons ~ {len(_names('addon'))}",
-        f"Comandos totales ~ {len(HELP)}",
+        t("help.commands_line", count=len(HELP)),
     ]
     if loader.FAILED:
-        lines += ["", f"⚠️ Con errores al cargar: {len(loader.FAILED)}"]
+        lines += ["", t("help.errors_line", count=len(loader.FAILED))]
     last = []
     if _bot_username:
-        last.append(InlineKeyboardButton("⚙️ Ajustes", url=f"https://t.me/{_bot_username}"))
-    last.append(_button("✖ Cerrar", "help:close"))
+        last.append(InlineKeyboardButton(t("menu.settings"), url=f"https://t.me/{_bot_username}"))
+    last.append(_button(t("help.close_btn"), "help:close"))
     rows = [
         [_button("📦 Plugins", "help:list:plugin:0"), _button("🧩 Addons", "help:list:addon:0")],
         last,
@@ -85,12 +86,9 @@ def _list(kind, page):
     page %= pages
     title = "Plugins" if kind == "plugin" else "Addons"
     if names:
-        text = f"<b>{title}</b> ({page + 1}/{pages})\n\nElige uno para ver sus comandos."
+        text = t("help.list", title=title, page=page + 1, pages=pages)
     else:
-        text = (
-            f"<b>{title}</b>\n\nNo hay addons instalados.\n"
-            f"Instala uno respondiendo a su archivo con <code>{PREFIX}install</code>."
-        )
+        text = t("help.empty", title=title, prefix=PREFIX)
     chunk = names[page * PER_PAGE : (page + 1) * PER_PAGE]
     rows = []
     for i in range(0, len(chunk), 2):
@@ -98,13 +96,13 @@ def _list(kind, page):
     if pages > 1:
         rows.append(
             [
-                _button("« Anterior", f"help:list:{kind}:{page - 1}"),
-                _button("« Atrás »", "help:home"),
-                _button("Siguiente »", f"help:list:{kind}:{page + 1}"),
+                _button(t("help.prev"), f"help:list:{kind}:{page - 1}"),
+                _button(t("help.back"), "help:home"),
+                _button(t("help.next"), f"help:list:{kind}:{page + 1}"),
             ]
         )
     else:
-        rows.append([_button("« Atrás »", "help:home")])
+        rows.append([_button(t("help.back"), "help:home")])
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -112,28 +110,29 @@ def _detail(kind, name, sent=False):
     info = PLUGINS.get(name)
     if not info or info["kind"] != kind:
         return (
-            "Ese plugin ya no está disponible.",
-            InlineKeyboardMarkup([[_button("« Atrás »", f"help:list:{kind}:0")]]),
+            t("help.gone"),
+            InlineKeyboardMarkup([[_button(t("help.back"), f"help:list:{kind}:0")]]),
         )
     commands = sorted(info["commands"].items())
-    header = f"{'📄' if sent else '📦'} <b>{html.escape(name)}.py</b> · {len(commands)} comando(s)\n"
+    icon = "📄" if sent else "📦"
+    header = t("help.header", icon=icon, name=html.escape(name), count=len(commands)) + "\n"
     lines = [header]
     used = len(header)
     for index, (command, desc) in enumerate(commands):
         line = f"• <code>{PREFIX}{html.escape(command)}</code> — {html.escape(desc)}"
         if used + len(line) > CAPTION_LIMIT:
-            lines.append(f"… y {len(commands) - index} más")
+            lines.append(t("help.more", count=len(commands) - index))
             break
         lines.append(line)
         used += len(line) + 1
     if sent:
-        lines.append(f"\nPara instalarlo en otro userbot, responde a este archivo con <code>{PREFIX}install</code>.")
-        rows = [[_button("« Atrás »", f"help:unsend:{kind}:{name}")]]
+        lines.append(t("help.install_hint", prefix=PREFIX))
+        rows = [[_button(t("help.back"), f"help:unsend:{kind}:{name}")]]
     else:
         page = _names(kind).index(name) // PER_PAGE
         rows = [
-            [_button("« Enviar plugin »", f"help:send:{kind}:{name}")],
-            [_button("« Atrás »", f"help:list:{kind}:{page}")],
+            [_button(t("help.send_btn"), f"help:send:{kind}:{name}")],
+            [_button(t("help.back"), f"help:list:{kind}:{page}")],
         ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -190,7 +189,7 @@ async def _send_plugin(callback_query, kind, name):
     token, _ = await get_assistant(_userbot)
     path = _plugin_path(kind, name)
     if not token or not path.exists():
-        return "No pude preparar ese archivo."
+        return t("help.file_fail")
     file_id = await _document_id(token, kind, name, path)
     text, markup = _detail(kind, name, sent=True)
     await callback_query.edit_message_media(
@@ -204,7 +203,7 @@ async def _unsend_plugin(callback_query, kind, name):
     token, _ = await get_assistant(_userbot)
     photo = await _photo_id(token) if token else None
     if not photo:
-        return "No pude recuperar la foto del menú. Abre .help de nuevo."
+        return t("help.photo_fail", prefix=PREFIX)
     text, markup = _detail(kind, name)
     await callback_query.edit_message_media(
         InputMediaPhoto(photo, caption=text), reply_markup=markup
@@ -239,7 +238,7 @@ async def _on_inline(client, inline_query):
 @safe("menú de ayuda", reply="alert")
 async def _on_help(client, callback_query):
     if callback_query.from_user.id != _owner_id:
-        await callback_query.answer("Este menú no es tuyo.", show_alert=True)
+        await callback_query.answer(t("help.not_yours"), show_alert=True)
         return
     parts = callback_query.data.split(":")[1:]
     action = parts[0]
@@ -248,7 +247,7 @@ async def _on_help(client, callback_query):
     alert = None
 
     if action == "close":
-        await _edit_caption(callback_query, "✖ Menú cerrado", None)
+        await _edit_caption(callback_query, t("help.closed"), None)
     elif action == "home":
         await _edit_caption(callback_query, *_home())
     elif action == "list" and kind in ("plugin", "addon"):
