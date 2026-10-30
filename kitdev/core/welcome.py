@@ -95,7 +95,7 @@ def _cancel(data):
 
 
 def _stop():
-    return InlineKeyboardMarkup([[_btn("⛔ Detener", "bc:stop")]])
+    return InlineKeyboardMarkup([[_btn(t("bc.stop_btn"), "bc:stop")]])
 
 
 def _settings_menu():
@@ -240,8 +240,8 @@ async def _owner_name():
     if _ctx["owner_name"] is None:
         me = await _ctx["userbot"].get_me()
         name = " ".join(filter(None, [me.first_name, me.last_name])).strip()
-        _ctx["owner_name"] = name[:40] or "el dueño"
-    return _ctx["owner_name"]
+        _ctx["owner_name"] = name[:40]
+    return _ctx["owner_name"] or t("owner_fallback")
 
 
 def _drop_media(key):
@@ -256,19 +256,20 @@ def _drop_media(key):
 
 async def _stats_text():
     me = await _ctx["userbot"].get_me()
-    name = " ".join(filter(None, [me.first_name, me.last_name])).strip()[:20] or "sin nombre"
-    username = f"@{me.username}" if me.username else "sin username"
-    phone = f"+{me.phone_number.lstrip('+')}" if me.phone_number else "oculto"
-    premium = "sí" if me.is_premium else "no"
-    text = (
-        f"👤 {name}\n"
-        f"🔗 {username}\n"
-        f"🆔 {me.id}\n"
-        f"📱 {phone}\n"
-        f"⭐ Premium: {premium}\n"
-        f"⏱ Activo: {_uptime()}\n"
-        f"👥 Usuarios: {users.count()}\n"
-        f"🧩 {len(HELP)} comandos · v{__version__}"
+    name = " ".join(filter(None, [me.first_name, me.last_name])).strip()[:20] or t("stats.no_name")
+    username = f"@{me.username}" if me.username else t("stats.no_username")
+    phone = f"+{me.phone_number.lstrip('+')}" if me.phone_number else t("stats.hidden")
+    text = t(
+        "stats.text",
+        name=name,
+        username=username,
+        id=me.id,
+        phone=phone,
+        premium=t("yes") if me.is_premium else t("no"),
+        uptime=_uptime(),
+        users=users.count(),
+        commands=len(HELP),
+        version=__version__,
     )
     return text[:ALERT_LIMIT]
 
@@ -341,7 +342,7 @@ async def _on_menu(client, callback_query):
             text = await _stats_text()
         except Exception as e:
             report(e, "estadísticas")
-            text = "No se pudieron cargar las estadísticas."
+            text = t("stats.error")
         await callback_query.answer(text, show_alert=True)
     elif action == "broadcast":
         await _ask_broadcast(callback_query)
@@ -358,7 +359,7 @@ async def _on_menu(client, callback_query):
         await _edit(callback_query, t("lang.title"), _lang_menu())
         await callback_query.answer()
     else:
-        await callback_query.answer("🚧 Próximamente")
+        await callback_query.answer(t("coming_soon"))
 
 @safe("idioma del asistente", reply="alert")
 async def _on_lang(client, callback_query):
@@ -638,8 +639,7 @@ async def _on_avatar(client, callback_query):
     if action == "change":
         _wait_for("avatar")
         await callback_query.edit_message_text(
-            "📷 <b>Envíame la nueva foto</b>\n\n"
-            "Mándala como <b>foto normal</b>, no como archivo. Tienes 5 minutos.",
+            t("avatar.prompt"),
             reply_markup=_cancel("avatar:cancel"),
         )
     else:
@@ -650,7 +650,7 @@ async def _on_avatar(client, callback_query):
 
 async def _apply_photo(message):
     _reset_wait()
-    status = await message.reply_text("⏳ Procesando la foto...")
+    status = await message.reply_text(t("avatar.processing"))
     path = None
     ok = False
     try:
@@ -665,7 +665,7 @@ async def _apply_photo(message):
         if path:
             path.unlink(missing_ok=True)
     await status.edit_text(
-        "✅ Foto actualizada." if ok else "❌ No se pudo cambiar la foto. Revisa la consola."
+        t("avatar.ok") if ok else t("avatar.fail")
     )
 
 
@@ -674,19 +674,15 @@ async def _apply_photo(message):
 
 async def _ask_broadcast(callback_query):
     if _ctx["running"]:
-        await callback_query.answer("Ya hay un broadcast en curso.", show_alert=True)
+        await callback_query.answer(t("bc.running"), show_alert=True)
         return
     total = users.count()
     if total == 0:
-        await callback_query.answer(
-            "Aún no hay usuarios que hayan iniciado el bot.", show_alert=True
-        )
+        await callback_query.answer(t("bc.no_users"), show_alert=True)
         return
     _wait_for("broadcast")
     await callback_query.edit_message_text(
-        f"📻 <b>Broadcast a {total} usuarios</b>\n\n"
-        "Envíame el mensaje que quieres difundir (texto, foto, etc.). "
-        "Antes de enviarlo te pediré confirmación. Tienes 5 minutos.",
+        t("bc.prompt", total=total),
         reply_markup=_cancel("bc:cancel"),
     )
     await callback_query.answer()
@@ -695,9 +691,9 @@ async def _ask_broadcast(callback_query):
 async def _confirm_broadcast(message):
     _ctx.update(mode=None, until=0, bc_msg=message.id)
     await message.reply_text(
-        f"¿Enviar este mensaje a <b>{users.count()}</b> usuarios?",
+        t("bc.confirm", total=users.count()),
         reply_markup=InlineKeyboardMarkup(
-            [[_btn("✅ Enviar", "bc:go"), _btn("✖ Cancelar", "bc:cancel")]]
+            [[_btn(t("bc.send_btn"), "bc:go"), _btn(t("cancel"), "bc:cancel")]]
         ),
     )
 
@@ -706,8 +702,7 @@ async def _run_broadcast(bot, status, message_id):
     async def progress(done, total, sent, blocked, failed):
         try:
             await status.edit_text(
-                f"📤 <b>Enviando...</b> {done}/{total}\n"
-                f"✔ {sent} · 🚫 {blocked} · ⚠ {failed}",
+                t("bc.progress", done=done, total=total, sent=sent, blocked=blocked, failed=failed),
                 reply_markup=_stop(),
             )
         except Exception:
@@ -717,19 +712,14 @@ async def _run_broadcast(bot, status, message_id):
         sent, blocked, failed, stopped = await broadcast.run(
             bot, _ctx["owner_id"], message_id, progress
         )
-        title = "⛔ <b>Broadcast detenido</b>" if stopped else "✅ <b>Broadcast terminado</b>"
-        text = (
-            f"{title}\n\n"
-            f"✔ Enviados: {sent}\n"
-            f"🚫 Bloqueados: {blocked}\n"
-            f"⚠ Fallidos: {failed}"
-        )
+        title = t("bc.title_stopped") if stopped else t("bc.title_done")
+        text = t("bc.result", title=title, sent=sent, blocked=blocked, failed=failed)
         log.info(
             "Broadcast: %d enviados, %d bloqueados, %d fallidos", sent, blocked, failed
         )
     except Exception as e:
         report(e, "broadcast")
-        text = "❌ El broadcast falló. Revisa la consola."
+        text = t("bc.failed")
     finally:
         _ctx["running"] = False
     try:
@@ -747,11 +737,11 @@ async def _on_broadcast(client, callback_query):
     if action == "go":
         message_id = _ctx["bc_msg"]
         if _ctx["running"] or not message_id:
-            await callback_query.answer("No hay un mensaje pendiente.", show_alert=True)
+            await callback_query.answer(t("bc.no_pending"), show_alert=True)
             return
         _ctx.update(bc_msg=None, running=True)
         await callback_query.edit_message_text(
-            "📤 <b>Enviando...</b>", reply_markup=_stop()
+            t("bc.sending"), reply_markup=_stop()
         )
         _ctx["task"] = asyncio.create_task(
             _run_broadcast(client, callback_query.message, message_id)
@@ -759,7 +749,7 @@ async def _on_broadcast(client, callback_query):
         await callback_query.answer()
     elif action == "stop":
         broadcast.request_stop()
-        await callback_query.answer("Deteniendo...")
+        await callback_query.answer(t("bc.stopping"))
     else:
         _reset_wait()
         await callback_query.edit_message_text(t("welcome"), reply_markup=_menu())
@@ -779,13 +769,13 @@ async def _on_private(client, message):
         if message.photo:
             await _apply_photo(message)
         elif message.document:
-            await message.reply_text("Envíala como <b>foto normal</b>, no como archivo.")
+            await message.reply_text(t("avatar.as_photo"))
     elif mode in TEXT_BACK:
         await _save_text(message, mode)
     elif mode in ("welcome_media", "alive_media"):
         await _save_media(message, mode)
     elif message.photo:
-        await message.reply_text("Pulsa /start y el botón para cambiar la foto.")
+        await message.reply_text(t("avatar.hint"))
 
 
 # ---------- PM Bot ----------
