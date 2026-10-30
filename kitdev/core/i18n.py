@@ -1,6 +1,7 @@
 # kitdev/core/i18n.py
 
 import json
+import re
 from pathlib import Path
 
 from kitdev.core import settings
@@ -29,4 +30,12 @@ def current():
 def t(key, **kwargs):
     """Texto en el idioma actual; si falta, usa español; si tampoco, devuelve la clave."""
     text = _load(current()).get(key) or _load(DEFAULT).get(key) or key
-    return text.format(**kwargs) if kwargs else text
+    if not kwargs:
+        return text
+    # Una sola pasada: solo cambia {nombre} si viene en kwargs; deja el resto
+    # (por ejemplo {me} o {e:alive}) tal cual
+    return re.sub(
+        r"\{(\w+)\}",
+        lambda m: str(kwargs[m.group(1)]) if m.group(1) in kwargs else m.group(0),
+        text,
+    )
