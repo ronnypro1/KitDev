@@ -15,6 +15,9 @@ DEFAULTS = {
     "spam_enabled": False,
     "spam_scripts": ["zh", "ar", "ru"],
     "spam_text": None,
+    "pm_off_text": None,
+    "pm_limit_text": None,
+    "pm_sent_text": None,
 }
 
 DEFAULT_ALIVE = (

@@ -35,17 +35,14 @@ MEDIA_TYPES = ("photo", "animation", "video")
 MEDIA_EXT = {"photo": ".jpg", "animation": ".mp4", "video": ".mp4"}
 CUSTOM_EMOJI = re.compile(r'<emoji id="\d+">(.*?)</emoji>', re.S)
 
-DEFAULT_SPAM_TEXT = (
-    "🚫 <b>Has sido bloqueado automáticamente.</b>\n\n"
-    "Motivo: tu mensaje contiene texto en {motivo}, un alfabeto que este bot "
-    "no acepta (protección antispam).\n\n"
-    "Ya no podrás enviar más mensajes a este bot."
-)
+# avisos que recibe quien escribe al bot (editables en Ajustes > PM Bot > Textos)
+NOTICES = {"pm_off_text": "🔕", "pm_limit_text": "⏳", "pm_sent_text": "✅"}
 
 TEXT_BACK = {
     "welcome_text": "set:pm",
     "alive_text": "set:alive",
     "spam_text": "set:spam",
+    **{key: "set:texts" for key in NOTICES},
 }
 
 _ctx = {
@@ -120,6 +117,7 @@ def _pm_menu():
                 _btn(t("pm.welcome_btn"), "set:pm:welcome"),
                 _btn(t("pm.media_btn"), "set:pm:media"),
             ],
+            [_btn(t("pm.texts_btn"), "set:texts")],
             [_btn(t("pm.antispam_btn"), "set:spam"), _btn(t("preview"), "set:pm:preview")],
             [_btn(t("back"), "set:home")],
         ]
@@ -162,7 +160,7 @@ def _media_label(key):
 
 
 def _alive_status():
-    text = t("alive.custom") if settings.get("alive_text") else t("alive.default")
+    text = t("custom") if settings.get("alive_text") else t("default")
     return t("alive.status", text=text, media=_media_label("alive_media"))
 
 
@@ -180,11 +178,7 @@ def _media_prompt(title):
 
 
 def _default_welcome():
-    if settings.get("pm_enabled"):
-        extra = "Escríbeme aquí y le haré llegar tu mensaje."
-    else:
-        extra = "Si el dueño envía un aviso, lo recibirás aquí."
-    return f"👋 <b>Hola {{mention}}, soy el asistente de {{me}}</b>\n\n{extra}"
+    return t("guest.welcome_on" if settings.get("pm_enabled") else "guest.welcome_off")
 
 
 # ---------- utilidades ----------
@@ -282,14 +276,26 @@ async def _stats_text():
 # ---------- bienvenida ----------
 
 
-async def _render_welcome(user):
-    template = settings.get("welcome_text") or _default_welcome()
-    guest = html.escape(user.first_name or "amigo")
+async def _fill(template, user, **extra):
+    """Rellena {me}, {mention} y las variables extra de un texto para quien escribe al bot."""
+    guest = html.escape(user.first_name or t("friend"))
     mention = f'<a href="tg://user?id={user.id}">{guest}</a>'
-    text = template.replace("{me}", html.escape(await _owner_name()))
+    text = template
+    for key, value in extra.items():
+        text = text.replace("{" + key + "}", html.escape(value))
+    text = text.replace("{me}", html.escape(await _owner_name()))
     text = text.replace("{mention}", mention)
     # El bot no puede enviar emojis premium: se deja el emoji normal
     return CUSTOM_EMOJI.sub(r"\1", text)
+
+
+async def _notice(user, key):
+    """Aviso configurable (o el de por defecto) para quien escribe al bot."""
+    return await _fill(settings.get(key) or t(f"notice.{key}"), user)
+
+
+async def _render_welcome(user):
+    return await _fill(settings.get("welcome_text") or _default_welcome(), user)
 
 
 async def _send_welcome(message, user):
@@ -425,7 +431,7 @@ async def _alive(callback_query, action):
         return None
     if action == "text_reset":
         settings.reset("alive_text")
-        toast = t("alive.text_reset")
+        toast = t("text_reset")
     elif action == "media":
         _wait_for("alive_media")
         await _edit(
@@ -440,19 +446,22 @@ async def _alive(callback_query, action):
     await _edit(callback_query, _alive_status(), _alive_menu())
     return toast
 
+def _script(code):
+    return t(f"script.{code}")
+
+
 def _spam_text():
     on = settings.get("spam_enabled")
     active = settings.get("spam_scripts")
-    names = ", ".join(antispam.label(c) for c in antispam.CODES if c in active) or "ninguno"
-    custom = "personalizado" if settings.get("spam_text") else "por defecto"
-    warning = "\n\n⚠️ No hay ningún alfabeto elegido: no se bloquea nada." if on and not active else ""
-    return (
-        "🛡 <b>Antispam de alfabetos</b>\n\n"
-        "Si alguien escribe al bot con texto en un alfabeto bloqueado, se le bloquea al instante, "
-        "recibe un mensaje con el motivo y se te avisa en el grupo de logs.\n\n"
-        f"Estado: {'✅ activado' if on else '❌ desactivado'}\n"
-        f"Bloqueando: {names}\n"
-        f"Mensaje de bloqueo: {custom}{warning}"
+    names = ", ".join(_script(c) for c in antispam.CODES if c in active) or t("spam.none_names")
+    custom = t("custom") if settings.get("spam_text") else t("default")
+    warning = t("spam.warning") if on and not active else ""
+    return t(
+        "spam.status",
+        state=t("state.on") if on else t("state.off"),
+        names=names,
+        custom=custom,
+        warning=warning,
     )
 
 
@@ -460,57 +469,42 @@ def _spam_menu():
     active = settings.get("spam_scripts")
 
     def mark(code):
-        return f"{'✅' if code in active else '⬜'} {antispam.label(code)}"
+        return f"{'✅' if code in active else '⬜'} {_script(code)}"
 
     return InlineKeyboardMarkup(
         [
-            [_btn("🟢 Activar", "set:spam:on"), _btn("🔴 Desactivar", "set:spam:off")],
+            [_btn(t("activate"), "set:spam:on"), _btn(t("deactivate"), "set:spam:off")],
             [_btn(mark(code), f"set:spam:{code}") for code in antispam.CODES],
-            [
-                _btn("✏️ Mensaje de bloqueo", "set:spam:text"),
-                _btn("👁 Vista previa", "set:spam:preview"),
-            ],
-            [_btn("« Atrás", "set:pm")],
+            [_btn(t("spam.text_btn"), "set:spam:text"), _btn(t("preview"), "set:spam:preview")],
+            [_btn(t("back"), "set:pm")],
         ]
     )
 
+
 def _spam_prompt():
-    example = re.sub(r"</?(b|code)>", "", DEFAULT_SPAM_TEXT)
-    return (
-        "✏️ <b>Mensaje de bloqueo</b>\n\n"
-        "Envíame el texto que recibirá quien sea bloqueado por el antispam. "
-        "Admite el formato de Telegram.\n\n"
-        "<b>Variables:</b> <code>{motivo}</code> (el alfabeto detectado, por ejemplo Ruso), "
-        "<code>{mention}</code> (mención de la persona) y <code>{me}</code> (tu nombre).\n\n"
-        f"Texto por defecto:\n<pre>{html.escape(example)}</pre>\n\n"
-        "Tienes 5 minutos."
-    )
+    example = re.sub(r"</?(b|code)>", "", t("spam.default"))
+    return t("spam.prompt", example=html.escape(example))
 
 
 async def _render_spam(user, label):
-    template = settings.get("spam_text") or DEFAULT_SPAM_TEXT
-    guest = html.escape(user.first_name or "amigo")
-    mention = f'<a href="tg://user?id={user.id}">{guest}</a>'
-    text = template.replace("{motivo}", html.escape(label))
-    text = text.replace("{me}", html.escape(await _owner_name()))
-    text = text.replace("{mention}", mention)
-    # El bot no puede enviar emojis premium: se deja el emoji normal
-    return CUSTOM_EMOJI.sub(r"\1", text)
+    template = settings.get("spam_text") or t("spam.default")
+    return await _fill(template, user, motivo=label, reason=label)
+
 
 async def _spam(callback_query, action):
     toast = None
     if action == "on":
         settings.put("spam_enabled", True)
-        toast = "Antispam activado"
+        toast = t("spam.on")
     elif action == "off":
         settings.put("spam_enabled", False)
-        toast = "Antispam desactivado"
+        toast = t("spam.off")
     elif action in antispam.CODES:
         active = set(settings.get("spam_scripts"))
         active.symmetric_difference_update({action})
         settings.put("spam_scripts", sorted(active))
-        state_text = "bloqueado" if action in active else "permitido"
-        toast = f"{antispam.label(action)}: {state_text}"
+        state_text = t("spam.blocked") if action in active else t("spam.allowed")
+        toast = t("spam.toast", name=_script(action), state=state_text)
     elif action == "text":
         _wait_for("spam_text")
         await _edit(
@@ -521,13 +515,57 @@ async def _spam(callback_query, action):
         return None
     elif action == "text_reset":
         settings.reset("spam_text")
-        toast = "Mensaje de bloqueo restablecido"
+        toast = t("spam.text_reset")
     elif action == "preview":
-        text = await _render_spam(callback_query.from_user, antispam.label("ru"))
+        text = await _render_spam(callback_query.from_user, _script("ru"))
         await callback_query.message.reply_text(text)
         return t("preview_sent")
     await _edit(callback_query, _spam_text(), _spam_menu())
     return toast
+
+
+# ---------- ajustes: textos del PM Bot ----------
+
+
+def _notice_title(key):
+    return f"{NOTICES[key]} {t('texts.' + key)}"
+
+
+def _texts_status():
+    items = "\n".join(
+        f"• {_notice_title(key)}: {t('custom') if settings.get(key) else t('default')}"
+        for key in NOTICES
+    )
+    return t("texts.status", items=items)
+
+
+def _texts_menu():
+    rows = [[_btn(_notice_title(key), f"set:texts:{key}")] for key in NOTICES]
+    rows.append([_btn(t("back"), "set:pm")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _notice_prompt(key):
+    example = re.sub(r"</?(b|code)>", "", t(f"notice.{key}"))
+    return t("texts.prompt", title=_notice_title(key), example=html.escape(example))
+
+
+async def _texts(callback_query, action):
+    toast = None
+    if action in NOTICES:
+        _wait_for(action)
+        await _edit(
+            callback_query,
+            _notice_prompt(action),
+            _prompt_keyboard("set:texts", f"set:texts:{action}_reset"),
+        )
+        return None
+    if action and action.endswith("_reset") and action[: -len("_reset")] in NOTICES:
+        settings.reset(action[: -len("_reset")])
+        toast = t("text_reset")
+    await _edit(callback_query, _texts_status(), _texts_menu())
+    return toast
+
 
 @safe("ajustes del asistente", reply="alert")
 async def _on_settings(client, callback_query):
@@ -547,6 +585,8 @@ async def _on_settings(client, callback_query):
         toast = await _alive(callback_query, action)
     elif section == "spam":
         toast = await _spam(callback_query, action)
+    elif section == "texts":
+        toast = await _texts(callback_query, action)
     await callback_query.answer(toast)
 
 
@@ -760,9 +800,9 @@ async def _ban_spam(message, user, code, text):
     """Bloquea a quien escribe en un alfabeto prohibido, le explica el motivo y avisa en el log."""
     users.add(user)
     users.set_banned(user.id, True)
-    label = antispam.label(code)
+    label = antispam.label(code)  # el log al grupo se queda en español
     try:
-        await message.reply_text(await _render_spam(user, label))
+        await message.reply_text(await _render_spam(user, _script(code)))
     except Exception as e:
         report(e, "aviso de bloqueo antispam", notify=False)
     name = html.escape(user.first_name or "Sin nombre")
@@ -791,7 +831,7 @@ async def _on_guest(client, message):
             return
     if not settings.get("pm_enabled"):
         if _should_ack(user.id):
-            await message.reply_text("ℹ️ Este bot no recibe mensajes por ahora.")
+            await message.reply_text(await _notice(user, "pm_off_text"))
         return
     rate = _rate_state(user.id)
     if rate == "ignore":
@@ -799,13 +839,12 @@ async def _on_guest(client, message):
     token, _ = await get_assistant(_ctx["userbot"])
     destination = await _pm_destination()
     if rate == "limit":
-        await message.reply_text("⏳ Vas muy rápido. Espera un momento antes de escribir otra vez.")
-        name = html.escape(user.first_name or "Alguien")
+        await message.reply_text(await _notice(user, "pm_limit_text"))
+        name = html.escape(user.first_name or t("someone"))
         await bot_send(
             token,
             destination,
-            f"⚠️ <b>{name}</b> (<code>{user.id}</code>) está enviando muchos mensajes. "
-            "Responde <code>/ban</code> a uno de sus mensajes para bloquearlo.",
+            t("pm.flood_alert", name=name, id=user.id),
         )
         return
     users.add(user)
@@ -820,10 +859,10 @@ async def _on_guest(client, message):
         )
     except Exception as e:
         report(e, "reenvío al dueño", notify=True)
-        await message.reply_text("❌ No se pudo enviar tu mensaje. Inténtalo más tarde.")
+        await message.reply_text(t("guest.send_failed"))
         return
     users.link_pm(destination, result["result"]["message_id"], user.id)
-    await message.reply_text("✅ Enviado")
+    await message.reply_text(await _notice(user, "pm_sent_text"))
 
 
 async def _is_pm_reply(_, __, message):
@@ -847,11 +886,7 @@ async def _on_pm_reply(client, message):
     if command in ("/ban", "/unban"):
         banned = command == "/ban"
         users.set_banned(user_id, banned)
-        await message.reply_text(
-            "🚫 Usuario bloqueado: ya no recibirás sus mensajes."
-            if banned
-            else "✅ Usuario desbloqueado."
-        )
+        await message.reply_text(t("pm.banned") if banned else t("pm.unbanned"))
         return
     token, _ = await get_assistant(_ctx["userbot"])
     try:
@@ -867,23 +902,23 @@ async def _on_pm_reply(client, message):
         if e.code == 403:
             users.mark_blocked(user_id)
         report(e, "entrega de tu respuesta", notify=False)
-        await message.reply_text(f"❌ No se pudo entregar: {html.escape(explain(e))}")
+        await message.reply_text(t("pm.deliver_failed", error=html.escape(explain(e))))
         return
-    await message.reply_text("✅ Entregado")
+    await message.reply_text(t("pm.delivered"))
 
 @safe("desbloquear usuario", reply="reply")
 async def _on_unban(client, message):
     """/unban ID: el dueño desbloquea a un usuario, en el chat del bot o en el grupo de logs."""
     parts = (message.text or "").split()
     if len(parts) < 2 or not parts[1].isdigit():
-        await message.reply_text("Uso: <code>/unban ID</code>")
+        await message.reply_text(t("unban.usage"))
         return
     user_id = int(parts[1])
     if not users.is_banned(user_id):
-        await message.reply_text(f"El usuario <code>{user_id}</code> no estaba bloqueado.")
+        await message.reply_text(t("unban.not_banned", id=user_id))
         return
     users.set_banned(user_id, False)
-    await message.reply_text(f"✅ Usuario <code>{user_id}</code> desbloqueado.")
+    await message.reply_text(t("unban.done", id=user_id))
 
 def register(bot, userbot, owner_id, username):
     _ctx.update(
