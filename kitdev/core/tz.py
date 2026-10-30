@@ -1,11 +1,14 @@
 # kitdev/core/tz.py
 
+import unicodedata
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from kitdev.core import settings
 
 FORMAT = "%d/%m/%Y %H:%M"
+# nombres antiguos o repetidos que no se ofrecen al buscar
+SKIP = ("Etc/", "US/", "Brazil/", "Canada/", "Chile/", "Mexico/", "SystemV/", "posix/", "right/")
 
 
 def valid(name):
@@ -34,3 +37,31 @@ def now():
 
 def local_time():
     return now().strftime(FORMAT)
+
+
+def _norm(text):
+    """Minúsculas, sin tildes y con guiones bajos: 'São Paulo' -> 'sao_paulo'."""
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return text.strip().lower().replace(" ", "_")
+
+
+def search(query):
+    """Zonas que coinciden con lo escrito: nombre completo, ciudad, inicio de ciudad o parte del nombre."""
+    wanted = _norm(query or "")
+    if not wanted or len(wanted) > 64:
+        return []
+    zones = sorted(
+        z for z in available_timezones() if (z == "UTC" or "/" in z) and not z.startswith(SKIP)
+    )
+    steps = (
+        lambda z: _norm(z) == wanted,
+        lambda z: _norm(z.split("/")[-1]) == wanted,
+        lambda z: _norm(z.split("/")[-1]).startswith(wanted),
+        lambda z: wanted in _norm(z),
+    )
+    for step in steps:
+        found = [z for z in zones if step(z)]
+        if found:
+            return found
+    return []

@@ -129,8 +129,10 @@
   "bc.stopping": "Deteniendo...",
   "tz.status": "🌎 <b>Zona horaria</b>\n\nZona: <code>{zone}</code>\nHora actual: <code>{now}</code>\n\nSe usa en la variable <code>{time}</code> de <code>.alive</code>.\nElige una zona o escribe otra.",
   "tz.custom_btn": "✏️ Otra zona",
-  "tz.prompt": "✏️ <b>Zona horaria</b>\n\nEnvíame el nombre de tu zona en formato <code>Continente/Ciudad</code>, por ejemplo <code>America/Guayaquil</code> o <code>Europe/Madrid</code>.\n\nZona actual: <code>{zone}</code>\nTienes 5 minutos.",
-  "tz.invalid": "❌ No reconozco esa zona. Usa el formato <code>Continente/Ciudad</code>, por ejemplo <code>America/Guayaquil</code>.",
+  "tz.prompt": "✏️ <b>Zona horaria</b>\n\nEnvíame el nombre de tu ciudad, por ejemplo <code>Guayaquil</code> o <code>Madrid</code>. También sirve el nombre completo, como <code>America/Guayaquil</code>.\n\nZona actual: <code>{zone}</code>\nTienes 5 minutos.",
+  "tz.invalid": "❌ No encontré esa zona. Prueba con una ciudad grande cercana, por ejemplo <code>Guayaquil</code>. Lista completa: <a href=\"https://en.wikipedia.org/wiki/List_of_tz_database_time_zones\">Wikipedia</a>.",
   "tz.saved": "✅ Zona horaria guardada: <code>{zone}</code>\nHora actual: <code>{now}</code>",
-  "tz.toast": "Zona: {zone}"
+  "tz.toast": "Zona: {zone}",
+  "tz.choose": "Encontré varias zonas para <b>{query}</b>. Elige una:",
+  "tz.too_many": "Hay {count} zonas que coinciden con <b>{query}</b>. Escribe algo más específico, por ejemplo el nombre de la ciudad."
 }

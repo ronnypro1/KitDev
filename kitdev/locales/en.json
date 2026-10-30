@@ -129,8 +129,10 @@
   "bc.stopping": "Stopping...",
   "tz.status": "🌎 <b>Time zone</b>\n\nZone: <code>{zone}</code>\nCurrent time: <code>{now}</code>\n\nUsed by the <code>{time}</code> variable in <code>.alive</code>.\nPick a zone or type another one.",
   "tz.custom_btn": "✏️ Other zone",
-  "tz.prompt": "✏️ <b>Time zone</b>\n\nSend me your zone name in <code>Continent/City</code> format, for example <code>America/Guayaquil</code> or <code>Europe/Madrid</code>.\n\nCurrent zone: <code>{zone}</code>\nYou have 5 minutes.",
-  "tz.invalid": "❌ I don't recognize that zone. Use the <code>Continent/City</code> format, for example <code>America/Guayaquil</code>.",
+  "tz.prompt": "✏️ <b>Time zone</b>\n\nSend me the name of your city, for example <code>Guayaquil</code> or <code>Madrid</code>. The full name also works, like <code>America/Guayaquil</code>.\n\nCurrent zone: <code>{zone}</code>\nYou have 5 minutes.",
+  "tz.invalid": "❌ I couldn't find that zone. Try a large nearby city, for example <code>Guayaquil</code>. Full list: <a href=\"https://en.wikipedia.org/wiki/List_of_tz_database_time_zones\">Wikipedia</a>.",
   "tz.saved": "✅ Time zone saved: <code>{zone}</code>\nCurrent time: <code>{now}</code>",
-  "tz.toast": "Zone: {zone}"
+  "tz.toast": "Zone: {zone}",
+  "tz.choose": "I found several zones for <b>{query}</b>. Pick one:",
+  "tz.too_many": "{count} zones match <b>{query}</b>. Type something more specific, for example the city name."
 }

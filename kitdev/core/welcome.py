@@ -35,6 +35,9 @@ MEDIA_TYPES = ("photo", "animation", "video")
 MEDIA_EXT = {"photo": ".jpg", "animation": ".mp4", "video": ".mp4"}
 CUSTOM_EMOJI = re.compile(r'<emoji id="\d+">(.*?)</emoji>', re.S)
 
+# máximo de zonas que se ofrecen como botones al buscar por ciudad
+MAX_ZONE_BUTTONS = 10
+
 # zonas rápidas del menú Zona horaria (se puede escribir cualquier otra)
 TIMEZONES = (
     "America/Guayaquil",
@@ -447,10 +450,22 @@ async def _save_timezone(message):
     if not message.text:
         await message.reply_text(t("send_text"))
         return
-    zone = tz.valid(message.text)
-    if zone is None:
+    query = message.text.strip()
+    matches = tz.search(query)
+    shown = html.escape(query[:40])
+    if not matches:
         await message.reply_text(t("tz.invalid"))  # sigue esperando otra zona
         return
+    if len(matches) > MAX_ZONE_BUTTONS:
+        await message.reply_text(t("tz.too_many", count=len(matches), query=shown))
+        return
+    if len(matches) > 1:
+        rows = [[_btn(zone, f"tz:set:{zone}")] for zone in matches]
+        await message.reply_text(
+            t("tz.choose", query=shown), reply_markup=InlineKeyboardMarkup(rows)
+        )
+        return
+    zone = matches[0]
     settings.put("timezone", zone)
     _reset_wait()
     await message.reply_text(
