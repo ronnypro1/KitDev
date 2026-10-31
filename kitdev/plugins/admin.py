@@ -7,6 +7,8 @@ from datetime import datetime, timedelta
 
 from pyrogram.enums import ChatMemberStatus, ChatType
 from pyrogram.errors import (
+    AdminRankEmojiNotAllowed,
+    AdminRankInvalid,
     AdminsTooMuch,
     ChatAdminRequired,
     RightForbidden,
@@ -31,10 +33,42 @@ UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 MODES = ("ban", "kick", "mute")
 MAX_PURGE = 1000
 MAX_REASON = 200
+MAX_TITLE = 16  # límite de Telegram para el título de un admin
 MAX_SHOWN = 10
 
 
 # ---------- ayudas ----------
+
+# Permisos que se pueden dar al ascender (los que aplican a un grupo)
+RIGHT_FIELDS = (
+    "can_change_info",
+    "can_delete_messages",
+    "can_restrict_members",
+    "can_invite_users",
+    "can_pin_messages",
+    "can_manage_video_chats",
+    "can_manage_topics",
+    "can_promote_members",
+)
+
+
+def _prefix(message):
+    """Prefijo para los ejemplos: el del userbot, o "/" si responde el bot asistente."""
+    return getattr(message, "prefix", PREFIX)
+
+
+def _limit_rights(privileges, message):
+    """Nadie puede dar permisos que no tiene: se quitan los que el bot (o quien usa el bot) no tiene.
+    Devuelve cuáles se quitaron."""
+    limits = [
+        r for r in (getattr(message, "bot_rights", None), getattr(message, "grantor_rights", None)) if r
+    ]
+    omitted = []
+    for field in RIGHT_FIELDS:
+        if getattr(privileges, field, False) and any(not getattr(limit, field, False) for limit in limits):
+            setattr(privileges, field, False)
+            omitted.append(field)
+    return omitted
 
 
 def _name(user):
@@ -83,7 +117,7 @@ async def _resolve(client, message):
     if reply and reply.from_user:
         return reply.from_user, args
     if not args:
-        await message.edit_text(t("admin.no_target", prefix=PREFIX, cmd=message.command[0]))
+        await message.edit_text(t("admin.no_target", prefix=_prefix(message), cmd=message.command[0]))
         return None, None
     raw = args[0]
     try:
@@ -122,6 +156,8 @@ async def _call(message, func, *args, admin_error="admin.target_admin", **kwargs
         await message.edit_text(t("admin.need_admin"))
     except UserAdminInvalid:
         await message.edit_text(t(admin_error))
+    except (AdminRankInvalid, AdminRankEmojiNotAllowed):
+        await message.edit_text(t("admin.title_invalid"))
     except UserCreator:
         await message.edit_text(t("admin.target_owner"))
     except AdminsTooMuch:
@@ -270,30 +306,53 @@ async def _member_status(client, message, user):
     return member.status
 
 
+async def _set_title(client, chat_id, user_id, title):
+    """Pone el título de admin. Devuelve None si salió bien, o el texto del problema."""
+    try:
+        await client.set_administrator_title(chat_id, user_id, title)
+    except (AdminRankInvalid, AdminRankEmojiNotAllowed):
+        return t("admin.title_invalid")
+    except (RPCError, ValueError):
+        return t("admin.title_failed")
+    return None
+
+
 async def _promote(client, message, full):
     if not await _in_supergroup(message):
         return
-    user, _ = await _resolve(client, message)
+    user, rest = await _resolve(client, message)
     if user is None:
+        return
+    title = " ".join(rest).strip()
+    if len(title) > MAX_TITLE:
+        await message.edit_text(t("admin.title_too_long", max=MAX_TITLE))
         return
     status = await _member_status(client, message, user)
     if status is None:
         return
     if status == ChatMemberStatus.ADMINISTRATOR and not full:
-        await message.edit_text(t("admin.already_admin", user=_mention(user), prefix=PREFIX))
+        await message.edit_text(t("admin.already_admin", user=_mention(user), prefix=_prefix(message)))
         return
     privileges = _rights(message.chat.type == ChatType.FORUM, full)
+    omitted = _limit_rights(privileges, message)
     ok, _ = await _call(message, client.promote_chat_member, message.chat.id, user.id, privileges)
-    if ok:
-        await message.edit_text(t("admin.fullpromoted" if full else "admin.promoted", user=_mention(user)))
+    if not ok:
+        return
+    text = t("admin.fullpromoted" if full else "admin.promoted", user=_mention(user))
+    if omitted:
+        text += "\n" + t("admin.rights_omitted", rights=", ".join(t(f"right.{r}") for r in omitted))
+    if title:
+        problem = await _set_title(client, message.chat.id, user.id, title)
+        text += "\n" + (problem or t("admin.title_set", title=html.escape(title)))
+    await message.edit_text(text)
 
 
-@cmd("promote", "Hace admin a un usuario con los permisos normales")
+@cmd("promote", f"Hace admin (permisos normales): {PREFIX}promote [@usuario] [título]")
 async def promote(client, message):
     await _promote(client, message, full=False)
 
 
-@cmd("fullpromote", "Hace admin a un usuario con todos los permisos (menos anónimo)")
+@cmd("fullpromote", f"Hace admin con todos los permisos: {PREFIX}fullpromote [@usuario] [título]")
 async def fullpromote(client, message):
     await _promote(client, message, full=True)
 
@@ -321,6 +380,38 @@ async def demote(client, message):
     )
     if ok:
         await message.edit_text(t("admin.demoted", user=_mention(user)))
+
+
+@cmd("title", f"Cambia el título de un admin: {PREFIX}title [@usuario] título")
+async def title_cmd(client, message):
+    if not await _in_supergroup(message):
+        return
+    user, rest = await _resolve(client, message)
+    if user is None:
+        return
+    title = " ".join(rest).strip()
+    if not title:
+        await message.edit_text(t("admin.title_usage", prefix=_prefix(message)))
+        return
+    if len(title) > MAX_TITLE:
+        await message.edit_text(t("admin.title_too_long", max=MAX_TITLE))
+        return
+    status = await _member_status(client, message, user)
+    if status is None:
+        return
+    if status != ChatMemberStatus.ADMINISTRATOR:
+        await message.edit_text(t("admin.not_admin", user=_mention(user)))
+        return
+    ok, _ = await _call(
+        message,
+        client.set_administrator_title,
+        message.chat.id,
+        user.id,
+        title,
+        admin_error="admin.title_forbidden",
+    )
+    if ok:
+        await message.edit_text(t("admin.title_changed", user=_mention(user), title=html.escape(title)))
 
 
 # ---------- advertencias ----------
@@ -397,7 +488,7 @@ async def resetwarns(client, message):
 async def warnlimit(client, message):
     args = message.command[1:]
     if len(args) != 1 or not args[0].isdigit() or not 1 <= int(args[0]) <= 10:
-        await message.edit_text(t("admin.limit_usage", prefix=PREFIX, current=settings.get("warn_limit")))
+        await message.edit_text(t("admin.limit_usage", prefix=_prefix(message), current=settings.get("warn_limit")))
         return
     settings.put("warn_limit", int(args[0]))
     await message.edit_text(t("admin.limit_set", limit=int(args[0])))
@@ -408,7 +499,7 @@ async def warnmode(client, message):
     args = [a.lower() for a in message.command[1:]]
     if len(args) != 1 or args[0] not in MODES:
         current = t(f"admin.mode.{settings.get('warn_mode')}")
-        await message.edit_text(t("admin.mode_usage", prefix=PREFIX, current=current))
+        await message.edit_text(t("admin.mode_usage", prefix=_prefix(message), current=current))
         return
     settings.put("warn_mode", args[0])
     await message.edit_text(t("admin.mode_set", mode=t(f"admin.mode.{args[0]}")))
@@ -444,7 +535,7 @@ async def unpin(client, message):
             await message.edit_text(t("admin.unpinned_all"))
         return
     if not reply:
-        await message.edit_text(t("admin.unpin_usage", prefix=PREFIX))
+        await message.edit_text(t("admin.unpin_usage", prefix=_prefix(message)))
         return
     ok, _ = await _call(message, client.unpin_chat_message, message.chat.id, reply.id)
     if ok:

@@ -9,6 +9,8 @@ DEFAULTS = {
     "timezone": "UTC",
     "warn_limit": 3,
     "warn_mode": "ban",
+    "admin_bot": False,
+    "admin_members": False,
     "pm_enabled": False,
     "pm_mode": "bot",  # "bot": chat del bot, "log": grupo de logs
     "welcome_text": None,

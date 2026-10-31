@@ -14,7 +14,7 @@ from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import antispam, broadcast, i18n, settings, tz, users
+from kitdev.core import adminbot, antispam, broadcast, i18n, settings, tz, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import explain_user, report, retry_flood, safe
@@ -117,6 +117,7 @@ def _settings_menu():
     return InlineKeyboardMarkup(
         [
             [_btn(t("settings.pm"), "set:pm"), _btn(t("settings.alive"), "set:alive")],
+            [_btn(t("settings.admin"), "set:admin")],
             [_btn(t("back"), "menu:home")],
         ]
     )
@@ -623,6 +624,42 @@ async def _spam(callback_query, action):
     return toast
 
 
+# ---------- ajustes: modo administrador ----------
+
+
+def _admin_text():
+    who = t("adminset.who_admins") if settings.get("admin_members") else t("adminset.who_owner")
+    state_text = t("state.on") if settings.get("admin_bot") else t("state.off")
+    return t("adminset.status", state=state_text, who=who)
+
+
+def _admin_menu():
+    members = t("yes") if settings.get("admin_members") else t("no")
+    return InlineKeyboardMarkup(
+        [
+            [_btn(t("activate"), "set:admin:on"), _btn(t("deactivate"), "set:admin:off")],
+            [_btn(t("adminset.members_btn", state=members), "set:admin:members")],
+            [_btn(t("back"), "set:home")],
+        ]
+    )
+
+
+async def _admin(callback_query, action):
+    toast = None
+    if action == "on":
+        settings.put("admin_bot", True)
+        toast = t("adminset.on")
+    elif action == "off":
+        settings.put("admin_bot", False)
+        toast = t("adminset.off")
+    elif action == "members":
+        new = not settings.get("admin_members")
+        settings.put("admin_members", new)
+        toast = t("adminset.members_on" if new else "adminset.members_off")
+    await _edit(callback_query, _admin_text(), _admin_menu())
+    return toast
+
+
 # ---------- ajustes: textos del PM Bot ----------
 
 
@@ -686,6 +723,8 @@ async def _on_settings(client, callback_query):
         toast = await _spam(callback_query, action)
     elif section == "texts":
         toast = await _texts(callback_query, action)
+    elif section == "admin":
+        toast = await _admin(callback_query, action)
     await callback_query.answer(toast)
 
 
@@ -1033,6 +1072,8 @@ def register(bot, userbot, owner_id, username):
     )
     pm_reply = filters.create(_is_pm_reply)
 
+    # Primero: los comandos de admin en grupos (el resto de manejadores no tocan los grupos)
+    adminbot.register(bot, owner_id)
     bot.add_handler(MessageHandler(_on_start, filters.command("start") & filters.private))
     bot.add_handler(MessageHandler(_on_pm_reply, pm_reply))
     bot.add_handler(
