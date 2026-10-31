@@ -316,7 +316,7 @@
   "cmd.pin": "Pin the message you reply to (with silent, no notification)",
   "cmd.unpin": "Unpin the message you reply to, or all with {prefix}unpin all",
   "cmd.purge": "Delete the messages from the one you reply to up to yours",
-  "plugin.admin": "Moderation for groups where you are admin. Point to the person by replying to their message or with <code>@user</code>/ID. Time: <code>30m</code>, <code>2h</code>, <code>1d</code>, <code>1w</code>. At the warning limit the user is banned, kicked or muted (<code>{prefix}warnmode</code>).",
+  "plugin.admin": "Moderation and admins for groups where you are admin. Point to the person by replying to their message or with <code>@user</code>/ID. Time: <code>30m</code>, <code>2h</code>, <code>1d</code>, <code>1w</code>. At the warning limit the user is banned, kicked or muted (<code>{prefix}warnmode</code>).",
   "admin.groups_only": "This command only works in groups.",
   "admin.no_target": "Reply to a message or give a @user or ID.\nExample: `{prefix}{cmd} @user`",
   "admin.user_not_found": "I couldn't find that user.",
@@ -354,5 +354,17 @@
   "admin.unpinned_all": "📌 All messages were unpinned.",
   "admin.purge_usage": "Reply to the first message you want to delete.",
   "admin.purge_too_many": "{max} messages at most.",
-  "admin.purged": "🗑 {count} messages deleted."
+  "admin.purged": "🗑 {count} messages deleted.",
+  "cmd.promote": "Make a user an admin with the standard permissions",
+  "cmd.fullpromote": "Make a user an admin with all permissions (except anonymous)",
+  "cmd.demote": "Remove a user's admin status",
+  "admin.supergroup_only": "This only works in supergroups.",
+  "admin.promoted": "🛡 {user} is now an admin.",
+  "admin.fullpromoted": "🛡 {user} is now an admin with all permissions (including adding admins).",
+  "admin.demoted": "⬇️ {user} is no longer an admin.",
+  "admin.not_admin": "{user} is not an admin.",
+  "admin.already_admin": "{user} is already an admin. Use `{prefix}fullpromote` to give all permissions or `{prefix}demote` to remove the role.",
+  "admin.target_owner": "The group owner can't be changed.",
+  "admin.demote_forbidden": "You can't demote them: someone else promoted them.",
+  "admin.too_many_admins": "The group already has the maximum number of admins."
 }

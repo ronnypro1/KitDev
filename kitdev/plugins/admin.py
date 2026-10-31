@@ -7,13 +7,15 @@ from datetime import datetime, timedelta
 
 from pyrogram.enums import ChatMemberStatus, ChatType
 from pyrogram.errors import (
+    AdminsTooMuch,
     ChatAdminRequired,
     RightForbidden,
     RPCError,
     UserAdminInvalid,
+    UserCreator,
     UserNotParticipant,
 )
-from pyrogram.types import ChatPermissions
+from pyrogram.types import ChatPermissions, ChatPrivileges
 
 from kitdev.config import PREFIX
 from kitdev.core import settings, warns
@@ -21,6 +23,8 @@ from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 
 GROUPS = (ChatType.GROUP, ChatType.SUPERGROUP, ChatType.FORUM)
+SUPERGROUPS = (ChatType.SUPERGROUP, ChatType.FORUM)  # solo ahí se pueden ascender admins
+GONE = (ChatMemberStatus.LEFT, ChatMemberStatus.BANNED)
 ADMINS = (ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR)
 TIME = re.compile(r"^(\d+)([smhdw])$", re.I)
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
@@ -65,6 +69,13 @@ async def _in_group(message):
     return False
 
 
+async def _in_supergroup(message):
+    if message.chat.type in SUPERGROUPS:
+        return True
+    await message.edit_text(t("admin.supergroup_only"))
+    return False
+
+
 async def _resolve(client, message):
     """Persona objetivo: la del mensaje al que respondes, o @usuario / ID. Devuelve (usuario, resto)."""
     args = message.command[1:]
@@ -103,14 +114,18 @@ async def _check_target(client, message, user, must_be_member=True):
     return True
 
 
-async def _call(message, func, *args, **kwargs):
+async def _call(message, func, *args, admin_error="admin.target_admin", **kwargs):
     """Ejecuta la acción. Si Telegram la rechaza por permisos, lo explica. Devuelve (ok, resultado)."""
     try:
         return True, await func(*args, **kwargs)
     except (ChatAdminRequired, RightForbidden):
         await message.edit_text(t("admin.need_admin"))
     except UserAdminInvalid:
-        await message.edit_text(t("admin.target_admin"))
+        await message.edit_text(t(admin_error))
+    except UserCreator:
+        await message.edit_text(t("admin.target_owner"))
+    except AdminsTooMuch:
+        await message.edit_text(t("admin.too_many_admins"))
     except UserNotParticipant:
         await message.edit_text(t("admin.not_member"))
     return False, None
@@ -213,6 +228,99 @@ async def unmute(client, message):
     ok, _ = await _call(message, client.restrict_chat_member, message.chat.id, user.id, permissions)
     if ok:
         await message.edit_text(t("admin.unmuted", user=_mention(user)))
+
+
+# ---------- admins ----------
+
+
+def _rights(forum, full):
+    """Permisos que Telegram da por defecto al hacer admin a alguien (nunca anónimo).
+    full agrega añadir admins. Los permisos de canales (publicar, historias) no aplican a grupos."""
+    rights = {
+        "can_manage_chat": True,
+        "can_change_info": True,
+        "can_delete_messages": True,
+        "can_restrict_members": True,
+        "can_invite_users": True,
+        "can_pin_messages": True,
+        "can_manage_video_chats": True,
+    }
+    if forum:
+        rights["can_manage_topics"] = True
+    if full:
+        rights["can_promote_members"] = True
+    return ChatPrivileges(**rights)
+
+
+async def _member_status(client, message, user):
+    """Estado de la persona en el grupo, o None (ya avisó) si no está o es uno mismo."""
+    if user.is_self:
+        await message.edit_text(t("admin.not_self"))
+        return None
+    try:
+        member = await client.get_chat_member(message.chat.id, user.id)
+    except UserNotParticipant:
+        member = None
+    if member is None or member.status in GONE:
+        await message.edit_text(t("admin.not_member"))
+        return None
+    if member.status == ChatMemberStatus.OWNER:
+        await message.edit_text(t("admin.target_owner"))
+        return None
+    return member.status
+
+
+async def _promote(client, message, full):
+    if not await _in_supergroup(message):
+        return
+    user, _ = await _resolve(client, message)
+    if user is None:
+        return
+    status = await _member_status(client, message, user)
+    if status is None:
+        return
+    if status == ChatMemberStatus.ADMINISTRATOR and not full:
+        await message.edit_text(t("admin.already_admin", user=_mention(user), prefix=PREFIX))
+        return
+    privileges = _rights(message.chat.type == ChatType.FORUM, full)
+    ok, _ = await _call(message, client.promote_chat_member, message.chat.id, user.id, privileges)
+    if ok:
+        await message.edit_text(t("admin.fullpromoted" if full else "admin.promoted", user=_mention(user)))
+
+
+@cmd("promote", "Hace admin a un usuario con los permisos normales")
+async def promote(client, message):
+    await _promote(client, message, full=False)
+
+
+@cmd("fullpromote", "Hace admin a un usuario con todos los permisos (menos anónimo)")
+async def fullpromote(client, message):
+    await _promote(client, message, full=True)
+
+
+@cmd("demote", "Quita el admin a un usuario")
+async def demote(client, message):
+    if not await _in_supergroup(message):
+        return
+    user, _ = await _resolve(client, message)
+    if user is None:
+        return
+    status = await _member_status(client, message, user)
+    if status is None:
+        return
+    if status != ChatMemberStatus.ADMINISTRATOR:
+        await message.edit_text(t("admin.not_admin", user=_mention(user)))
+        return
+    ok, _ = await _call(
+        message,
+        client.promote_chat_member,
+        message.chat.id,
+        user.id,
+        ChatPrivileges(can_manage_chat=False),  # todo en False: vuelve a ser miembro normal
+        admin_error="admin.demote_forbidden",
+    )
+    if ok:
+        await message.edit_text(t("admin.demoted", user=_mention(user)))
 
 
 # ---------- advertencias ----------
