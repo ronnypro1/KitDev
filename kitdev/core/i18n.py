@@ -39,12 +39,12 @@ def _fill(text, kwargs):
     )
 
 
-def lookup(key, default=None, **kwargs):
+def lookup(key, default=None, /, **kwargs):
     """Texto en el idioma actual (o en español); `default` si la clave no existe."""
     text = _load(current()).get(key) or _load(DEFAULT).get(key)
     return _fill(text, kwargs) if text else default
 
 
-def t(key, **kwargs):
+def t(key, /, **kwargs):
     """Texto en el idioma actual; si falta, usa español; si tampoco, devuelve la clave."""
     return lookup(key, key, **kwargs)

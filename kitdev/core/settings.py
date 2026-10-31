@@ -21,13 +21,6 @@ DEFAULTS = {
     "pm_sent_text": None,
 }
 
-DEFAULT_ALIVE = (
-    "{e:alive} <b>KitDev está vivo</b>\n\n"
-    "{e:uptime} Uptime: <code>{uptime}</code>\n"
-    "{e:python} Python: <code>{python}</code>\n"
-    "{e:kurigram} Kurigram: <code>{kurigram}</code>"
-)
-
 
 def get(key):
     return state.load().get(NAMESPACE, {}).get(key, DEFAULTS[key])

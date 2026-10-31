@@ -6,6 +6,7 @@ import logging
 import time
 
 from kitdev.config import DEV_KEY, DEV_MODE, PREFIX
+from kitdev.core.i18n import t
 
 log = logging.getLogger("kitdev")
 
@@ -61,19 +62,10 @@ def try_unlock(key):
 
 def locked_text():
     if not DEV_MODE:
-        return (
-            "🔒 <b>Modo dev desactivado</b>\n"
-            "Pon <code>DEV_MODE=true</code> en el <code>.env</code> y reinicia."
-        )
+        return t("devmode.off")
     if not DEV_KEY:
-        return (
-            "🔒 <b>Falta la clave del modo dev</b>\n"
-            "Define <code>DEV_KEY</code> en el <code>.env</code> y reinicia."
-        )
-    return (
-        "🔒 <b>Modo dev bloqueado</b>\n"
-        f"Actívalo con <code>{PREFIX}dev clave</code>"
-    )
+        return t("devmode.nokey")
+    return t("devmode.locked", prefix=PREFIX)
 
 
 def dev_only(func):

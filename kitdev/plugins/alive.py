@@ -12,6 +12,7 @@ from kitdev import __version__
 from kitdev.core import settings, tz
 from kitdev.core.decorators import cmd
 from kitdev.core.emoji import EMOJIS, e, is_premium
+from kitdev.core.i18n import t
 
 START = time.time()
 EMOJI_TAG = re.compile(r"\{e:([A-Za-z0-9_]+)\}")
@@ -48,7 +49,7 @@ async def render(client, template):
 
 @cmd("alive", "Muestra el estado del userbot")
 async def alive(client, message):
-    template = settings.get("alive_text") or settings.DEFAULT_ALIVE
+    template = settings.get("alive_text") or t("alive.default_text")
     text = await render(client, template)
     media = settings.get("alive_media")
     if media and Path(media["path"]).exists():

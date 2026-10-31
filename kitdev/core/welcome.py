@@ -17,7 +17,7 @@ from kitdev import __version__
 from kitdev.core import antispam, broadcast, i18n, settings, tz, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
-from kitdev.core.errors import explain, report, retry_flood, safe
+from kitdev.core.errors import explain_user, report, retry_flood, safe
 from kitdev.core.i18n import t
 from kitdev.core.logs import get_log_chat, send_log
 from collections import deque
@@ -184,7 +184,7 @@ def _welcome_prompt():
 
 
 def _alive_prompt():
-    example = re.sub(r"</?(b|code)>", "", settings.DEFAULT_ALIVE)
+    example = re.sub(r"</?(b|code)>", "", t("alive.default_text"))
     return t("alive.prompt", example=html.escape(example))
 
 
@@ -992,7 +992,7 @@ async def _on_pm_reply(client, message):
         if e.code == 403:
             users.mark_blocked(user_id)
         report(e, "entrega de tu respuesta", notify=False)
-        await message.reply_text(t("pm.deliver_failed", error=html.escape(explain(e))))
+        await message.reply_text(t("pm.deliver_failed", error=html.escape(explain_user(e))))
         return
     await message.reply_text(t("pm.delivered"))
 

@@ -4,7 +4,8 @@
 
 El resto del código llama a estas funciones en vez de repetir bloques try/except:
 
-- explain(error): texto claro en español.
+- explain(error): texto claro en español (para consola y logs).
+- explain_user(error): el mismo texto, en el idioma elegido (para lo que ves en tus chats).
 - report(error, donde): registra el error y manda un reporte al grupo de logs si es inesperado.
 - safe(donde, reply): decorador para comandos y botones.
 - safe_call(donde, algo): ejecuta algo sin que su fallo detenga el resto.
@@ -26,6 +27,7 @@ import pyrogram
 from pyrogram.errors import FloodWait, RPCError
 
 from kitdev import __version__, config
+from kitdev.core.i18n import lookup, t
 
 log = logging.getLogger("kitdev")
 
@@ -94,28 +96,41 @@ _tasks = set()
 # ---------- texto ----------
 
 
-def explain(error):
-    """Devuelve un texto claro en español para cualquier error."""
+def _explain(error, tr):
+    """Texto claro para cualquier error. tr(clave, texto_en_español, **datos) elige el idioma."""
     if isinstance(error, FloodWait):
-        return f"Telegram pide esperar {getattr(error, 'value', '?')} segundos"
+        seconds = getattr(error, "value", "?")
+        return tr("err.flood", f"Telegram pide esperar {seconds} segundos", seconds=seconds)
     if isinstance(error, urllib.error.HTTPError):
         info = _http_info(error)
         retry = (info.get("parameters") or {}).get("retry_after")
         if retry:
-            return f"Telegram pide esperar {retry} segundos"
+            return tr("err.flood", f"Telegram pide esperar {retry} segundos", seconds=retry)
         description = info.get("description", "")
-        for fragment, text in HTTP_KNOWN:
+        for index, (fragment, text) in enumerate(HTTP_KNOWN):
             if fragment in description.lower():
-                return text
-        return f"API de bots ({error.code}): {description or error.reason}"
+                return tr(f"err.http.{index}", text)
+        detail = description or error.reason
+        return tr("err.http_generic", f"API de bots ({error.code}): {detail}", code=error.code, detail=detail)
     code = getattr(error, "ID", "")
     if code in KNOWN:
-        return KNOWN[code]
+        return tr(f"err.{code}", KNOWN[code])
     if isinstance(error, (OSError, asyncio.TimeoutError)):
-        return f"Problema de conexión ({type(error).__name__})"
+        kind = type(error).__name__
+        return tr("err.connection", f"Problema de conexión ({kind})", kind=kind)
     if code:
         return f"{code}: {error}"
     return f"{type(error).__name__}: {error}"
+
+
+def explain(error):
+    """Texto claro en español (consola y logs)."""
+    return _explain(error, lambda key, spanish, **data: spanish)
+
+
+def explain_user(error):
+    """Texto claro en el idioma elegido en el asistente (lo que ves en tus chats)."""
+    return _explain(error, lambda key, spanish, **data: lookup(key, spanish, **data))
 
 
 def _is_translated(error):
@@ -274,15 +289,16 @@ def report(error, where, notify=None, origin=None):
 
 
 async def _tell_user(update, where, error, mode):
-    text = html.escape(explain(error)[:300])
+    meaning = explain_user(error)
+    text = html.escape(meaning[:300])
     title = html.escape(where)
     try:
         if mode == "alert":
-            await update.answer(f"⚠️ {where}: {explain(error)}"[:190], show_alert=True)
+            await update.answer(f"⚠️ {where}: {meaning}"[:190], show_alert=True)
         elif mode == "reply":
-            await update.reply_text(f"⚠️ <b>Error en {title}</b>\n{text}")
+            await update.reply_text(t("err.title", where=title, text=text))
         else:
-            await update.edit_text(f"⚠️ <b>Error en {title}</b>\n{text}")
+            await update.edit_text(t("err.title", where=title, text=text))
     except Exception:
         pass
 

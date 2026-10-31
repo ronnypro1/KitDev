@@ -9,60 +9,62 @@ no una garantía: un código ofuscado puede esquivarla.
 import ast
 import re
 
+from kitdev.core.i18n import t
+
 MAX_SIZE = 200 * 1024
 
 CALLS = {
-    "eval": ("high", "ejecuta texto como código (eval)"),
-    "exec": ("high", "ejecuta texto como código (exec)"),
-    "compile": ("medium", "compila código en tiempo de ejecución"),
-    "__import__": ("medium", "importa módulos de forma dinámica"),
-    "importlib.import_module": ("medium", "importa módulos de forma dinámica"),
-    "os.system": ("high", "ejecuta comandos del sistema"),
-    "os.popen": ("high", "ejecuta comandos del sistema"),
-    "os._exit": ("high", "cierra el userbot de golpe"),
-    "os.getenv": ("medium", "lee variables de entorno (ahí están tus claves)"),
-    "sys.exit": ("medium", "puede cerrar el userbot"),
-    "exit": ("medium", "puede cerrar el userbot"),
-    "quit": ("medium", "puede cerrar el userbot"),
-    "shutil.rmtree": ("high", "borra carpetas completas"),
-    "os.remove": ("medium", "borra archivos"),
-    "os.unlink": ("medium", "borra archivos"),
-    "os.rmdir": ("medium", "borra carpetas"),
-    "os.removedirs": ("medium", "borra carpetas"),
-    "pickle.load": ("high", "carga datos que pueden ejecutar código (pickle)"),
-    "pickle.loads": ("high", "carga datos que pueden ejecutar código (pickle)"),
-    "marshal.loads": ("high", "carga código ya compilado (marshal)"),
-    "asyncio.create_subprocess_shell": ("high", "ejecuta comandos del sistema"),
-    "asyncio.create_subprocess_exec": ("high", "ejecuta comandos del sistema"),
+    "eval": ("high", "scan.eval"),
+    "exec": ("high", "scan.exec"),
+    "compile": ("medium", "scan.compile"),
+    "__import__": ("medium", "scan.dynamic_import"),
+    "importlib.import_module": ("medium", "scan.dynamic_import"),
+    "os.system": ("high", "scan.system_cmd"),
+    "os.popen": ("high", "scan.system_cmd"),
+    "os._exit": ("high", "scan.hard_exit"),
+    "os.getenv": ("medium", "scan.env_read"),
+    "sys.exit": ("medium", "scan.may_exit"),
+    "exit": ("medium", "scan.may_exit"),
+    "quit": ("medium", "scan.may_exit"),
+    "shutil.rmtree": ("high", "scan.rmtree"),
+    "os.remove": ("medium", "scan.delete_files"),
+    "os.unlink": ("medium", "scan.delete_files"),
+    "os.rmdir": ("medium", "scan.delete_dirs"),
+    "os.removedirs": ("medium", "scan.delete_dirs"),
+    "pickle.load": ("high", "scan.pickle"),
+    "pickle.loads": ("high", "scan.pickle"),
+    "marshal.loads": ("high", "scan.marshal"),
+    "asyncio.create_subprocess_shell": ("high", "scan.system_cmd"),
+    "asyncio.create_subprocess_exec": ("high", "scan.system_cmd"),
 }
 
 CALL_PREFIXES = (
-    ("subprocess.", "high", "ejecuta comandos del sistema"),
-    ("os.exec", "high", "reemplaza el proceso del userbot"),
-    ("os.spawn", "high", "lanza otros programas"),
-    ("ctypes.", "high", "usa código nativo (ctypes)"),
+    ("subprocess.", "high", "scan.system_cmd"),
+    ("os.exec", "high", "scan.replace_process"),
+    ("os.spawn", "high", "scan.spawn"),
+    ("ctypes.", "high", "scan.ctypes_call"),
 )
 
 ATTRIBUTE_CALLS = {
-    "invoke": ("high", "usa la API cruda de Telegram (puede hacer cualquier cosa con tu cuenta)"),
-    "export_session_string": ("high", "exporta la sesión de tu cuenta"),
+    "invoke": ("high", "scan.raw_api"),
+    "export_session_string": ("high", "scan.export_session"),
 }
 
 MODULES = {
-    "subprocess": ("high", "puede ejecutar comandos del sistema"),
-    "ctypes": ("high", "usa código nativo"),
-    "pty": ("high", "puede abrir terminales del sistema"),
-    "socket": ("medium", "usa la red directamente"),
-    "requests": ("medium", "se conecta a internet"),
-    "httpx": ("medium", "se conecta a internet"),
-    "aiohttp": ("medium", "se conecta a internet"),
-    "urllib.request": ("medium", "se conecta a internet"),
-    "http.client": ("medium", "se conecta a internet"),
-    "ftplib": ("medium", "se conecta a servidores FTP"),
-    "smtplib": ("medium", "envía correos"),
-    "telnetlib": ("medium", "se conecta a servidores remotos"),
-    "paramiko": ("medium", "se conecta por SSH"),
-    "websockets": ("medium", "se conecta a internet"),
+    "subprocess": ("high", "scan.mod_subprocess"),
+    "ctypes": ("high", "scan.mod_ctypes"),
+    "pty": ("high", "scan.mod_pty"),
+    "socket": ("medium", "scan.mod_socket"),
+    "requests": ("medium", "scan.mod_net"),
+    "httpx": ("medium", "scan.mod_net"),
+    "aiohttp": ("medium", "scan.mod_net"),
+    "urllib.request": ("medium", "scan.mod_net"),
+    "http.client": ("medium", "scan.mod_net"),
+    "ftplib": ("medium", "scan.mod_ftp"),
+    "smtplib": ("medium", "scan.mod_mail"),
+    "telnetlib": ("medium", "scan.mod_remote"),
+    "paramiko": ("medium", "scan.mod_ssh"),
+    "websockets": ("medium", "scan.mod_net"),
 }
 
 SECRET_ATTRS = {"SESSION_STRING", "API_HASH", "BOT_TOKEN", "DEV_KEY"}
@@ -86,8 +88,9 @@ class _Visitor(ast.NodeVisitor):
         self.aliases = {}
         self.findings = []
 
-    def add(self, level, node, text):
-        self.findings.append((level, getattr(node, "lineno", 0), text))
+    def add(self, level, node, key, **params):
+        """`key` es una clave de i18n (scan.*); el texto sale en el idioma elegido."""
+        self.findings.append((level, getattr(node, "lineno", 0), t(key, **params)))
 
     def dotted(self, node):
         parts = []
@@ -100,9 +103,9 @@ class _Visitor(ast.NodeVisitor):
         return None
 
     def _check_module(self, name, node):
-        for key, (level, text) in MODULES.items():
+        for key, (level, why) in MODULES.items():
             if name == key or name.startswith(key + "."):
-                self.add(level, node, f"importa {name}: {text}")
+                self.add(level, node, "scan.imports", name=name, why=t(why))
 
     def visit_Import(self, node):
         for alias in node.names:
@@ -116,22 +119,22 @@ class _Visitor(ast.NodeVisitor):
         for alias in node.names:
             self.aliases[alias.asname or alias.name] = f"{module}.{alias.name}"
             if alias.name in SECRET_ATTRS:
-                self.add("high", node, f"importa {alias.name} (dato privado de tu configuración)")
+                self.add("high", node, "scan.import_secret", name=alias.name)
         self._check_module(module, node)
         self.generic_visit(node)
 
     def visit_Attribute(self, node):
         if node.attr in SECRET_ATTRS:
-            self.add("high", node, f"lee datos privados ({node.attr})")
+            self.add("high", node, "scan.reads_secret", name=node.attr)
         if self.dotted(node) == "os.environ":
-            self.add("medium", node, "lee las variables de entorno (ahí están tus claves)")
+            self.add("medium", node, "scan.env_attr")
         self.generic_visit(node)
 
     def visit_Constant(self, node):
         if isinstance(node.value, str):
             for marker, rx in SECRET_TEXT:
                 if rx.search(node.value):
-                    self.add("high", node, f"menciona datos privados ({marker})")
+                    self.add("high", node, "scan.mentions_secret", name=marker)
         self.generic_visit(node)
 
     def _check_open(self, node):
@@ -142,7 +145,7 @@ class _Visitor(ast.NodeVisitor):
             if keyword.arg == "mode" and isinstance(keyword.value, ast.Constant):
                 mode = keyword.value.value
         if isinstance(mode, str) and any(c in mode for c in "wax+"):
-            self.add("medium", node, "escribe archivos")
+            self.add("medium", node, "scan.writes_files")
 
     def visit_Call(self, node):
         func = node.func
@@ -186,7 +189,7 @@ def scan(source):
         tree = ast.parse(source)
     except SyntaxError as e:
         return {
-            "error": f"error de sintaxis en la línea {e.lineno}: {e.msg}",
+            "error": t("scan.syntax_error", line=e.lineno, msg=e.msg),
             "findings": [],
             "commands": [],
         }
