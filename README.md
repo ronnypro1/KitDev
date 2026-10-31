@@ -14,8 +14,9 @@
 </p>
 
 <p align="center">
-  Sin Redis y sin addons externos: solo un núcleo pequeño, un cargador automático
-  de plugins, un bot asistente que se crea solo y unos pocos comandos útiles.
+  Sin Redis: un núcleo pequeño, un cargador automático de plugins, addons que se
+  revisan antes de instalarse, un bot asistente que se crea solo y comandos útiles
+  en español e inglés.
 </p>
 
 <p align="center">
@@ -30,8 +31,10 @@
 
 <p align="center">
   <a href="#inicio-rápido">Inicio rápido</a> ·
+  <a href="#obtener-la-session_string">Sesión</a> ·
   <a href="#guías">Guías</a> ·
   <a href="#comandos">Comandos</a> ·
+  <a href="#bot-asistente">Bot asistente</a> ·
   <a href="#licencia">Licencia</a>
 </p>
 
@@ -40,13 +43,19 @@
 
 ## Características
 
-- Bot asistente que se crea solo con BotFather, con `/start` privado para cambiar su foto
-- Menú `.help` con foto y botones para navegar
+- Bot asistente que se crea solo con BotFather: menú `/start` con idioma, ajustes, estadísticas, broadcast, zona horaria y cambio de foto
+- Español e inglés: el idioma se cambia desde el asistente y afecta al menú, a `.help` y a las respuestas de los plugins
+- Menú `.help` con foto y botones, con la lista de plugins y addons y sus comandos
 - Carga automática de plugins desde `kitdev/plugins/`
+- Addons instalables con `.install`, con revisión de seguridad antes de cargarlos
+- Snips: guarda texto, fotos, videos, GIFs y stickers con un nombre y envíalos con `$nombre`
+- Administración de grupos con tu cuenta (`.ban`, `.mute`, `.warn`...) o con el bot asistente (`/ban`, `/mute`, `/warn`...)
+- PM Bot: quien escriba al asistente puede hablar contigo, con bienvenida, antispam de alfabetos y textos configurables
+- `.alive` personalizable (texto, media, emojis premium y hora en tu zona horaria)
 - Modo dev con clave y una pequeña base de datos (`.setdb`, `.getdb`)
 - Emojis premium opcionales, con el emoji normal de respaldo
-- Solo responde a tu cuenta: el menú y el asistente son solo para ti
-- Logo al arrancar, logs en un grupo privado y revisión del `.env`
+- Los comandos son solo tuyos: el userbot solo responde a tu cuenta
+- Logo al arrancar, logs en un grupo privado, errores explicados con claridad y revisión del `.env`
 - Kurigram fijado en una versión probada (`2.2.26`)
 
 ## Demo
@@ -83,12 +92,53 @@ nano .env
 python3 -m kitdev
 ```
 
-`gen_session.py` envía tu `SESSION_STRING` a tus **Mensajes guardados**. Cópiala en el `.env`, junto con `API_ID` y `API_HASH`, y arranca.
+`gen_session.py` envía tu `SESSION_STRING` a tus **Mensajes guardados**. Cópiala en el `.env`, junto con `API_ID` y `API_HASH`, y arranca. ¿Prefieres generarla en otro dispositivo, por ejemplo desde el celular? Mira [Obtener la SESSION_STRING](#obtener-la-session_string).
 
 > [!CAUTION]
 > La `SESSION_STRING` da acceso total a tu cuenta. No la compartas con nadie, no la subas a GitHub y no la pegues en capturas de pantalla.
 
 Para Windows, fish, instalar Git y Python, el detalle de cada variable y lo que pasa en el primer arranque, sigue la **[guía de instalación](docs/instalacion.md)**.
+
+## Obtener la SESSION_STRING
+
+Si solo necesitas la sesión, por ejemplo para usarla en un servidor, no hace falta clonar el repositorio. Descarga `gen_session.py` y ejecútalo en tu propio dispositivo con el comando de tu sistema. Te pedirá `API_ID`, `API_HASH`, tu número de teléfono y el código que te llega a Telegram (y tu contraseña, si tienes verificación en dos pasos).
+
+**Linux / macOS**
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install kurigram==2.2.26
+curl -fsSL -o gen_session.py https://raw.githubusercontent.com/ronnypro1/KitDev/main/gen_session.py
+python3 gen_session.py
+```
+
+**Windows (PowerShell)**
+
+```powershell
+pip install kurigram==2.2.26
+Invoke-WebRequest https://raw.githubusercontent.com/ronnypro1/KitDev/main/gen_session.py -OutFile gen_session.py
+python gen_session.py
+```
+
+**Termux (Android)**
+
+```bash
+pkg install python curl -y
+pip install kurigram==2.2.26
+curl -fsSL -o gen_session.py https://raw.githubusercontent.com/ronnypro1/KitDev/main/gen_session.py
+python gen_session.py
+```
+
+**Si ya clonaste el repositorio** (con el entorno virtual activado)
+
+```bash
+python3 gen_session.py
+```
+
+La sesión llega a tus **Mensajes guardados**. Cópiala al `.env` y borra ese mensaje.
+
+> [!CAUTION]
+> Genera la sesión solo en tu propio dispositivo. No uses páginas web, bots ni servicios de terceros para hacerlo: verían tu código de inicio de sesión y tendrían acceso a tu cuenta.
 
 ## Guías
 
@@ -108,14 +158,67 @@ Para Windows, fish, instalar Git y Python, el detalle de cada variable y lo que 
 | --- | --- |
 | `.help` | Muestra el menú de ayuda con foto y botones |
 | `.ping` | Muestra la latencia |
-| `.alive` | Muestra el estado, el uptime y las versiones |
+| `.alive` | Muestra el estado, el uptime y las versiones (texto y media configurables) |
 | `.id` | Muestra el ID del chat y del usuario (responde a un mensaje para ver el ID de otra persona) |
 | `.botfoto` | Cambia la foto del bot asistente por una al azar de `assets/avatars/` |
 | `.restart` | Reinicia el userbot |
 | `.dev` | Activa o desactiva el [modo dev](docs/modo-dev.md) con tu clave |
 | `.setdb`, `.getdb`, `.deldb`, `.listdb` | Base de datos de claves y valores (solo con el modo dev activo) |
+| `.install`, `.uninstall` | Instala o quita un addon respondiendo a su archivo `.py` (modo dev); antes se revisa y avisa si algo es sospechoso |
+| `.snip`, `.snips`, `.delsnip` | Guarda, lista y borra [snips](#snips) |
+| `.title` | Cambia el título de un admin (ver [administración](#administración-de-grupos)) |
 
-Los comandos se escriben en cualquier chat con tu cuenta. El mensaje se edita con la respuesta. Hay dos excepciones: `.help` reemplaza tu mensaje por el menú del bot asistente, y `.dev tuclave` borra tu mensaje para no dejar la clave a la vista.
+Los comandos se escriben en cualquier chat con tu cuenta. El mensaje se edita con la respuesta. Hay excepciones: `.help` reemplaza tu mensaje por el menú del bot asistente, `.dev tuclave` borra tu mensaje para no dejar la clave a la vista y `$nombre` lo reemplaza por el snip.
+
+Los textos de las respuestas siguen el idioma elegido en el asistente (`/start` → Idioma).
+
+### Snips
+
+Guarda un mensaje con un nombre y envíalo cuando quieras.
+
+| Qué haces | Resultado |
+| --- | --- |
+| `.snip nombre` respondiendo a un mensaje | Guarda su texto con formato, foto, video, GIF, sticker, nota de voz, audio o archivo |
+| `.snip nombre texto` | Guarda ese texto |
+| `$nombre` | Envía el snip y borra tu mensaje (si respondes a otro mensaje, se envía como respuesta) |
+| `.snips` | Lista los snips guardados |
+| `.delsnip nombre` | Elimina un snip |
+
+Los snips se guardan en SQLite (`data/kitdev.sqlite3`). Los de multimedia guardan el `file_id` de Telegram, que es de tu cuenta: si cambias de cuenta o de sesión, solo los de texto siguen funcionando.
+
+### Administración de grupos
+
+Los mismos comandos funcionan de dos maneras: con tu cuenta, escritos con `.`, y con el [bot asistente](#bot-asistente), escritos con `/`. Se indica a la persona respondiendo a su mensaje o con `@usuario` / ID. El tiempo se escribe `30m`, `2h`, `1d` o `1w`.
+
+| Comandos | Qué hacen | Permiso de admin |
+| --- | --- | --- |
+| `ban`, `unban`, `kick`, `mute`, `unmute` | Banear, desbanear, expulsar y silenciar (`ban` y `mute` admiten tiempo y motivo) | Bloquear usuarios |
+| `warn`, `unwarn`, `warns`, `resetwarns` | Advertir, quitar la última, ver y reiniciar las advertencias | `warn`: Bloquear usuarios |
+| `warnlimit`, `warnmode` | Límite de advertencias (de 1 a 10) y qué pasa al llegar: banear, expulsar o silenciar | Ninguno (solo el dueño) |
+| `pin`, `unpin` | Fijar y desfijar mensajes (`pin silent` no avisa; `unpin all` quita todos) | Fijar mensajes |
+| `purge` | Borra los mensajes desde el que respondes hasta el tuyo (máximo 1000) | Eliminar mensajes |
+| `promote`, `fullpromote`, `demote`, `title` | Ascender con permisos normales, con todos los permisos (menos anónimo), quitar el admin y cambiar el título | Añadir administradores |
+
+- `promote` y `fullpromote` aceptan un título opcional (hasta 16 caracteres, sin emojis): `.promote @usuario Moderador`.
+- No se actúa sobre ti ni sobre otros admins del grupo, y nadie puede dar permisos que no tiene.
+- Las advertencias se guardan en la base de datos y se comparten entre el userbot y el bot.
+
+## Bot asistente
+
+KitDev crea un bot con BotFather y lo deja listo. Escríbele `/start` para abrir el menú:
+
+| Botón | Qué hace |
+| --- | --- |
+| Idioma | Español o inglés |
+| Ajustes | PM Bot, Alive y modo administrador |
+| Stats | Cuenta, uptime, usuarios y comandos |
+| Broadcast | Envía un mensaje a todos los que han iniciado el bot, con confirmación |
+| Zona horaria | Elige tu zona (por ciudad, por ejemplo `Guayaquil`); se usa en la variable `{time}` de `.alive` |
+| Cambiar foto | Pone una foto nueva al bot |
+
+**PM Bot.** Quien escriba al asistente puede hablar contigo: sus mensajes te llegan al chat del bot o al grupo de logs y respondes **respondiendo al mensaje**. Puedes activarlo, elegir dónde recibir, cambiar la bienvenida y su media, y editar los avisos (PM desactivado, límite de mensajes y confirmación de envío). El antispam bloquea a quien escriba en alfabetos que elijas (chino, árabe o ruso), con un mensaje configurable. `/ban` y `/unban` bloquean y desbloquean.
+
+**Modo administrador.** En **Ajustes → Admin** puedes activar que el bot modere los grupos donde lo agregues, con los mismos comandos de [administración](#administración-de-grupos) escritos con `/`. El bot debe ser admin del grupo; si le falta un permiso para un comando, responde cuál. Por defecto solo tú puedes usarlos; puedes permitirlo también a los admins del grupo que tengan el permiso de cada comando.
 
 ## Contribuir
 
