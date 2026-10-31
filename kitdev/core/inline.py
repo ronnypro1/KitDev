@@ -34,7 +34,7 @@ from kitdev.core.welcome import register as register_welcome
 log = logging.getLogger("kitdev")
 
 PER_PAGE = 8
-CAPTION_LIMIT = 900
+CAPTION_LIMIT = 1000  # Telegram admite 1024 en el pie de foto; las etiquetas HTML cuentan de más aquí
 
 _bot = None
 _userbot = None
@@ -123,15 +123,30 @@ def _detail(kind, name, sent=False):
     if note:
         lines.append(note + "\n")
         used += len(note) + 2
+    items = [f"<code>{PREFIX}{html.escape(short)}</code>" for short, _ in commands]
+    described = 0
     for index, (command, desc) in enumerate(commands):
         if kind == "plugin":
             desc = lookup(f"cmd.{command}", desc, prefix=PREFIX)
         line = f"• <code>{PREFIX}{html.escape(command)}</code> — {html.escape(desc)}"
-        if used + len(line) > CAPTION_LIMIT:
-            lines.append(t("help.more", count=len(commands) - index))
+        # Se deja sitio para que los comandos que ya no caben con descripción salgan al menos con su nombre
+        rest = " ".join(items[index + 1 :])
+        reserve = len(rest) + 1 if rest else 0
+        if used + len(line) + reserve > CAPTION_LIMIT:
             break
         lines.append(line)
         used += len(line) + 1
+        described += 1
+    names, shown, budget = items[described:], [], used
+    for item in names:
+        if budget + len(item) + 1 > CAPTION_LIMIT:
+            break
+        shown.append(item)
+        budget += len(item) + 1
+    if shown:
+        lines.append(" ".join(shown))
+    if len(names) > len(shown):
+        lines.append(t("help.more", count=len(names) - len(shown)))
     if sent:
         lines.append(t("help.install_hint", prefix=PREFIX))
         rows = [[_button(t("help.back"), f"help:unsend:{kind}:{name}")]]

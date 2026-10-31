@@ -7,6 +7,8 @@ NAMESPACE = "settings"
 DEFAULTS = {
     "lang": "es",
     "timezone": "UTC",
+    "warn_limit": 3,
+    "warn_mode": "ban",
     "pm_enabled": False,
     "pm_mode": "bot",  # "bot": chat del bot, "log": grupo de logs
     "welcome_text": None,
