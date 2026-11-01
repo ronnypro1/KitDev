@@ -74,7 +74,11 @@ estos nombres (o cambia los nombres aquí).
 
 ## Inicio rápido
 
-Necesitas Python 3.10 o superior, Git y tu `API_ID` y `API_HASH` de [my.telegram.org](https://my.telegram.org).
+Método tradicional, en un VPS o en tu PC. Necesitas Python 3.10 o superior, Git y tu `API_ID` y `API_HASH` de [my.telegram.org](https://my.telegram.org). Si te falta Git o Python, el [paso 1 de la guía de instalación](docs/instalacion.md#1-instalar-git-python-y-un-editor) los instala en Debian, Ubuntu, Arch y Windows.
+
+Elige tu sistema y copia el bloque completo:
+
+**Linux / macOS** (bash o zsh)
 
 ```bash
 git clone https://github.com/ronnypro1/KitDev.git
@@ -88,12 +92,43 @@ nano .env
 python3 -m kitdev
 ```
 
-`gen_session.py` envía tu `SESSION_STRING` a tus **Mensajes guardados**. Cópiala en el `.env`, junto con `API_ID` y `API_HASH`, y arranca. ¿Prefieres generarla en otro dispositivo, por ejemplo desde el celular? Mira [Obtener la SESSION_STRING](#obtener-la-session_string).
+**Linux con fish**
+
+```fish
+git clone https://github.com/ronnypro1/KitDev.git
+cd KitDev
+python3 -m venv venv
+source venv/bin/activate.fish
+pip install -r requirements.txt
+python3 gen_session.py
+cp .env.example .env
+nano .env
+python3 -m kitdev
+```
+
+**Windows (PowerShell)**
+
+```powershell
+git clone https://github.com/ronnypro1/KitDev.git
+cd KitDev
+python -m venv venv
+venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python gen_session.py
+copy .env.example .env
+notepad .env
+python -m kitdev
+```
+
+Si PowerShell bloquea el script de activación, ejecuta `Set-ExecutionPolicy -Scope Process Bypass` y repite ese paso.
+
+- **VPS:** conéctate por SSH (`ssh usuario@IP_DEL_SERVIDOR`), sigue los pasos de Linux y mira [Segundo plano](docs/segundo-plano.md) para dejarlo siempre encendido.
+- **Termux (Android):** sirve para [generar la sesión](#obtener-la-session_string), pero no hemos probado ejecutar KitDev ahí.
+
+`gen_session.py` envía tu `SESSION_STRING` a tus **Mensajes guardados**. Cópiala en el `.env`, junto con `API_ID` y `API_HASH`, y arranca. Las demás variables y lo que pasa en el primer arranque están en la [guía de instalación](docs/instalacion.md#7-configurar-el-archivo-env). ¿Prefieres generar la sesión en otro dispositivo, por ejemplo desde el celular? Mira [Obtener la SESSION_STRING](#obtener-la-session_string).
 
 > [!CAUTION]
 > La `SESSION_STRING` da acceso total a tu cuenta. No la compartas con nadie, no la subas a GitHub y no la pegues en capturas de pantalla.
-
-Para Windows, fish, instalar Git y Python, el detalle de cada variable y lo que pasa en el primer arranque, sigue la **[guía de instalación](docs/instalacion.md)**.
 
 ## Obtener la SESSION_STRING
 
