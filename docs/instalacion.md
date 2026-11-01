@@ -123,6 +123,8 @@ Al terminar, la sesión llega a tus **Mensajes guardados** de Telegram, en un me
 >
 > Usa **una sesión distinta en cada instalación** (tu PC, tu VPS, etc.). Si la misma sesión se usa en dos lugares a la vez, Telegram la invalida.
 
+¿Quieres generarla en otro dispositivo, por ejemplo tu celular, sin clonar el repositorio? Hay un comando por sistema (Linux, macOS, Windows y Termux) en [Obtener la SESSION_STRING](../README.md#obtener-la-session_string).
+
 ### 7. Configurar el archivo `.env`
 
 Copia la plantilla:
@@ -194,6 +196,9 @@ El ID del grupo, el token del bot y los valores que guardes con [`.setdb`](modo-
 
 > [!CAUTION]
 > `data/state.json` contiene el **token de tu bot asistente**. Está en el `.gitignore`: no lo subas ni lo compartas. En Linux se guarda con permisos solo para tu usuario. Tampoco lo borres entero, porque se perdería el token (se crearía otro bot) y los valores guardados con `.setdb`. Para cambiar solo el grupo de logs, usa `LOG_CHAT_ID` en el `.env`.
+
+> [!NOTE]
+> La carpeta `data/` guarda todo lo tuyo: `state.json`, la base `kitdev.sqlite3` (usuarios del bot, [snips](snips.md) y advertencias), `addons/` y `media/`. Está en el `.gitignore`. Si cambias de servidor, copia `data/` completa.
 
 > [!NOTE]
 > Telegram puede aplicar a los grupos nuevos la autoeliminación de mensajes que tengas configurada en tu cuenta. Si quieres conservar los logs, desactívala en los ajustes del grupo.

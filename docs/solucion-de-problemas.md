@@ -21,6 +21,17 @@
 | `Modo dev desactivado` | Pon `DEV_MODE=true` en el `.env` y reinicia con `.restart` |
 | `Falta la clave del modo dev` | Define `DEV_KEY` en el `.env` y reinicia |
 | `Demasiados intentos` | Espera 5 minutos antes de volver a probar la clave |
+| La hora de `.alive` sale en UTC | Elige tu zona en el asistente (`/start` → 🌎 Zona horaria). Si falla en Windows, instala `tzdata` con `pip install -r requirements.txt` |
+| `.alive` no muestra la hora | El texto por defecto no lleva `{time}`. Añádelo en Ajustes → Alive → Texto ([Bot asistente](asistente.md#alive)) |
+| El asistente sale en el idioma que no quiero | `/start` → 🌐 Idioma. La consola y el grupo de logs siempre están en español |
+| `$nombre` no hace nada | El snip no existe: mira `.snips`. Los nombres admiten letras, números, `_` y `-` ([Snips](snips.md)) |
+| Un snip con foto o sticker ya no se envía | Los snips guardan referencias de tu cuenta. Si cambiaste de cuenta o de sesión, vuelve a guardarlo |
+| `No tienes permiso de admin para eso en este grupo` | Tu cuenta no es admin del grupo o le falta ese permiso. Revísalo en los permisos de admin del grupo |
+| El bot no responde a `/ban` en un grupo | Actívalo en `/start` → Ajustes → 🛡 Admin, agrega el bot al grupo y hazlo admin. No funciona en el grupo de logs ni en el chat privado. Si lo usa otra persona, activa 👥 Admins del grupo ([Administración](administracion.md#modo-administrador-del-bot-asistente)) |
+| `Me falta el permiso «…» para usar /comando` | Dale ese permiso al bot en los permisos de admin del grupo |
+| `.install` dice `Modo dev bloqueado` | Desbloquéalo con `.dev tuclave` ([Modo dev](modo-dev.md)) |
+| `.install` muestra una revisión y no instala | El plugin hace algo delicado (🔴 o 🟡). Lee el código; si confías, responde de nuevo al archivo con `.install force` ([Plugins](plugins.md#addons-con-install)) |
+| No te llegan los mensajes del PM Bot | Revisa `/start` → Ajustes → PM Bot: debe estar activado, y mira dónde recibes (chat del bot o grupo de logs) ([PM Bot](pm-bot.md)) |
 
 ¿No aparece tu problema? Abre un issue en el repositorio, con el aviso de la consola (sin tu sesión, tu `API_HASH` ni tokens).
 

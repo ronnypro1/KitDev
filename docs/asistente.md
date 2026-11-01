@@ -10,12 +10,90 @@ Una cuenta de usuario no puede enviar botones en Telegram, solo un bot puede. Po
 - **Foto:** al crearlo se le pone una imagen al azar de `assets/avatars/`. Puedes cambiarla cuando quieras con `.botfoto`, o eligiendo tú la foto desde su chat privado (ver más abajo).
 - **Logs:** el bot publica en el grupo **KitDev Logs** los avisos de inicio y de parada.
 - **Menú `.help`:** el userbot le pide el menú al bot mediante el modo inline, que se activa solo con BotFather. El menú aparece como "vía @tu_bot", con una foto y botones para cambiar de página.
-- **Solo para ti:** si otra persona pulsa un botón de `.help`, ve un aviso y no pasa nada.
+- **Menú `/start`:** en su chat privado tienes un menú con tus ajustes (ver la siguiente sección). Solo tú lo ves.
+- **PM Bot:** si otra persona le escribe, el bot puede reenviarte sus mensajes. Mira la guía de [PM Bot](pm-bot.md).
+- **Moderación de grupos:** puede usar los mismos comandos de [administración](administracion.md) en los grupos donde sea admin.
+- **Solo para ti:** si otra persona pulsa un botón de `.help` o del menú `/start`, ve un aviso y no pasa nada.
+
+## El menú /start
+
+Abre el chat privado del bot y pulsa **Iniciar** (`/start`):
+
+| Botón | Qué hace |
+| --- | --- |
+| 🌐 Idioma | Español o inglés ([más abajo](#idioma)) |
+| ⚙️ Ajustes | [PM Bot](pm-bot.md), Alive y Admin ([modo administrador](administracion.md#modo-administrador-del-bot-asistente)) |
+| ✨ Stats | Muestra tu cuenta y los datos de KitDev ([más abajo](#stats)) |
+| 📻 Broadcast | Envía un mensaje a todos los usuarios del bot ([más abajo](#broadcast)) |
+| 🌎 Zona horaria | Elige tu zona ([más abajo](#zona-horaria)) |
+| 🖼 Cambiar foto del bot | Pone una foto nueva al bot ([más abajo](#cambiar-su-foto-desde-telegram)) |
+
+## Idioma
+
+El asistente funciona en **español** (por defecto) y en **inglés**. Elige el idioma en **🌐 Idioma**, con efecto inmediato y sin reiniciar. Se guarda en `data/state.json`.
+
+El idioma afecta a:
+
+- El menú `/start`, los ajustes y los avisos del asistente
+- El menú `.help`, las descripciones de los comandos y su explicación
+- Las respuestas de los plugins en tus chats, incluidos los errores que ves
+- Los textos que ve quien escribe al bot (bienvenida, avisos y antispam)
+
+La consola y el grupo de logs se quedan en español.
+
+## Zona horaria
+
+Se usa en la variable `{time}` de [`.alive`](#alive). Por defecto es UTC.
+
+- **Rápidas:** Guayaquil, Bogotá, Lima, Ciudad de México, Buenos Aires, Madrid, Nueva York y UTC.
+- **✏️ Otra zona:** escribe el nombre de tu ciudad, por ejemplo `Guayaquil` o `São Paulo`. No importan las mayúsculas ni las tildes. Si hay varias coincidencias (hasta 10), el bot te muestra botones para elegir; si son demasiadas, te pide algo más específico. También sirve el nombre completo, como `America/Guayaquil`.
+- Si no encuentra la ciudad, prueba con una grande cercana. La lista completa está en [Wikipedia](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
+
+La hora sale con el formato `31/10/2026 14:05`. En Windows hace falta el paquete `tzdata`, que viene en `requirements.txt`.
+
+## Alive
+
+En **⚙️ Ajustes → 🟢 Alive** personalizas lo que muestra `.alive`:
+
+| Botón | Qué hace |
+| --- | --- |
+| 📝 Texto | Cambia el texto. Admite el formato de Telegram y las variables de abajo. **↩ Restablecer** vuelve al texto por defecto |
+| 🎞 Media | Añade una foto, video o GIF (normal, no como archivo, máximo 20 MB) |
+| 🗑 Borrar media | Quita la media |
+
+**Variables del texto:**
+
+| Variable | Se reemplaza por |
+| --- | --- |
+| `{uptime}` | Tiempo encendido |
+| `{python}` | Versión de Python |
+| `{kurigram}` | Versión de Kurigram |
+| `{version}` | Versión de KitDev |
+| `{name}`, `{username}` | Tu nombre y tu usuario |
+| `{time}` | La fecha y hora en tu [zona horaria](#zona-horaria) |
+| `{e:alive}`, `{e:uptime}`, `{e:python}`, `{e:kurigram}` | Emojis. Son premium si tu cuenta tiene Telegram Premium; si no, el emoji normal. Mira [Emojis premium](emojis-premium.md) |
+
+El texto por defecto no lleva `{time}`: añádelo tú si quieres ver la hora.
+
+## Stats
+
+Muestra una ventana con tu nombre, usuario, ID, teléfono, si tienes Premium, el tiempo encendido, cuántos usuarios han escrito al bot, cuántos comandos hay y la versión de KitDev.
+
+## Broadcast
+
+Envía un mensaje a todas las personas que han iniciado el bot o le han escrito.
+
+1. Pulsa **📻 Broadcast**. El bot te dice a cuántas personas llegaría.
+2. Envíale el mensaje que quieres difundir (texto, foto, etc.). Tienes 5 minutos.
+3. Confirma con **✅ Enviar**, o cancela con **✖ Cancelar**.
+4. Mientras se envía ves el avance y un botón **⛔ Detener**. Al terminar, el resumen indica cuántos se enviaron, cuántos bloquearon al bot y cuántos fallaron.
+
+Solo hay un broadcast a la vez.
 
 ## Cambiar su foto desde Telegram
 
-1. Abre el chat privado del bot y pulsa **Iniciar** (`/start`). Solo tú, el dueño, ves la bienvenida con el botón **🖼 Cambiar foto del bot**. Cualquier otra persona solo ve "Este bot es de uso privado".
-2. Pulsa el botón y envíale la foto que quieras, como **foto normal** (no como archivo). Tienes 5 minutos. El botón **✖ Cancelar** vuelve a la bienvenida.
+1. En el menú `/start`, pulsa **🖼 Cambiar foto del bot**.
+2. Envíale la foto que quieras, como **foto normal** (no como archivo). Tienes 5 minutos. El botón **✖ Cancelar** vuelve al menú.
 3. El bot responde `⏳ Procesando la foto...` y después `✅ Foto actualizada.` La foto la aplica el userbot con BotFather, así que KitDev debe estar encendido.
 
 ## Fotos para la elección al azar

@@ -1,0 +1,118 @@
+# Administración de grupos
+
+[← Volver al README](../README.md) · [Todas las guías](README.md)
+
+Los mismos comandos de moderación funcionan de dos maneras:
+
+- **Con tu cuenta** (el userbot): se escriben con `.` (o tu `PREFIX`), por ejemplo `.ban`. Tu cuenta debe ser admin del grupo.
+- **Con el bot asistente**: se escriben con `/`, por ejemplo `/ban`. El bot debe ser admin del grupo. Se activa en los ajustes ([más abajo](#modo-administrador-del-bot-asistente)).
+
+Solo funcionan en grupos. Las advertencias se comparten: si adviertes con uno, el conteo sigue con el otro.
+
+## Cómo indicar a la persona
+
+- **Respondiendo a su mensaje:** `.ban spam` (lo que sigue es el motivo).
+- **Con su `@usuario` o ID:** `.ban @usuario spam`.
+
+**Tiempo.** En `ban` y `mute` puedes poner un tiempo después de la persona: `30m`, `2h`, `1d` o `1w` (segundos `s`, minutos `m`, horas `h`, días `d`, semanas `w`). Sin tiempo, es para siempre. Ejemplos: `.mute @usuario 30m ruido`, o respondiendo: `.mute 2h`.
+
+**Protecciones.** No actúan sobre ti ni sobre otros admins del grupo. Si Telegram rechaza una acción por falta de permisos, el comando lo explica en lugar de fallar.
+
+## Comandos
+
+| Comando | Qué hace |
+| --- | --- |
+| `ban [@usuario] [tiempo] [motivo]` | Banea. Se puede banear a quien ya salió |
+| `unban @usuario` | Desbanea |
+| `kick [@usuario] [motivo]` | Expulsa (puede volver a entrar) |
+| `mute [@usuario] [tiempo] [motivo]` | Silencia: no puede escribir |
+| `unmute [@usuario]` | Quita el silencio y devuelve los permisos del grupo |
+| `pin [silent]` | Fija el mensaje al que respondes. Con `silent`, sin avisar |
+| `unpin [all]` | Desfija el mensaje al que respondes, o todos con `all` |
+| `purge` | Borra los mensajes desde el que respondes hasta tu comando (máximo 1000) |
+
+Los corchetes `[ ]` son opcionales.
+
+## Advertencias
+
+| Comando | Qué hace |
+| --- | --- |
+| `warn [@usuario] [motivo]` | Pone una advertencia |
+| `unwarn [@usuario]` | Quita la última |
+| `warns [@usuario]` | Muestra las advertencias y sus motivos |
+| `resetwarns [@usuario]` | Las borra todas |
+| `warnlimit 3` | Límite de advertencias, de 1 a 10 (por defecto 3) |
+| `warnmode ban` | Qué pasa al llegar al límite: `ban`, `kick` o `mute` (por defecto `ban`) |
+
+Al llegar al límite se aplica la sanción y las advertencias de esa persona se reinician. Si la sanción falla (por ejemplo, por falta de permisos), no se pierde el conteo.
+
+El límite y la sanción son **globales**: valen para todos los grupos. Las advertencias se guardan en `data/kitdev.sqlite3`.
+
+## Ascender y quitar admins
+
+Solo en supergrupos (la mayoría de los grupos actuales).
+
+| Comando | Qué hace |
+| --- | --- |
+| `promote [@usuario] [título]` | Hace admin con los permisos que Telegram da por defecto |
+| `fullpromote [@usuario] [título]` | Hace admin con todos los permisos, incluido añadir administradores |
+| `demote [@usuario]` | Le quita el admin |
+| `title [@usuario] título` | Cambia el título de un admin |
+
+**Permisos.** `promote` da: cambiar la información del grupo, eliminar mensajes, bloquear usuarios, invitar usuarios con enlace, fijar mensajes y gestionar chats de voz (y gestionar temas en los grupos con temas). `fullpromote` agrega **añadir administradores**. Ninguno de los dos da el permiso de permanecer anónimo.
+
+**Título.** Es opcional y puede tener varias palabras: `.promote @usuario Moderador`. Telegram admite hasta 16 caracteres y no admite emojis. Si el título falla, la persona queda igualmente como admin y el mensaje lo indica.
+
+**Reglas de Telegram:**
+
+- `promote` no toca a quien ya es admin (podría quitarle permisos sin querer). Para darle todo usa `fullpromote`, y para quitarle el cargo, `demote`.
+- Solo se puede quitar el admin (o cambiar el título) a quien ascendiste tú.
+- No se puede cambiar al propietario del grupo.
+- Nadie puede dar permisos que no tiene. Con el bot asistente, los que no se pueden dar se omiten y el mensaje dice cuáles quedaron fuera.
+
+## Modo administrador del bot asistente
+
+El bot asistente puede usar estos comandos con `/` en los grupos donde lo agregues.
+
+1. En el asistente: `/start` → **⚙️ Ajustes** → **🛡 Admin** → **Activar**.
+2. Agrega el bot al grupo y hazlo **admin** con los permisos que vayas a necesitar (tabla de abajo).
+3. Escribe el comando, por ejemplo `/ban @usuario spam`.
+
+Desactivado, el bot ignora todos los comandos en los grupos. Se activa y desactiva al instante.
+
+### Quién puede usarlos
+
+Por defecto, **solo tú**. A los demás el bot no les responde nada. El botón **👥 Admins del grupo** permite que también los usen los admins del grupo, cada uno con el permiso que pida el comando; si le falta, el bot se lo dice. `warnlimit` y `warnmode` son siempre solo tuyos, porque cambian ajustes globales.
+
+Cuando un admin usa el bot para ascender a alguien, solo puede dar los permisos que él mismo tiene.
+
+### Permisos que necesita el bot
+
+Si al bot le falta un permiso, responde cuál es. Por ejemplo: «Me falta el permiso «Eliminar mensajes» para usar /purge». Si no es admin, dice que necesita serlo y con qué permiso.
+
+| Permiso del bot en el grupo | Comandos |
+| --- | --- |
+| Bloquear usuarios | `ban`, `unban`, `kick`, `mute`, `unmute`, `warn` |
+| Fijar mensajes | `pin`, `unpin` |
+| Eliminar mensajes | `purge` |
+| Añadir administradores | `promote`, `fullpromote`, `demote`, `title` |
+| Ninguno | `warns`, `unwarn`, `resetwarns`, `warnlimit`, `warnmode` |
+
+Si el bot no tiene alguno de los permisos que `promote` quiere dar (por ejemplo, fijar mensajes), da los que sí puede y avisa cuáles quedaron fuera.
+
+### Dónde no funciona
+
+- En el **chat privado** con el bot.
+- En el **grupo de logs** de KitDev: ahí `/ban` y `/unban` son los de [PM Bot](pm-bot.md).
+
+### Límites de Telegram con bots
+
+- Un bot no puede buscar por ID a alguien que no ha visto. Con `@usuario` o respondiendo a su mensaje funciona siempre.
+- Telegram limita a los bots el borrado de mensajes antiguos (unas 48 horas), así que `/purge` puede borrar menos de lo esperado.
+- El bot responde con un mensaje nuevo (no puede editar el tuyo). En `purge` borra su respuesta y tu comando a los pocos segundos, si tiene permiso.
+
+Si algo no funciona, mira la [solución de problemas](solucion-de-problemas.md).
+
+---
+
+[← Volver al README](../README.md) · [Todas las guías](README.md)

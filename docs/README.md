@@ -8,10 +8,13 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | --- | --- |
 | [Instalación](instalacion.md) | Requisitos, `API_ID` y `API_HASH`, sesión, `.env`, primer arranque y cómo actualizar |
 | [Segundo plano](segundo-plano.md) | Mantenerlo corriendo con screen, tmux o pm2 |
-| [Bot asistente](asistente.md) | Cómo se crea, `/start` privado y cambio de foto |
+| [Bot asistente](asistente.md) | Cómo se crea, menú `/start`, idioma, zona horaria, `.alive`, estadísticas y broadcast |
+| [PM Bot](pm-bot.md) | Mensajes de otras personas al bot, bienvenida, textos y antispam |
+| [Administración de grupos](administracion.md) | Banear, silenciar, advertir y más, con tu cuenta o con el bot asistente |
+| [Snips](snips.md) | Guardar mensajes y enviarlos con `$nombre` |
 | [Emojis premium](emojis-premium.md) | Emojis personalizados con respaldo normal |
 | [Modo dev](modo-dev.md) | Clave, base de datos y comandos de administración |
-| [Plugins y estructura](plugins.md) | Crear plugins y cómo está organizado el proyecto |
+| [Plugins y estructura](plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |
 | [Solución de problemas](solucion-de-problemas.md) | Errores comunes y cómo arreglarlos |
 
 ---

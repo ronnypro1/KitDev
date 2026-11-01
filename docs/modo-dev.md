@@ -4,6 +4,8 @@
 
 Una zona protegida con clave para los comandos de administración. Está apagada por defecto.
 
+Con el modo dev activo puedes usar la [base de datos](#base-de-datos) (`.setdb`, `.getdb`, `.deldb`, `.listdb`) e instalar o quitar addons con `.install` y `.uninstall` (ver [Plugins](plugins.md#addons-con-install)).
+
 ## Activarlo
 
 En el `.env` pon `DEV_MODE=true` y una clave larga y única, que no uses en ningún otro sitio, y reinicia:

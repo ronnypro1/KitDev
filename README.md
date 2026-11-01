@@ -14,9 +14,8 @@
 </p>
 
 <p align="center">
-  Sin Redis: un núcleo pequeño, un cargador automático de plugins, addons que se
-  revisan antes de instalarse, un bot asistente que se crea solo y comandos útiles
-  en español e inglés.
+  Sin Redis: un núcleo pequeño, un cargador automático de plugins, un bot asistente
+  que se crea solo y unos pocos comandos útiles, en español e inglés.
 </p>
 
 <p align="center">
@@ -34,7 +33,6 @@
   <a href="#obtener-la-session_string">Sesión</a> ·
   <a href="#guías">Guías</a> ·
   <a href="#comandos">Comandos</a> ·
-  <a href="#bot-asistente">Bot asistente</a> ·
   <a href="#licencia">Licencia</a>
 </p>
 
@@ -43,19 +41,17 @@
 
 ## Características
 
-- Bot asistente que se crea solo con BotFather: menú `/start` con idioma, ajustes, estadísticas, broadcast, zona horaria y cambio de foto
-- Español e inglés: el idioma se cambia desde el asistente y afecta al menú, a `.help` y a las respuestas de los plugins
-- Menú `.help` con foto y botones, con la lista de plugins y addons y sus comandos
-- Carga automática de plugins desde `kitdev/plugins/`
-- Addons instalables con `.install`, con revisión de seguridad antes de cargarlos
-- Snips: guarda texto, fotos, videos, GIFs y stickers con un nombre y envíalos con `$nombre`
-- Administración de grupos con tu cuenta (`.ban`, `.mute`, `.warn`...) o con el bot asistente (`/ban`, `/mute`, `/warn`...)
-- PM Bot: quien escriba al asistente puede hablar contigo, con bienvenida, antispam de alfabetos y textos configurables
-- `.alive` personalizable (texto, media, emojis premium y hora en tu zona horaria)
+- Bot asistente que se crea solo con BotFather, con menú `/start` y ajustes
+- Español e inglés
+- Menú `.help` con foto y botones para navegar
+- Carga automática de plugins desde `kitdev/plugins/` y addons con `.install`
+- Snips: guarda mensajes y envíalos con `$nombre`
+- Administración de grupos con tu cuenta o con el bot asistente
+- PM Bot: quien escriba al asistente puede hablar contigo
 - Modo dev con clave y una pequeña base de datos (`.setdb`, `.getdb`)
 - Emojis premium opcionales, con el emoji normal de respaldo
-- Los comandos son solo tuyos: el userbot solo responde a tu cuenta
-- Logo al arrancar, logs en un grupo privado, errores explicados con claridad y revisión del `.env`
+- Solo responde a tu cuenta: los comandos y el menú son solo para ti
+- Logo al arrancar, logs en un grupo privado y revisión del `.env`
 - Kurigram fijado en una versión probada (`2.2.26`)
 
 ## Demo
@@ -146,10 +142,13 @@ La sesión llega a tus **Mensajes guardados**. Cópiala al `.env` y borra ese me
 | --- | --- |
 | [Instalación](docs/instalacion.md) | Requisitos, `API_ID` y `API_HASH`, sesión, `.env`, primer arranque y cómo actualizar |
 | [Segundo plano](docs/segundo-plano.md) | Mantenerlo corriendo con screen, tmux o pm2 |
-| [Bot asistente](docs/asistente.md) | Cómo se crea, `/start` privado y cambio de foto |
+| [Bot asistente](docs/asistente.md) | Cómo se crea, menú `/start`, idioma, zona horaria, `.alive`, estadísticas y broadcast |
+| [PM Bot](docs/pm-bot.md) | Mensajes de otras personas al bot, bienvenida, textos y antispam |
+| [Administración de grupos](docs/administracion.md) | Banear, silenciar, advertir y más, con tu cuenta o con el bot asistente |
+| [Snips](docs/snips.md) | Guardar mensajes y enviarlos con `$nombre` |
 | [Emojis premium](docs/emojis-premium.md) | Emojis personalizados con respaldo normal |
 | [Modo dev](docs/modo-dev.md) | Clave, base de datos y comandos de administración |
-| [Plugins y estructura](docs/plugins.md) | Crear plugins y cómo está organizado el proyecto |
+| [Plugins y estructura](docs/plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |
 | [Solución de problemas](docs/solucion-de-problemas.md) | Errores comunes y cómo arreglarlos |
 
 ## Comandos
@@ -158,67 +157,17 @@ La sesión llega a tus **Mensajes guardados**. Cópiala al `.env` y borra ese me
 | --- | --- |
 | `.help` | Muestra el menú de ayuda con foto y botones |
 | `.ping` | Muestra la latencia |
-| `.alive` | Muestra el estado, el uptime y las versiones (texto y media configurables) |
+| `.alive` | Muestra el estado, el uptime y las versiones |
 | `.id` | Muestra el ID del chat y del usuario (responde a un mensaje para ver el ID de otra persona) |
 | `.botfoto` | Cambia la foto del bot asistente por una al azar de `assets/avatars/` |
 | `.restart` | Reinicia el userbot |
 | `.dev` | Activa o desactiva el [modo dev](docs/modo-dev.md) con tu clave |
 | `.setdb`, `.getdb`, `.deldb`, `.listdb` | Base de datos de claves y valores (solo con el modo dev activo) |
-| `.install`, `.uninstall` | Instala o quita un addon respondiendo a su archivo `.py` (modo dev); antes se revisa y avisa si algo es sospechoso |
-| `.snip`, `.snips`, `.delsnip` | Guarda, lista y borra [snips](#snips) |
-| `.title` | Cambia el título de un admin (ver [administración](#administración-de-grupos)) |
+| `.install`, `.uninstall` | Instala o quita addons (solo con el modo dev activo). Ver [Plugins](docs/plugins.md) |
+| `.snip`, `.snips`, `.delsnip`, `$nombre` | Guarda, lista, borra y envía [snips](docs/snips.md) |
+| `.ban`, `.mute`, `.warn`, `.pin`, `.purge`, `.promote`... | [Administración de grupos](docs/administracion.md) |
 
 Los comandos se escriben en cualquier chat con tu cuenta. El mensaje se edita con la respuesta. Hay excepciones: `.help` reemplaza tu mensaje por el menú del bot asistente, `.dev tuclave` borra tu mensaje para no dejar la clave a la vista y `$nombre` lo reemplaza por el snip.
-
-Los textos de las respuestas siguen el idioma elegido en el asistente (`/start` → Idioma).
-
-### Snips
-
-Guarda un mensaje con un nombre y envíalo cuando quieras.
-
-| Qué haces | Resultado |
-| --- | --- |
-| `.snip nombre` respondiendo a un mensaje | Guarda su texto con formato, foto, video, GIF, sticker, nota de voz, audio o archivo |
-| `.snip nombre texto` | Guarda ese texto |
-| `$nombre` | Envía el snip y borra tu mensaje (si respondes a otro mensaje, se envía como respuesta) |
-| `.snips` | Lista los snips guardados |
-| `.delsnip nombre` | Elimina un snip |
-
-Los snips se guardan en SQLite (`data/kitdev.sqlite3`). Los de multimedia guardan el `file_id` de Telegram, que es de tu cuenta: si cambias de cuenta o de sesión, solo los de texto siguen funcionando.
-
-### Administración de grupos
-
-Los mismos comandos funcionan de dos maneras: con tu cuenta, escritos con `.`, y con el [bot asistente](#bot-asistente), escritos con `/`. Se indica a la persona respondiendo a su mensaje o con `@usuario` / ID. El tiempo se escribe `30m`, `2h`, `1d` o `1w`.
-
-| Comandos | Qué hacen | Permiso de admin |
-| --- | --- | --- |
-| `ban`, `unban`, `kick`, `mute`, `unmute` | Banear, desbanear, expulsar y silenciar (`ban` y `mute` admiten tiempo y motivo) | Bloquear usuarios |
-| `warn`, `unwarn`, `warns`, `resetwarns` | Advertir, quitar la última, ver y reiniciar las advertencias | `warn`: Bloquear usuarios |
-| `warnlimit`, `warnmode` | Límite de advertencias (de 1 a 10) y qué pasa al llegar: banear, expulsar o silenciar | Ninguno (solo el dueño) |
-| `pin`, `unpin` | Fijar y desfijar mensajes (`pin silent` no avisa; `unpin all` quita todos) | Fijar mensajes |
-| `purge` | Borra los mensajes desde el que respondes hasta el tuyo (máximo 1000) | Eliminar mensajes |
-| `promote`, `fullpromote`, `demote`, `title` | Ascender con permisos normales, con todos los permisos (menos anónimo), quitar el admin y cambiar el título | Añadir administradores |
-
-- `promote` y `fullpromote` aceptan un título opcional (hasta 16 caracteres, sin emojis): `.promote @usuario Moderador`.
-- No se actúa sobre ti ni sobre otros admins del grupo, y nadie puede dar permisos que no tiene.
-- Las advertencias se guardan en la base de datos y se comparten entre el userbot y el bot.
-
-## Bot asistente
-
-KitDev crea un bot con BotFather y lo deja listo. Escríbele `/start` para abrir el menú:
-
-| Botón | Qué hace |
-| --- | --- |
-| Idioma | Español o inglés |
-| Ajustes | PM Bot, Alive y modo administrador |
-| Stats | Cuenta, uptime, usuarios y comandos |
-| Broadcast | Envía un mensaje a todos los que han iniciado el bot, con confirmación |
-| Zona horaria | Elige tu zona (por ciudad, por ejemplo `Guayaquil`); se usa en la variable `{time}` de `.alive` |
-| Cambiar foto | Pone una foto nueva al bot |
-
-**PM Bot.** Quien escriba al asistente puede hablar contigo: sus mensajes te llegan al chat del bot o al grupo de logs y respondes **respondiendo al mensaje**. Puedes activarlo, elegir dónde recibir, cambiar la bienvenida y su media, y editar los avisos (PM desactivado, límite de mensajes y confirmación de envío). El antispam bloquea a quien escriba en alfabetos que elijas (chino, árabe o ruso), con un mensaje configurable. `/ban` y `/unban` bloquean y desbloquean.
-
-**Modo administrador.** En **Ajustes → Admin** puedes activar que el bot modere los grupos donde lo agregues, con los mismos comandos de [administración](#administración-de-grupos) escritos con `/`. El bot debe ser admin del grupo; si le falta un permiso para un comando, responde cuál. Por defecto solo tú puedes usarlos; puedes permitirlo también a los admins del grupo que tengan el permiso de cada comando.
 
 ## Contribuir
 
