@@ -22,7 +22,7 @@
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/kurigram-org/kurigram"><img src="https://img.shields.io/badge/Kurigram-2.2.26-0088cc" alt="Kurigram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="Licencia AGPL v3"></a>
-  <img src="https://img.shields.io/badge/Linux%20%7C%20Windows-lightgrey" alt="Plataformas">
+  <img src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20Termux-lightgrey" alt="Plataformas">
   <a href="https://t.me/darkangeldev"><img src="https://img.shields.io/badge/Telegram-%40darkangeldev-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <img src="https://img.shields.io/github/stars/ronnypro1/KitDev?logo=github" alt="Estrellas">
   <img src="https://img.shields.io/github/last-commit/ronnypro1/KitDev" alt="Último commit">
@@ -123,7 +123,7 @@ python -m kitdev
 Si PowerShell bloquea el script de activación, ejecuta `Set-ExecutionPolicy -Scope Process Bypass` y repite ese paso.
 
 - **VPS:** conéctate por SSH (`ssh usuario@IP_DEL_SERVIDOR`), sigue los pasos de Linux y mira [Segundo plano](docs/segundo-plano.md) para dejarlo siempre encendido.
-- **Termux (Android):** sirve para [generar la sesión](#obtener-la-session_string), pero no hemos probado ejecutar KitDev ahí.
+- **Termux (Android):** probado en una tablet Android (aarch64, Python 3.14). Los pasos están en la [guía de instalación](docs/instalacion.md#termux-android).
 
 `gen_session.py` envía tu `SESSION_STRING` a tus **Mensajes guardados**. Cópiala en el `.env`, junto con `API_ID` y `API_HASH`, y arranca. Las demás variables y lo que pasa en el primer arranque están en la [guía de instalación](docs/instalacion.md#7-configurar-el-archivo-env). ¿Prefieres generar la sesión en otro dispositivo, por ejemplo desde el celular? Mira [Obtener la SESSION_STRING](#obtener-la-session_string).
 
