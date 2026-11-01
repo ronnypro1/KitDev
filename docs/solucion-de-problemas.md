@@ -6,8 +6,9 @@
 | --- | --- |
 | `No module named kitdev` | Ejecuta el comando desde la carpeta raíz del proyecto (`KitDev/`), no desde dentro de `kitdev/` |
 | `externally-managed-environment` al usar pip | Activa primero el entorno virtual (paso 4 de la [instalación](instalacion.md)) |
-| Falla la instalación de `tgcrypto` o `uvloop` | En Debian / Ubuntu instala `build-essential python3-dev`. Si sigue fallando, crea el entorno con Python 3.12 o 3.13 |
+| Falla la instalación de `tgcrypto` o `uvloop` | En Debian / Ubuntu instala `build-essential python3-dev`. Si sigue fallando, crea el entorno con Python 3.12 o 3.13. En Termux, mira [Termux](instalacion.md#termux-android): se instala lo mínimo sin ellas |
 | `Revisa tu archivo .env` al arrancar | Lee la lista que aparece debajo: indica qué variable falta o está mal escrita. Si el nombre está mal, sugiere el correcto |
+| Android cierra KitDev al apagar la pantalla | Usa `termux-wake-lock`, ejecútalo dentro de `tmux` y desactiva la optimización de batería para Termux ([Termux](instalacion.md#termux-android)) |
 | Pide número de teléfono o `Enter phone number or bot token` | Es una versión antigua de KitDev y falta `SESSION_STRING`. Haz `git pull` y revisa el `.env` |
 | `AUTH_KEY_UNREGISTERED` o sesión inválida | La sesión se cerró o se copió mal. Genera una nueva con `gen_session.py` |
 | `AUTH_KEY_DUPLICATED` | La misma sesión se usa en dos lugares a la vez. Genera una sesión distinta para cada instalación |
