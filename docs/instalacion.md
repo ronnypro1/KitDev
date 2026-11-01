@@ -205,6 +205,47 @@ El ID del grupo, el token del bot y los valores que guardes con [`.setdb`](modo-
 
 Si cierras la terminal, el userbot se detiene. Para dejarlo siempre encendido, mira [Segundo plano](segundo-plano.md).
 
+## Termux (Android)
+
+KitDev corre en Termux. Está probado en una tablet Android (aarch64, Python 3.14). Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/) o desde [GitHub](https://github.com/termux/termux-app/releases): la versión de Google Play puede estar desactualizada.
+
+```bash
+pkg update -y && pkg upgrade -y
+pkg install -y python git clang make nano
+git clone https://github.com/ronnypro1/KitDev.git
+cd KitDev
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python gen_session.py
+cp .env.example .env
+nano .env
+python -m kitdev
+```
+
+- **Ctrl en el teclado:** usa la tecla `CTRL` de la fila extra de Termux. En `nano`, `Ctrl+O` y `Enter` guardan, y `Ctrl+X` sale.
+- **Primer arranque:** tarda unos segundos más, porque crea el grupo de logs y el bot asistente.
+- **Una sesión por instalación:** si ya usas KitDev en un VPS, genera una sesión nueva para el celular. Con la misma sesión en dos lugares, Telegram la invalida.
+
+**Si `pip install -r requirements.txt` falla.** `uvloop` y `tgcrypto` son aceleraciones opcionales: KitDev funciona sin ellas. Si alguna da error al compilar (suele pasar con versiones de Python más viejas en Termux, que se identifican como Linux), instala lo mínimo:
+
+```bash
+pip install kurigram==2.2.26 python-dotenv tzdata
+pip install tgcrypto
+```
+
+Si `tgcrypto` también falla, sáltalo. El aviso `TgCrypto is missing` es inofensivo.
+
+**Dejarlo encendido.** Android puede cerrar Termux para ahorrar batería. Para reducir el riesgo:
+
+```bash
+termux-wake-lock
+pkg install -y tmux
+tmux new -s kitdev
+```
+
+Ejecuta `python -m kitdev` dentro de `tmux` y sal con `Ctrl+B` y luego `D`. Además, desactiva la optimización de batería para Termux en los ajustes de Android. Para un uso continuo es mejor un VPS: mira [Segundo plano](segundo-plano.md).
+
 ## Actualizar
 
 Desde la carpeta del proyecto, con el entorno virtual activo:
