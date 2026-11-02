@@ -85,6 +85,54 @@ def _usernames(user):
     return main, extra
 
 
+def _clock(minute):
+    minute %= 7 * 24 * 60
+    return f"{(minute % 1440) // 60:02d}:{minute % 60:02d}"
+
+
+def _hours(work):
+    """Horario semanal de un negocio: un tramo por línea ("Lun 09:00–18:00")."""
+    days = [t(f"info.day_{n}") for n in range(7)]
+    spans = []
+    for item in sorted(work.working_hours or [], key=lambda i: i.start_minute):
+        day = (item.start_minute // 1440) % 7
+        spans.append(f"{days[day]} {_clock(item.start_minute)}–{_clock(item.end_minute)}")
+    if not spans:
+        return None
+    head = f"{work.timezone}"
+    if work.is_open_now is not None:
+        head += " · " + t("info.open_now" if work.is_open_now else "info.closed_now")
+    return head + "\n" + "\n".join(f"   {span}" for span in spans)
+
+
+def _stories(user, chat):
+    """Estado de historias: cuántas hay activas y si están fijadas, ocultas o no disponibles."""
+    parts = []
+    stories = getattr(chat, "stories", None)
+    try:
+        count = len(stories) if stories else 0
+    except TypeError:
+        count = 0
+    if count:
+        parts.append(t("info.stories_active", count=count))
+    for key, attr in (
+        ("info.stories_pinned", "is_pinned_stories_available"),
+        ("info.stories_hidden", "is_stories_hidden"),
+        ("info.stories_unavailable", "is_stories_unavailable"),
+    ):
+        if getattr(chat, attr, None) or getattr(user, attr, None):
+            parts.append(t(key))
+    return " · ".join(parts)
+
+
+def _rating(rating):
+    if rating is None:
+        return None
+    if rating.next_level_rating:
+        return t("info.rating_value", level=rating.level, rating=rating.rating, next=rating.next_level_rating)
+    return t("info.rating_max", level=rating.level, rating=rating.rating)
+
+
 async def collect(client, user):
     """Arma el texto con todo lo que Telegram deja ver de esa cuenta."""
     chat = await _try(client.get_chat(user.id))
@@ -120,6 +168,28 @@ async def collect(client, user):
         lines.append(_row("info.channel", f"@{channel.username}"))
     if user.is_bot and getattr(user, "active_users_count", None):
         lines.append(_row("info.bot_users", str(user.active_users_count)))
+
+    stories = _stories(user, chat)
+    if stories:
+        lines.append(_row("info.stories", stories))
+    gifts = getattr(chat, "gift_count", None)
+    if gifts:
+        lines.append(_row("info.gifts", str(gifts)))
+    rating = _rating(getattr(chat, "rating", None))
+    if rating:
+        lines.append(_row("info.rating", rating))
+    work = getattr(chat, "business_work_hours", None)
+    hours = _hours(work) if work else None
+    if hours:
+        lines.append(_row("info.business_hours", hours))
+    place = getattr(chat, "business_location", None)
+    address = getattr(place, "address", None)
+    if address:
+        lines.append(_row("info.business_location", html.escape(address)))
+    intro = getattr(chat, "business_intro", None)
+    intro_text = " — ".join(filter(None, [getattr(intro, "title", None), getattr(intro, "text", None)]))
+    if intro_text:
+        lines.append(_row("info.business_intro", html.escape(intro_text)))
 
     if not user.is_self and not user.is_bot:
         common = await _try(client.get_common_chats(user.id))
