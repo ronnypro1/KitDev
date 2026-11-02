@@ -6,6 +6,7 @@ import time
 from pyrogram import filters
 from pyrogram.handlers import MessageHandler
 
+from kitdev.config import PREFIX
 from kitdev.core import pmpermit, settings
 from kitdev.core.assistant import get_assistant
 from kitdev.core.client import app
@@ -99,12 +100,20 @@ async def _on_outgoing(client, message):
     chat = message.chat
     if chat is None or (message.from_user and chat.id == message.from_user.id):
         return  # mensajes guardados
+    if (message.text or "").startswith(PREFIX) or pmpermit.is_manual(chat.id):
+        return  # un comando no cuenta, ni si lo desaprobaste tú (solo .aprobar o el botón)
     if pmpermit.get(chat.id)[0] != "approved":
         pmpermit.approve(chat.id)
 
 
 async def _target(client, message):
-    """Persona a la que se refiere el comando: la del chat privado o a quien respondes."""
+    """Persona a la que se refiere el comando: ID o @usuario, a quien respondes o el chat privado."""
+    if len(message.command) > 1:
+        ref = message.command[1].lstrip("@")
+        try:
+            return (await client.get_users(int(ref) if ref.lstrip("-").isdigit() else ref)).id
+        except Exception:
+            return None
     if message.reply_to_message and message.reply_to_message.from_user:
         return message.reply_to_message.from_user.id
     if message.chat.type.value == "private":
@@ -112,8 +121,7 @@ async def _target(client, message):
     return None
 
 
-@cmd("approve", "Acepta a alguien en tu privado (PM Permit)")
-async def approve(client, message):
+async def _approve(client, message):
     user_id = await _target(client, message)
     if user_id is None:
         await message.edit_text(t("pmp.cmd_usage"))
@@ -122,14 +130,35 @@ async def approve(client, message):
     await message.edit_text(t("pmp.cmd_approved"))
 
 
-@cmd("disapprove", "Quita la aceptación de alguien (PM Permit)")
-async def disapprove(client, message):
+async def _disapprove(client, message):
     user_id = await _target(client, message)
     if user_id is None:
         await message.edit_text(t("pmp.cmd_usage"))
         return
     pmpermit.reset(user_id)
+    _notice_id.pop(user_id, None)
+    _last.pop(user_id, None)
     await message.edit_text(t("pmp.cmd_disapproved"))
+
+
+@cmd("approve", "Acepta a alguien en tu privado (PM Permit)")
+async def approve(client, message):
+    await _approve(client, message)
+
+
+@cmd("aprobar", "Acepta a alguien en tu privado (PM Permit)")
+async def aprobar(client, message):
+    await _approve(client, message)
+
+
+@cmd("disapprove", "Quita la aceptación de alguien (PM Permit)")
+async def disapprove(client, message):
+    await _disapprove(client, message)
+
+
+@cmd("desaprobar", "Quita la aceptación de alguien (PM Permit)")
+async def desaprobar(client, message):
+    await _disapprove(client, message)
 
 
 for _func, _filter in (

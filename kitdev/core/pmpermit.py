@@ -53,6 +53,10 @@ def _db():
             "warns INTEGER NOT NULL DEFAULT 0, "
             "updated_at INTEGER NOT NULL)"
         )
+        try:
+            _conn.execute("ALTER TABLE pmp ADD COLUMN manual INTEGER NOT NULL DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass  # la columna ya existe
         _conn.commit()
     return _conn
 
@@ -65,13 +69,20 @@ def get(user_id):
     return row if row else ("pending", 0)
 
 
-def _set(user_id, status, warns):
+def _set(user_id, status, warns, manual=0):
     db = _db()
     db.execute(
-        "INSERT OR REPLACE INTO pmp (user_id, status, warns, updated_at) VALUES (?, ?, ?, ?)",
-        (user_id, status, warns, int(time.time())),
+        "INSERT OR REPLACE INTO pmp (user_id, status, warns, updated_at, manual) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (user_id, status, warns, int(time.time()), manual),
     )
     db.commit()
+
+
+def is_manual(user_id):
+    """True si lo desaprobaste tú: escribirle ya no lo acepta solo, solo .aprobar o el botón."""
+    row = _db().execute("SELECT manual FROM pmp WHERE user_id = ?", (user_id,)).fetchone()
+    return bool(row and row[0])
 
 
 def is_approved(user_id):
@@ -83,20 +94,19 @@ def approve(user_id):
 
 
 def reject(user_id):
-    _set(user_id, "rejected", get(user_id)[1])
+    _set(user_id, "rejected", get(user_id)[1], int(is_manual(user_id)))
 
 
 def reset(user_id):
-    """Quita la aprobación: vuelve a empezar con los avisos desde cero."""
-    db = _db()
-    removed = db.execute("DELETE FROM pmp WHERE user_id = ?", (user_id,)).rowcount
-    db.commit()
-    return removed > 0
+    """Quita la aprobación: avisos a cero y deja de aceptarse solo al escribirle."""
+    existed = _db().execute("SELECT 1 FROM pmp WHERE user_id = ?", (user_id,)).fetchone()
+    _set(user_id, "pending", 0, manual=1)
+    return existed is not None
 
 
 def add_warn(user_id):
     status, warns = get(user_id)
-    _set(user_id, status, warns + 1)
+    _set(user_id, status, warns + 1, int(is_manual(user_id)))
     return warns + 1
 
 
