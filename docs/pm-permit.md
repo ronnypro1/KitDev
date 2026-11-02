@@ -10,7 +10,7 @@ Se configura en el asistente: `/start` → **Ajustes** → **PM Permit** (al lad
 
 1. Alguien te escribe al privado y no está aceptado: sale el mensaje de PM Permit con una **advertencia** (`1/3`).
 2. Cada mensaje suyo mientras no lo aceptes repite el aviso.
-3. Con el límite de advertencias enviado (por defecto 3), el **siguiente** mensaje lo **bloquea en Telegram**.
+3. Con el límite de advertencias enviado (por defecto 3), el **siguiente** mensaje reemplaza el último aviso por "Has sido bloqueado" y lo **bloquea en Telegram**.
 4. Los botones solo los puede usar el dueño; si otra persona los pulsa, ve un aviso.
 
 | Botón | Qué hace |
@@ -31,8 +31,10 @@ Se configura en el asistente: `/start` → **Ajustes** → **PM Permit** (al lad
 
 | Comando | Qué hace |
 | --- | --- |
-| `.approve` | Acepta a la persona (respondiendo a su mensaje o en su chat privado) |
-| `.disapprove` | Le quita la aceptación y los avisos vuelven a empezar |
+| `.approve` / `.aprobar` | Acepta a la persona |
+| `.disapprove` / `.desaprobar` | Le quita la aceptación y los avisos vuelven a empezar |
+
+Indica a la persona respondiendo a su mensaje, con su ID o `@usuario` (`.aprobar 123456`), o usando el comando en su chat privado.
 
 Si **tú** escribes primero a alguien, se le acepta solo. Se ignoran bots, mensajes guardados y la cuenta oficial de Telegram.
 

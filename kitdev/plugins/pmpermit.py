@@ -34,6 +34,15 @@ async def _warn(client, message, user):
     limit = int(settings.get("pmp_limit"))
     warns = pmpermit.get(user.id)[1]
     if warns >= limit:
+        old = _notice_id.pop(user.id, None)
+        _sent_at[message.chat.id] = time.time()
+        try:
+            # El último aviso se reemplaza por el de "bloqueado" y luego se bloquea
+            await client.send_message(message.chat.id, t("pmp.block_notice", limit=limit))
+            if old:
+                await client.delete_messages(message.chat.id, old)
+        except Exception as e:
+            report(e, "aviso de bloqueo de PM Permit", notify=False)
         await pmpermit.block(client, user.id, f"superó los {limit} avisos sin ser aceptado")
         return
     warns = pmpermit.add_warn(user.id)

@@ -420,10 +420,13 @@
   "pmp.blocked_toast": "User blocked",
   "pmp.not_yours": "These buttons are for the owner only.",
   "pmp.preview_toast": "Preview: the buttons do nothing here.",
-  "pmp.cmd_usage": "Reply to the person's message or use the command in their private chat.",
+  "pmp.cmd_usage": "Reply to the person's message, type their ID or @username, or use the command in their private chat.",
   "pmp.cmd_approved": "✅ Person approved.",
   "pmp.cmd_disapproved": "✅ Approval removed: they will get warnings again.",
   "cmd.approve": "Approve someone in your private chat (PM Permit)",
   "cmd.disapprove": "Remove someone's approval (PM Permit)",
-  "plugin.pmpermit": "Private message filter: anyone not approved gets a warning from the assistant with buttons. Turn it on and configure it in Settings → PM Permit. If you write to someone first, they are approved automatically. Use <code>{prefix}approve</code> and <code>{prefix}disapprove</code> by replying to the person or in their chat."
+  "plugin.pmpermit": "Private message filter: anyone not approved gets a warning from the assistant with buttons. Turn it on and configure it in Settings → PM Permit. If you write to someone first, they are approved automatically. Use <code>{prefix}approve</code> (or <code>{prefix}aprobar</code>) and <code>{prefix}disapprove</code> (or <code>{prefix}desaprobar</code>) by replying to the person, with their ID or @username, or in their chat.",
+  "cmd.aprobar": "Approve someone in your private chat (PM Permit)",
+  "cmd.desaprobar": "Remove someone's approval (PM Permit)",
+  "pmp.block_notice": "🚫 <b>You have been blocked</b> for exceeding {limit} warnings without being approved."
 }

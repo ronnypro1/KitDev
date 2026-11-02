@@ -420,10 +420,13 @@
   "pmp.blocked_toast": "Usuario bloqueado",
   "pmp.not_yours": "Estos botones son solo para el dueño.",
   "pmp.preview_toast": "Vista previa: aquí los botones no hacen nada.",
-  "pmp.cmd_usage": "Responde a un mensaje de la persona o usa el comando en su chat privado.",
+  "pmp.cmd_usage": "Responde a un mensaje de la persona, escribe su ID o @usuario, o usa el comando en su chat privado.",
   "pmp.cmd_approved": "✅ Persona aceptada.",
   "pmp.cmd_disapproved": "✅ Aceptación quitada: volverá a recibir avisos.",
   "cmd.approve": "Acepta a alguien en tu privado (PM Permit)",
   "cmd.disapprove": "Quita la aceptación de alguien (PM Permit)",
-  "plugin.pmpermit": "Filtro de mensajes privados: quien no esté aceptado recibe un aviso del asistente con botones. Se activa y configura en Ajustes → PM Permit. Si escribes tú primero a alguien, se le acepta solo. Usa <code>{prefix}approve</code> y <code>{prefix}disapprove</code> respondiendo a la persona o en su chat."
+  "plugin.pmpermit": "Filtro de mensajes privados: quien no esté aceptado recibe un aviso del asistente con botones. Se activa y configura en Ajustes → PM Permit. Si escribes tú primero a alguien, se le acepta solo. Usa <code>{prefix}approve</code> (o <code>{prefix}aprobar</code>) y <code>{prefix}disapprove</code> (o <code>{prefix}desaprobar</code>) respondiendo a la persona, con su ID o @usuario, o en su chat.",
+  "cmd.aprobar": "Acepta a alguien en tu privado (PM Permit)",
+  "cmd.desaprobar": "Quita la aceptación de alguien (PM Permit)",
+  "pmp.block_notice": "🚫 <b>Has sido bloqueado</b> por superar los {limit} avisos sin ser aceptado."
 }
