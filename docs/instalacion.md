@@ -223,6 +223,20 @@ nano .env
 python -m kitdev
 ```
 
+Así se ve en una tablet Android (aarch64, Python 3.14):
+
+<p align="center">
+  <img src="../assets/termux-preparar.png" alt="Termux: versión de Python y arquitectura" width="640">
+</p>
+
+<p align="center">
+  <img src="../assets/termux-pip.png" alt="Termux: pip install -r requirements.txt terminando bien" width="420">
+</p>
+
+<p align="center">
+  <img src="../assets/termux-ejecucion.png" alt="Termux: KitDev arrancando" width="460">
+</p>
+
 - **Ctrl en el teclado:** usa la tecla `CTRL` de la fila extra de Termux. En `nano`, `Ctrl+O` y `Enter` guardan, y `Ctrl+X` sale.
 - **Primer arranque:** tarda unos segundos más, porque crea el grupo de logs y el bot asistente.
 - **Una sesión por instalación:** si ya usas KitDev en un VPS, genera una sesión nueva para el celular. Con la misma sesión en dos lugares, Telegram la invalida.

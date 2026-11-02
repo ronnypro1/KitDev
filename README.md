@@ -56,16 +56,18 @@
 
 ## Demo
 
-Próximamente: capturas y un GIF de KitDev funcionando.
+<p align="center">
+  <img src="assets/termux-ejecucion.png" alt="KitDev arrancando en Termux (Android)" width="460">
+</p>
+
+<p align="center"><em>KitDev arrancando en Termux: carga los plugins, crea el grupo de logs y el bot asistente.</em></p>
+
+Próximamente: un GIF de KitDev funcionando en Telegram.
 
 <!--
-Cuando tengas las imágenes, borra la línea "Próximamente" de arriba y quita los
-marcadores de comentario de este bloque. Guarda los archivos en assets/ con
-estos nombres (o cambia los nombres aquí).
-
-<p align="center">
-  <img src="assets/demo-consola.png" alt="KitDev en la consola" width="640">
-</p>
+Cuando tengas el GIF, borra la línea "Próximamente" de arriba y quita los
+marcadores de comentario de este bloque. Guárdalo en assets/ con este nombre
+(o cambia el nombre aquí).
 
 <p align="center">
   <img src="assets/demo.gif" alt="KitDev en Telegram" width="420">
