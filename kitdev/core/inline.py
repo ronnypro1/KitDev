@@ -5,7 +5,7 @@ import logging
 import re
 from pathlib import Path
 
-from pyrogram import Client, filters
+from pyrogram import Client, filters, raw
 from pyrogram.handlers import CallbackQueryHandler, InlineQueryHandler
 from pyrogram.types import (
     InlineKeyboardButton,
@@ -312,7 +312,10 @@ async def send_help(client, message):
 
 
 async def send_pm_permit(client, chat_id, user_id):
-    """Envía el mensaje de PM Permit a través del bot asistente. Devuelve False si no se pudo."""
+    """Envía el mensaje de PM Permit con el bot asistente.
+
+    Devuelve el id del mensaje enviado (o True si no se pudo saber) y False si falló.
+    """
     token, username = await get_assistant(client)
     if not (_bot and token and username):
         return False
@@ -320,7 +323,12 @@ async def send_pm_permit(client, chat_id, user_id):
         results = await client.get_inline_bot_results(username, f"{pmpermit.QUERY} {user_id}")
         if not results.results:
             return False
-        await client.send_inline_bot_result(chat_id, results.query_id, results.results[0].id)
+        sent = await client.send_inline_bot_result(
+            chat_id, results.query_id, results.results[0].id
+        )
+        for update in getattr(sent, "updates", None) or []:
+            if isinstance(update, raw.types.UpdateMessageID):
+                return update.id
         return True
     except Exception as e:
         report(e, "mensaje de PM Permit", notify=False)

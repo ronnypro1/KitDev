@@ -16,8 +16,12 @@ from kitdev.core.inline import send_pm_permit
 
 COOLDOWN = 3  # segundos: varios mensajes seguidos (álbum, ráfaga) cuentan como un solo aviso
 
+SELF_SEND = 10  # segundos tras enviar un aviso en los que un saliente en ese chat no cuenta como tuyo
+
 _last = {}  # usuario -> momento del último aviso
 _locks = {}
+_notice_id = {}  # usuario -> id del último aviso enviado (para borrarlo al mandar el siguiente)
+_sent_at = {}  # chat -> momento en que PM Permit envió algo ahí
 
 
 async def _owner_name(client):
@@ -39,10 +43,20 @@ async def _warn(client, message, user):
         "owner_name": await _owner_name(client),
     }
     pmpermit.PENDING[user.id] = info
+    old = _notice_id.pop(user.id, None)
+    _sent_at[message.chat.id] = time.time()
     try:
         sent = await send_pm_permit(client, message.chat.id, user.id)
     finally:
         pmpermit.PENDING.pop(user.id, None)
+        _sent_at[message.chat.id] = time.time()
+    if sent and old:
+        try:
+            await client.delete_messages(message.chat.id, old)  # el aviso anterior sale sobrando
+        except Exception as e:
+            report(e, "borrar el aviso anterior de PM Permit", notify=False)
+    if sent and sent is not True:
+        _notice_id[user.id] = sent
     if not sent:
         # Sin bot o sin inline: el mismo texto, sin botones
         text = pmpermit.render(
@@ -77,6 +91,11 @@ async def _on_outgoing(client, message):
     """Si escribes tú primero a alguien, se le acepta solo."""
     if message.via_bot or not settings.get("pmp_enabled"):
         return  # los mensajes del propio PM Permit salen "vía bot": no cuentan
+    if message.chat and (
+        message.id in _notice_id.values()
+        or time.time() - _sent_at.get(message.chat.id, 0) < SELF_SEND
+    ):
+        return  # es el aviso del propio PM Permit (a veces llega sin la marca "vía bot")
     chat = message.chat
     if chat is None or (message.from_user and chat.id == message.from_user.id):
         return  # mensajes guardados
