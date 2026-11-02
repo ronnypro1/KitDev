@@ -10,6 +10,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [Segundo plano](segundo-plano.md) | Mantenerlo corriendo con screen, tmux o pm2 |
 | [Bot asistente](asistente.md) | Cómo se crea, menú `/start`, idioma, zona horaria, `.alive`, estadísticas y broadcast |
 | [PM Bot](pm-bot.md) | Mensajes de otras personas al bot, bienvenida, textos y antispam |
+| [PM Permit](pm-permit.md) | Filtro de mensajes privados: avisos, aceptar, rechazar y bloquear |
 | [Administración de grupos](administracion.md) | Banear, silenciar, advertir y más, con tu cuenta o con el bot asistente |
 | [Snips](snips.md) | Guardar mensajes y enviarlos con `$nombre` |
 | [Emojis premium](emojis-premium.md) | Emojis personalizados con respaldo normal |

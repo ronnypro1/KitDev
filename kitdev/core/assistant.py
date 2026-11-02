@@ -211,6 +211,46 @@ async def bot_send_document(token, chat_id, filename, data, caption=None):
 
 bot_api = _api
 
+_MEDIA_METHODS = {"photo": "sendPhoto", "video": "sendVideo", "animation": "sendAnimation"}
+
+
+def _upload_media_request(token, chat_id, kind, path):
+    boundary = secrets.token_hex(16)
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    body = b"".join(
+        [
+            f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat_id}\r\n'.encode(),
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{kind}"; '
+                f'filename="{path.name}"\r\nContent-Type: {mime}\r\n\r\n'
+            ).encode(),
+            path.read_bytes(),
+            f"\r\n--{boundary}--\r\n".encode(),
+        ]
+    )
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/{_MEDIA_METHODS[kind]}",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    with urllib.request.urlopen(request, timeout=90) as response:
+        return json.load(response)
+
+
+async def upload_media(token, chat_id, kind, path):
+    """Sube una foto, un video o un GIF con el bot, devuelve su file_id y borra el mensaje."""
+    result = (await asyncio.to_thread(_upload_media_request, token, chat_id, kind, path))["result"]
+    if kind == "photo":
+        file_id = result["photo"][-1]["file_id"]
+    else:
+        # un GIF llega como "animation" (y a veces también como "document")
+        file_id = (result.get(kind) or result.get("animation") or result["document"])["file_id"]
+    try:
+        await _api(token, "deleteMessage", chat_id=chat_id, message_id=result["message_id"])
+    except Exception:
+        pass
+    return file_id
+
 async def upload_document(token, chat_id, filename, data):
     """Sube un archivo con el bot, devuelve su file_id y borra el mensaje."""
     result = (

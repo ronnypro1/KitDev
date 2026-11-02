@@ -14,7 +14,7 @@ from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import adminbot, antispam, broadcast, i18n, settings, tz, users
+from kitdev.core import adminbot, antispam, broadcast, i18n, pmpermit, settings, tz, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import explain_user, report, retry_flood, safe
@@ -57,6 +57,7 @@ TEXT_BACK = {
     "welcome_text": "set:pm",
     "alive_text": "set:alive",
     "spam_text": "set:spam",
+    "pmp_text": "set:pmp",
     **{key: "set:texts" for key in NOTICES},
 }
 
@@ -116,8 +117,8 @@ def _stop():
 def _settings_menu():
     return InlineKeyboardMarkup(
         [
-            [_btn(t("settings.pm"), "set:pm"), _btn(t("settings.alive"), "set:alive")],
-            [_btn(t("settings.admin"), "set:admin")],
+            [_btn(t("settings.pm"), "set:pm"), _btn(t("settings.pmpermit"), "set:pmp")],
+            [_btn(t("settings.alive"), "set:alive"), _btn(t("settings.admin"), "set:admin")],
             [_btn(t("back"), "menu:home")],
         ]
     )
@@ -135,6 +136,26 @@ def _pm_menu():
             ],
             [_btn(t("pm.texts_btn"), "set:texts")],
             [_btn(t("pm.antispam_btn"), "set:spam"), _btn(t("preview"), "set:pm:preview")],
+            [_btn(t("back"), "set:home")],
+        ]
+    )
+
+
+PMP_LIMIT_RANGE = (1, 10)
+
+
+def _pmp_menu():
+    limit = settings.get("pmp_limit")
+    return InlineKeyboardMarkup(
+        [
+            [_btn(t("activate"), "set:pmp:on"), _btn(t("deactivate"), "set:pmp:off")],
+            [_btn(t("pmp.text_btn"), "set:pmp:text"), _btn(t("pmp.media_btn"), "set:pmp:media")],
+            [
+                _btn("➖", "set:pmp:dec"),
+                _btn(t("pmp.limit_btn", limit=limit), "set:pmp:limit"),
+                _btn("➕", "set:pmp:inc"),
+            ],
+            [_btn(t("preview"), "set:pmp:preview")],
             [_btn(t("back"), "set:home")],
         ]
     )
@@ -168,6 +189,22 @@ def _pm_text():
     on = settings.get("pm_enabled")
     where = t("pm.in_bot") if settings.get("pm_mode") == "bot" else t("pm.in_log")
     return t("pm.status", state=t("state.on") if on else t("state.off"), where=where)
+
+
+def _pmp_text():
+    on = settings.get("pmp_enabled")
+    return t(
+        "pmp.status",
+        state=t("state.on") if on else t("state.off"),
+        text=t("custom") if settings.get("pmp_text") else t("default"),
+        media=_media_label("pmp_media"),
+        limit=settings.get("pmp_limit"),
+    )
+
+
+def _pmp_prompt():
+    example = re.sub(r"</?(b|code)>", "", t("pmp.default_text"))
+    return t("pmp.text_prompt", example=html.escape(example))
 
 
 def _media_label(key):
@@ -519,6 +556,69 @@ async def _pm(callback_query, action):
     return toast
 
 
+async def _send_pmp_preview(message, user):
+    limit = settings.get("pmp_limit")
+    text = pmpermit.render(
+        settings.get("pmp_text") or pmpermit.default_text(),
+        user.first_name, user.id, 1, limit, await _owner_name(),
+    )
+    markup = pmpermit.preview_keyboard()
+    media = settings.get("pmp_media")
+    if media and Path(media["path"]).exists():
+        senders = {
+            "photo": message.reply_photo,
+            "video": message.reply_video,
+            "animation": message.reply_animation,
+        }
+        await senders[media["type"]](media["path"], caption=text[:1000], reply_markup=markup)
+        return
+    await message.reply_text(text, reply_markup=markup)
+
+
+async def _pmp(callback_query, action):
+    toast = None
+    low, high = PMP_LIMIT_RANGE
+    if action == "on":
+        settings.put("pmp_enabled", True)
+        toast = t("pmp.on")
+    elif action == "off":
+        settings.put("pmp_enabled", False)
+        toast = t("pmp.off")
+    elif action in ("dec", "inc"):
+        limit = settings.get("pmp_limit") + (1 if action == "inc" else -1)
+        settings.put("pmp_limit", max(low, min(high, limit)))
+        toast = t("pmp.limit_toast", limit=settings.get("pmp_limit"))
+    elif action == "limit":
+        toast = t("pmp.limit_hint", low=low, high=high)
+    elif action == "text":
+        _wait_for("pmp_text")
+        await _edit(
+            callback_query,
+            _pmp_prompt(),
+            _prompt_keyboard("set:pmp", "set:pmp:text_reset"),
+        )
+        return None
+    elif action == "text_reset":
+        settings.reset("pmp_text")
+        toast = t("pmp.text_reset")
+    elif action == "media":
+        _wait_for("pmp_media")
+        await _edit(
+            callback_query,
+            _media_prompt(t("pmp.media_title")),
+            _prompt_keyboard("set:pmp", "set:pmp:media_delete", t("delete_media")),
+        )
+        return None
+    elif action == "media_delete":
+        _drop_media("pmp_media")
+        toast = t("media.deleted")
+    elif action == "preview":
+        await _send_pmp_preview(callback_query.message, callback_query.from_user)
+        return t("preview_sent")
+    await _edit(callback_query, _pmp_text(), _pmp_menu())
+    return toast
+
+
 async def _alive(callback_query, action):
     toast = None
     if action == "text":
@@ -717,6 +817,8 @@ async def _on_settings(client, callback_query):
         await _edit(callback_query, t("settings.title"), _settings_menu())
     elif section == "pm":
         toast = await _pm(callback_query, action)
+    elif section == "pmp":
+        toast = await _pmp(callback_query, action)
     elif section == "alive":
         toast = await _alive(callback_query, action)
     elif section == "spam":
@@ -749,7 +851,7 @@ async def _save_media(message, mode):
     if (getattr(media, "file_size", 0) or 0) > MAX_MEDIA:
         await message.reply_text(t("media.too_big"))
         return
-    key = "welcome_media" if mode == "welcome_media" else "alive_media"
+    key = mode  # welcome_media, alive_media o pmp_media: el modo se llama como el ajuste
     status = await message.reply_text(t("media.saving"))
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     _drop_media(key)
@@ -757,7 +859,7 @@ async def _save_media(message, mode):
     path = await message.download(file_name=str(target))
     settings.put(key, {"type": media_type, "path": str(path or target)})
     _reset_wait()
-    back = "set:pm" if mode == "welcome_media" else "set:alive"
+    back = {"welcome_media": "set:pm", "alive_media": "set:alive", "pmp_media": "set:pmp"}[mode]
     await status.edit_text(
         t("media.saved", kind=t(f"media.{media_type}")),
         reply_markup=InlineKeyboardMarkup([[_btn(t("return"), back)]]),
@@ -911,7 +1013,7 @@ async def _on_private(client, message):
         await _save_timezone(message)
     elif mode in TEXT_BACK:
         await _save_text(message, mode)
-    elif mode in ("welcome_media", "alive_media"):
+    elif mode in ("welcome_media", "alive_media", "pmp_media"):
         await _save_media(message, mode)
     elif message.photo:
         await message.reply_text(t("avatar.hint"))

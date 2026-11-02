@@ -48,6 +48,7 @@
 - Snips: guarda mensajes y envíalos con `$nombre`
 - Administración de grupos con tu cuenta o con el bot asistente
 - PM Bot: quien escriba al asistente puede hablar contigo
+- PM Permit: filtro de tu privado con avisos y botones Aceptar, Rechazar y Bloquear
 - Modo dev con clave y una pequeña base de datos (`.setdb`, `.getdb`)
 - Emojis premium opcionales, con el emoji normal de respaldo
 - Solo responde a tu cuenta: los comandos y el menú son solo para ti
@@ -181,6 +182,7 @@ La sesión llega a tus **Mensajes guardados**. Cópiala al `.env` y borra ese me
 | [Segundo plano](docs/segundo-plano.md) | Mantenerlo corriendo con screen, tmux o pm2 |
 | [Bot asistente](docs/asistente.md) | Cómo se crea, menú `/start`, idioma, zona horaria, `.alive`, estadísticas y broadcast |
 | [PM Bot](docs/pm-bot.md) | Mensajes de otras personas al bot, bienvenida, textos y antispam |
+| [PM Permit](docs/pm-permit.md) | Filtro de mensajes privados: avisos, aceptar, rechazar y bloquear |
 | [Administración de grupos](docs/administracion.md) | Banear, silenciar, advertir y más, con tu cuenta o con el bot asistente |
 | [Snips](docs/snips.md) | Guardar mensajes y enviarlos con `$nombre` |
 | [Emojis premium](docs/emojis-premium.md) | Emojis personalizados con respaldo normal |

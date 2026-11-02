@@ -23,6 +23,10 @@ DEFAULTS = {
     "pm_off_text": None,
     "pm_limit_text": None,
     "pm_sent_text": None,
+    "pmp_enabled": False,
+    "pmp_text": None,
+    "pmp_media": None,  # {"type": "photo" | "video" | "animation", "path": "..."}
+    "pmp_limit": 3,
 }
 
 

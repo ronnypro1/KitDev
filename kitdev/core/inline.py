@@ -17,7 +17,7 @@ from pyrogram.types import (
 
 from kitdev import plugins as plugins_package
 from kitdev.config import API_HASH, API_ID, PREFIX
-from kitdev.core import loader, state
+from kitdev.core import loader, pmpermit, state
 from kitdev.core.assistant import (
     enable_inline,
     get_assistant,
@@ -238,6 +238,9 @@ async def _unsend_plugin(callback_query, kind, name):
 
 @safe("menú inline", reply=None)
 async def _on_inline(client, inline_query):
+    if inline_query.query.strip().startswith(pmpermit.QUERY + " "):
+        await pmpermit.on_inline(inline_query)
+        return
     allowed = (
         inline_query.from_user.id == _owner_id
         and inline_query.query.strip() == "help"
@@ -308,6 +311,22 @@ async def send_help(client, message):
         return False
 
 
+async def send_pm_permit(client, chat_id, user_id):
+    """Envía el mensaje de PM Permit a través del bot asistente. Devuelve False si no se pudo."""
+    token, username = await get_assistant(client)
+    if not (_bot and token and username):
+        return False
+    try:
+        results = await client.get_inline_bot_results(username, f"{pmpermit.QUERY} {user_id}")
+        if not results.results:
+            return False
+        await client.send_inline_bot_result(chat_id, results.query_id, results.results[0].id)
+        return True
+    except Exception as e:
+        report(e, "mensaje de PM Permit", notify=False)
+        return False
+
+
 async def start_bot(client):
     global _bot, _userbot, _owner_id, _bot_username
     token, username = await get_assistant(client)
@@ -332,6 +351,7 @@ async def start_bot(client):
     bot.add_handler(InlineQueryHandler(_on_inline))
     bot.add_handler(CallbackQueryHandler(_on_help, filters.regex(r"^help:")))
     register_welcome(bot, client, _owner_id, username)
+    pmpermit.register(bot, client, _owner_id, username)
     try:
         await bot.start()
     except Exception as e:
