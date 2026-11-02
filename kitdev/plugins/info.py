@@ -1,0 +1,170 @@
+# kitdev/plugins/info.py
+
+import html
+import io
+
+from pyrogram.enums import UserStatus
+
+from kitdev.core.decorators import cmd
+from kitdev.core.i18n import t
+
+CAPTION_LIMIT = 1000  # el límite de Telegram es 1024 y el HTML cuenta
+
+STATUS_KEYS = {
+    UserStatus.ONLINE: "info.status_online",
+    UserStatus.RECENTLY: "info.status_recently",
+    UserStatus.LAST_WEEK: "info.status_week",
+    UserStatus.LAST_MONTH: "info.status_month",
+    UserStatus.LONG_AGO: "info.status_long_ago",
+}
+
+
+async def _try(coro, default=None):
+    """Datos opcionales: si Telegram no los da (privacidad, permisos), se omiten."""
+    try:
+        return await coro
+    except Exception:
+        return default
+
+
+async def _resolve(client, message):
+    """Quién: ID o @usuario del comando, a quien respondes, el chat privado o tú."""
+    if len(message.command) > 1:
+        ref = message.command[1].strip().lstrip("@").replace("https://t.me/", "")
+        return await client.get_users(int(ref) if ref.lstrip("-").isdigit() else ref)
+    reply = message.reply_to_message
+    if reply and reply.from_user:
+        return await client.get_users(reply.from_user.id)
+    if message.chat.type.value == "private":
+        return await client.get_users(message.chat.id)
+    return await client.get_users("me")
+
+
+def _row(label, value):
+    return f"<b>{t(label)}:</b> {value}"
+
+
+def _status(user):
+    key = STATUS_KEYS.get(user.status)
+    if user.status == UserStatus.OFFLINE and user.last_online_date:
+        return t("info.status_offline", date=user.last_online_date.strftime("%Y-%m-%d %H:%M"))
+    return t(key) if key else None
+
+
+def _flags(user, chat):
+    verification = user.verification_status
+    flags = (
+        ("info.flag_self", user.is_self),
+        ("info.flag_premium", user.is_premium),
+        ("info.flag_verified", verification and verification.is_verified),
+        ("info.flag_scam", verification and verification.is_scam),
+        ("info.flag_fake", verification and verification.is_fake),
+        ("info.flag_bot", user.is_bot),
+        ("info.flag_deleted", user.is_deleted),
+        ("info.flag_restricted", user.is_restricted),
+        ("info.flag_support", user.is_support),
+        ("info.flag_contact", user.is_contact),
+        ("info.flag_mutual", user.is_mutual_contact),
+        ("info.flag_close", user.is_close_friend),
+        ("info.flag_blocked", getattr(chat, "is_blocked", None)),
+    )
+    return " · ".join(t(key) for key, on in flags if on)
+
+
+def _usernames(user):
+    """Username principal y los demás (coleccionables) con su estado."""
+    main = user.username
+    extra = []
+    for item in user.usernames or []:
+        if item.username == main:
+            continue
+        mark = t("info.collectible") if not item.editable else ""
+        if item.active is False:
+            mark = (mark + " " if mark else "") + t("info.inactive")
+        extra.append(f"@{item.username}" + (f" ({mark})" if mark else ""))
+    return main, extra
+
+
+async def collect(client, user):
+    """Arma el texto con todo lo que Telegram deja ver de esa cuenta."""
+    chat = await _try(client.get_chat(user.id))
+    name = html.escape(" ".join(filter(None, [user.first_name, user.last_name])) or "—")
+    lines = [_row("info.name", name), _row("info.id", f"<code>{user.id}</code>")]
+
+    main, extra = _usernames(user)
+    lines.append(_row("info.username", f"@{main}" if main else t("info.none")))
+    if extra:
+        lines.append(_row("info.more_usernames", ", ".join(extra)))
+
+    dc = user.dc_id or getattr(chat, "dc_id", None)
+    lines.append(_row("info.dc", f"DC{dc}" if dc else t("info.dc_unknown")))
+    if user.phone_number:
+        lines.append(_row("info.phone", f"<code>+{user.phone_number.lstrip('+')}</code>"))
+    status = _status(user)
+    if status:
+        lines.append(_row("info.status", status))
+    if user.language_code:
+        lines.append(_row("info.language", html.escape(user.language_code)))
+    flags = _flags(user, chat)
+    if flags:
+        lines.append(_row("info.flags", flags))
+    if user.emoji_status:
+        lines.append(_row("info.emoji_status", t("yes")))
+
+    birthday = getattr(chat, "birthday", None)
+    if birthday:
+        date = f"{birthday.day:02d}/{birthday.month:02d}" + (f"/{birthday.year}" if birthday.year else "")
+        lines.append(_row("info.birthday", date))
+    channel = getattr(chat, "personal_channel", None)
+    if channel and getattr(channel, "username", None):
+        lines.append(_row("info.channel", f"@{channel.username}"))
+    if user.is_bot and getattr(user, "active_users_count", None):
+        lines.append(_row("info.bot_users", str(user.active_users_count)))
+
+    if not user.is_self and not user.is_bot:
+        common = await _try(client.get_common_chats(user.id))
+        if common is not None:
+            lines.append(_row("info.common", str(len(common))))
+    photos = await _try(client.get_chat_photos_count(user.id))
+    if photos is not None:
+        lines.append(_row("info.photos", str(photos)))
+    lines.append(_row("info.mention", f'<a href="tg://user?id={user.id}">tg://user?id={user.id}</a>'))
+    bio = getattr(chat, "bio", None)
+    if bio:
+        lines.append(_row("info.bio", html.escape(bio)))
+    return "\n".join(lines), chat
+
+
+async def _photo(client, user, chat):
+    """Foto de perfil pública (la que Telegram te deja ver) o None."""
+    photo = getattr(chat, "photo", None) or user.photo
+    if not photo:
+        return None
+    return await _try(client.download_media(photo.big_file_id, in_memory=True))
+
+
+@cmd("info", "Muestra la información pública de un usuario")
+async def info(client, message):
+    await message.edit_text(t("info.searching"))
+    try:
+        user = await _resolve(client, message)
+    except Exception:
+        await message.edit_text(t("info.not_found"))
+        return
+    text, chat = await collect(client, user)
+    photo = await _photo(client, user, chat)
+    if not photo:
+        await message.edit_text(text, disable_web_page_preview=True)
+        return
+    if isinstance(photo, io.BytesIO):
+        photo.name = "perfil.jpg"
+    caption = text if len(text) <= CAPTION_LIMIT else None
+    sent = await client.send_photo(
+        message.chat.id,
+        photo,
+        caption=caption,
+        reply_to_message_id=getattr(message.reply_to_message, "id", None),
+    )
+    if caption is None:
+        await client.send_message(message.chat.id, text, reply_to_message_id=sent.id)
+    await message.delete()

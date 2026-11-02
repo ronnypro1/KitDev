@@ -46,6 +46,7 @@
 - Menú `.help` con foto y botones para navegar
 - Carga automática de plugins desde `kitdev/plugins/` y addons con `.install`
 - Snips: guarda mensajes y envíalos con `$nombre`
+- Info: datos públicos de un usuario (ID, usernames, DC, foto y más)
 - Administración de grupos con tu cuenta o con el bot asistente
 - PM Bot: quien escriba al asistente puede hablar contigo
 - PM Permit: filtro de tu privado con avisos y botones Aceptar, Rechazar y Bloquear
@@ -185,6 +186,7 @@ La sesión llega a tus **Mensajes guardados**. Cópiala al `.env` y borra ese me
 | [PM Permit](docs/pm-permit.md) | Filtro de mensajes privados: avisos, aceptar, rechazar y bloquear |
 | [Administración de grupos](docs/administracion.md) | Banear, silenciar, advertir y más, con tu cuenta o con el bot asistente |
 | [Snips](docs/snips.md) | Guardar mensajes y enviarlos con `$nombre` |
+| [Info](docs/info.md) | Información pública de un usuario con `.info` |
 | [Emojis premium](docs/emojis-premium.md) | Emojis personalizados con respaldo normal |
 | [Modo dev](docs/modo-dev.md) | Clave, base de datos y comandos de administración |
 | [Plugins y estructura](docs/plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |

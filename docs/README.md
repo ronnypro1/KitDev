@@ -13,6 +13,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [PM Permit](pm-permit.md) | Filtro de mensajes privados: avisos, aceptar, rechazar y bloquear |
 | [Administración de grupos](administracion.md) | Banear, silenciar, advertir y más, con tu cuenta o con el bot asistente |
 | [Snips](snips.md) | Guardar mensajes y enviarlos con `$nombre` |
+| [Info](info.md) | Información pública de un usuario con `.info` |
 | [Emojis premium](emojis-premium.md) | Emojis personalizados con respaldo normal |
 | [Modo dev](modo-dev.md) | Clave, base de datos y comandos de administración |
 | [Plugins y estructura](plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |

@@ -1,0 +1,24 @@
+# Info de usuario
+
+[← Volver al README](../README.md) · [Todas las guías](README.md)
+
+`.info` muestra lo que Telegram deja ver a tu cuenta sobre otra cuenta, con su foto de perfil pública si la tiene.
+
+## Uso
+
+| Comando | Qué hace |
+| --- | --- |
+| `.info` | Tu propia cuenta (o la de quien respondes / la del chat privado donde lo uses) |
+| `.info @usuario` | Busca por username |
+| `.info 123456` | Busca por ID |
+| Responder + `.info` | La persona a la que respondes |
+
+## Qué muestra
+
+- Nombre, **ID**, **username** y los **otros usernames** (coleccionables), marcando los inactivos.
+- **DC** (centro de datos): Telegram solo lo da si la cuenta tiene foto pública.
+- Teléfono (solo si la persona lo deja visible), estado (en línea / visto recientemente / última vez), idioma.
+- Etiquetas: Premium, verificado, scam, falso, bot, eliminada, restringida, soporte, contacto, contacto mutuo, amigo cercano y bloqueado por ti.
+- Emoji de estado, cumpleaños, canal personal, bio, grupos en común, número de fotos de perfil, enlace `tg://user?id=` y, en bots, usuarios mensuales.
+
+Lo que la persona oculte por privacidad no sale. Si el texto es muy largo, va en un mensaje aparte debajo de la foto.
