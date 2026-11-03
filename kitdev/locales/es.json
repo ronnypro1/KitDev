@@ -177,7 +177,7 @@
   "snips.kind.voice": "nota de voz",
   "snips.kind.audio": "audio",
   "snips.kind.document": "archivo",
-  "cmd.help": "Muestra el menú de ayuda con foto y botones",
+  "cmd.help": "Menú de ayuda con foto y botones; con {prefix}help plugin muestra los comandos de ese plugin",
   "cmd.ping": "Muestra la latencia",
   "cmd.alive": "Muestra el estado del userbot",
   "cmd.id": "Muestra el ID del chat y del usuario",
@@ -190,7 +190,7 @@
   "cmd.listdb": "Lista las claves guardadas (dev)",
   "cmd.install": "Instala un plugin: responde a su archivo .py (dev)",
   "cmd.uninstall": "Quita un addon instalado: {prefix}uninstall nombre (dev)",
-  "plugin.help": "Menú de ayuda con foto y botones: lista los plugins, los addons y sus comandos.",
+  "plugin.help": "Menú de ayuda con foto y botones: lista los plugins, los addons y sus comandos. Con <code>{prefix}help nombre</code> (por ejemplo <code>{prefix}help info</code>) muestra los comandos de un plugin y sus descripciones. Acepta también el nombre de un comando.",
   "plugin.alive": "Muestra el estado del userbot. Su texto y su media se cambian desde Ajustes del asistente, con variables como <code>{uptime}</code> y <code>{time}</code>.",
   "plugin.id": "Muestra el ID del chat y del usuario: el de quien respondes o, si no respondes a nadie, el tuyo.",
   "plugin.dev": "Modo dev protegido con tu clave (<code>DEV_KEY</code>): <code>{prefix}dev clave</code> lo activa y <code>{prefix}dev off</code> lo desactiva. Mientras está activo puedes guardar valores en la base de datos e instalar plugins, y se vuelve a bloquear solo.",
@@ -493,5 +493,6 @@
   "info.day_3": "Jue",
   "info.day_4": "Vie",
   "info.day_5": "Sáb",
-  "info.day_6": "Dom"
+  "info.day_6": "Dom",
+  "help.plugin_not_found": "No hay ningún plugin llamado <code>{name}</code>.\n\nDisponibles: {list}\n\nUsa <code>{prefix}help nombre</code>."
 }

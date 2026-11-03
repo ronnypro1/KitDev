@@ -5,6 +5,7 @@ import re
 from pyrogram import filters
 from pyrogram.enums import ParseMode
 from pyrogram.handlers import MessageHandler
+from pyrogram.types import ReplyParameters
 
 from kitdev.config import PREFIX
 from kitdev.core import snips
@@ -101,7 +102,7 @@ async def send_snip(client, message):
         return
     options = {}
     if message.reply_to_message:
-        options["reply_to_message_id"] = message.reply_to_message.id
+        options["reply_parameters"] = ReplyParameters(message_id=message.reply_to_message.id)
     if getattr(message, "message_thread_id", None):
         options["message_thread_id"] = message.message_thread_id
     if snip["kind"] == "text":

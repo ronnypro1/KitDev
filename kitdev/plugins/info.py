@@ -4,6 +4,7 @@ import html
 import io
 
 from pyrogram.enums import UserStatus
+from pyrogram.types import ReplyParameters
 
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
@@ -198,7 +199,7 @@ async def collect(client, user):
     photos = await _try(client.get_chat_photos_count(user.id))
     if photos is not None:
         lines.append(_row("info.photos", str(photos)))
-    lines.append(_row("info.mention", f'<a href="tg://user?id={user.id}">tg://user?id={user.id}</a>'))
+    lines.append(_row("info.mention", f'<a href="tg://user?id={user.id}">{name}</a>'))
     bio = getattr(chat, "bio", None)
     if bio:
         lines.append(_row("info.bio", html.escape(bio)))
@@ -229,12 +230,15 @@ async def info(client, message):
     if isinstance(photo, io.BytesIO):
         photo.name = "perfil.jpg"
     caption = text if len(text) <= CAPTION_LIMIT else None
+    reply = getattr(message.reply_to_message, "id", None)
     sent = await client.send_photo(
         message.chat.id,
         photo,
         caption=caption,
-        reply_to_message_id=getattr(message.reply_to_message, "id", None),
+        reply_parameters=ReplyParameters(message_id=reply) if reply else None,
     )
     if caption is None:
-        await client.send_message(message.chat.id, text, reply_to_message_id=sent.id)
+        await client.send_message(
+            message.chat.id, text, reply_parameters=ReplyParameters(message_id=sent.id)
+        )
     await message.delete()

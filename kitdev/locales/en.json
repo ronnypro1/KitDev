@@ -177,7 +177,7 @@
   "snips.kind.voice": "voice note",
   "snips.kind.audio": "audio",
   "snips.kind.document": "file",
-  "cmd.help": "Show the help menu with photo and buttons",
+  "cmd.help": "Help menu with photo and buttons; {prefix}help plugin shows that plugin's commands",
   "cmd.ping": "Show the latency",
   "cmd.alive": "Show the userbot status",
   "cmd.id": "Show the chat and user ID",
@@ -190,7 +190,7 @@
   "cmd.listdb": "List the saved keys (dev)",
   "cmd.install": "Install a plugin: reply to its .py file (dev)",
   "cmd.uninstall": "Remove an installed addon: {prefix}uninstall name (dev)",
-  "plugin.help": "Help menu with photo and buttons: lists plugins, addons and their commands.",
+  "plugin.help": "Help menu with photo and buttons: lists plugins, addons and their commands. <code>{prefix}help name</code> (for example <code>{prefix}help info</code>) shows a plugin's commands and descriptions. A command name works too.",
   "plugin.alive": "Shows the userbot status. Its text and media are changed from the assistant's Settings, with variables like <code>{uptime}</code> and <code>{time}</code>.",
   "plugin.id": "Shows the chat and user ID: the person you reply to, or yours if you don't reply to anyone.",
   "plugin.dev": "Dev mode protected by your key (<code>DEV_KEY</code>): <code>{prefix}dev key</code> turns it on and <code>{prefix}dev off</code> turns it off. While active you can store values in the database and install plugins, and it locks itself again after a while.",
@@ -493,5 +493,6 @@
   "info.day_3": "Thu",
   "info.day_4": "Fri",
   "info.day_5": "Sat",
-  "info.day_6": "Sun"
+  "info.day_6": "Sun",
+  "help.plugin_not_found": "There is no plugin called <code>{name}</code>.\n\nAvailable: {list}\n\nUse <code>{prefix}help name</code>."
 }
