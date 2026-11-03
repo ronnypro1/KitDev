@@ -16,30 +16,8 @@ NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 MAX_GIFTS = 40  # regalos que muestra .gifts (más no caben en un mensaje)
 CAPTION_LIMIT = 1000  # el límite de Telegram es 1024 caracteres visibles (las etiquetas HTML no cuentan)
 
-# etiqueta -> nombre del emoji en core/emoji.py (premium si la cuenta tiene Premium, normal si no)
-ICONS = {
-    "info.name": "info_name",
-    "info.id": "info_id",
-    "info.username": "info_username",
-    "info.more_usernames": "info_usernames",
-    "info.dc": "info_dc",
-    "info.status": "info_status",
-    "info.language": "info_language",
-    "info.flags": "info_flags",
-    "info.emoji_status": "info_emoji_status",
-    "info.birthday": "info_birthday",
-    "info.channel": "info_channel",
-    "info.bot_users": "info_bot_users",
-    "info.stories": "info_stories",
-    "info.gifts": "info_gifts",
-    "info.rating": "info_rating",
-    "info.business_hours": "info_hours",
-    "info.business_location": "info_location",
-    "info.business_intro": "info_intro",
-    "info.common": "info_common",
-    "info.photos": "info_photos",
-    "info.bio": "info_bio",
-}
+# etiqueta -> nombre del emoji (premium si la cuenta tiene Premium, normal si no; se cambian en Ajustes → Emojis)
+ICONS = {label: name for name, label in emoji.INFO_LABELS.items()}
 
 STATUS_KEYS = {
     UserStatus.ONLINE: "info.status_online",

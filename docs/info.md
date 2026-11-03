@@ -22,9 +22,20 @@
 - Etiquetas: Premium, verificado, scam, falso, bot, eliminada, restringida, soporte, contacto, contacto mutuo, amigo cercano y bloqueado por ti.
 - **Historias** (activas, fijadas, ocultas por ti), **regalos** y **rating** de la cuenta.
 - **Negocio**: horario semanal (con zona horaria y si está abierto ahora), ubicación y presentación.
-- **Emoji de estado** (el emoji en sí, con su título si es un regalo y hasta cuándo; con Premium se envía el emoji personalizado; sin Premium Telegram no lo permite, así que sale su emoji normal como enlace a su pack, su ID y se manda su sticker aparte),  cumpleaños, canal personal, bio, grupos en común, número de fotos de perfil y, en bots, usuarios mensuales.
+- **Emoji de estado** (el emoji en sí, con su título si es un regalo y hasta cuándo). Con Premium se envía el emoji personalizado; sin Premium Telegram no lo permite, así que sale su emoji normal como enlace a su pack, su ID, y se manda su sticker aparte.
+- Cumpleaños, canal personal, bio, grupos en común, número de fotos de perfil y, en bots, usuarios mensuales.
 
-Las etiquetas usan emojis premium si tu cuenta tiene Premium y emojis normales si no (se editan en `kitdev/core/emoji.py`). Lo que la persona oculte por privacidad no sale. Si el texto es muy largo, va en un mensaje aparte debajo de la foto.
+Lo que la persona oculte por privacidad no sale. Si el texto es muy largo, va en un mensaje aparte debajo de la foto.
+
+## Cambiar los emojis
+
+Cada sección lleva un emoji (premium si tu cuenta tiene Premium, normal si no). Para cambiarlos: asistente → `/start` → **Ajustes** → **🎨 Emojis**, elige la sección y envíale el emoji nuevo:
+
+- Un **emoji normal** se guarda tal cual.
+- Un **emoji premium** se detecta solo (necesitas Premium para poder enviarlo) y se guarda con su ID. Con Premium se verá el premium; sin Premium, su emoji normal.
+- **↩ Por defecto** restablece una sección y **♻️ Restablecer todos** las restablece todas.
+
+Los emojis por defecto están en `kitdev/core/emoji.py`.
 
 ## Regalos
 

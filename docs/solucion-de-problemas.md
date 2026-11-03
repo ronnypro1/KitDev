@@ -33,6 +33,7 @@
 | `.install` dice `Modo dev bloqueado` | Desbloquéalo con `.dev tuclave` ([Modo dev](modo-dev.md)) |
 | `.install` muestra una revisión y no instala | El plugin hace algo delicado (🔴 o 🟡). Lee el código; si confías, responde de nuevo al archivo con `.install force` ([Plugins](plugins.md#addons-con-install)) |
 | No te llegan los mensajes del PM Bot | Revisa `/start` → Ajustes → PM Bot: debe estar activado, y mira dónde recibes (chat del bot o grupo de logs) ([PM Bot](pm-bot.md)) |
+| Aparece `data/state.json estaba dañado` | Se restauró la última copia (`data/state.json.bak`) y el archivo dañado quedó en `data/state.json.corrupt`. Si no había copia válida, los ajustes empiezan vacíos y el asistente puede crearse de nuevo. Haz copias de la carpeta `data/` de vez en cuando |
 
 ¿No aparece tu problema? Abre un issue en el repositorio, con el aviso de la consola (sin tu sesión, tu `API_HASH` ni tokens).
 
