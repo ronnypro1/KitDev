@@ -4,12 +4,13 @@ import html
 import io
 
 from pyrogram.enums import GiftType, UserStatus
-from pyrogram.types import ReplyParameters
+from pyrogram.types import LinkPreviewOptions, ReplyParameters
 
 from kitdev.config import PREFIX
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 
+NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 MAX_GIFTS = 40  # regalos que muestra .gifts (más no caben en un mensaje)
 CAPTION_LIMIT = 1000  # el límite de Telegram es 1024 y el HTML cuenta
 
@@ -244,7 +245,7 @@ async def info(client, message):
     text, chat = await collect(client, user)
     photo = await _photo(client, user, chat)
     if not photo:
-        await message.edit_text(text, disable_web_page_preview=True)
+        await message.edit_text(text, link_preview_options=NO_PREVIEW)
         return
     if isinstance(photo, io.BytesIO):
         photo.name = "perfil.jpg"
@@ -313,4 +314,4 @@ async def gifts_cmd(client, message):
     except Exception:
         await message.edit_text(t("info.not_found"))
         return
-    await message.edit_text(await gifts_text(client, user), disable_web_page_preview=True)
+    await message.edit_text(await gifts_text(client, user), link_preview_options=NO_PREVIEW)
