@@ -35,7 +35,33 @@ EMOJIS = {
     "info_bio": ("📝", "5361812789797070028"),
 }
 
+# Secciones de .info: nombre del emoji -> clave de su etiqueta (se pueden cambiar en Ajustes → Emojis)
+INFO_LABELS = {
+    "info_name": "info.name",
+    "info_id": "info.id",
+    "info_username": "info.username",
+    "info_usernames": "info.more_usernames",
+    "info_dc": "info.dc",
+    "info_status": "info.status",
+    "info_language": "info.language",
+    "info_flags": "info.flags",
+    "info_emoji_status": "info.emoji_status",
+    "info_birthday": "info.birthday",
+    "info_channel": "info.channel",
+    "info_bot_users": "info.bot_users",
+    "info_stories": "info.stories",
+    "info_gifts": "info.gifts",
+    "info_rating": "info.rating",
+    "info_hours": "info.business_hours",
+    "info_location": "info.business_location",
+    "info_intro": "info.business_intro",
+    "info_common": "info.common",
+    "info_photos": "info.photos",
+    "info_bio": "info.bio",
+}
+
 _premium = False
+_overrides = None  # emojis elegidos por el dueño: nombre -> [emoji normal, ID premium o ""]
 
 
 def set_premium(value):
@@ -47,9 +73,64 @@ def is_premium():
     return _premium
 
 
+def _custom():
+    global _overrides
+    if _overrides is None:
+        from kitdev.core import settings
+
+        _overrides = {k: list(v) for k, v in settings.get("emoji_overrides").items()}
+    return _overrides
+
+
+def current(name):
+    """(emoji normal, ID premium) en uso: el elegido por el dueño o el de por defecto."""
+    return tuple(_custom().get(name) or EMOJIS[name])
+
+
+def default(name):
+    return EMOJIS[name]
+
+
+def is_custom(name):
+    return name in _custom()
+
+
+def custom_count():
+    return len(_custom())
+
+
+def _save():
+    from kitdev.core import settings
+
+    settings.put("emoji_overrides", _custom())
+
+
+def set_custom(name, char, premium_id=""):
+    if name not in EMOJIS:
+        raise KeyError(name)
+    _custom()[name] = [char, str(premium_id or "")]
+    _save()
+
+
+def reset(name):
+    if _custom().pop(name, None) is not None:
+        _save()
+
+
+def reset_all():
+    _custom().clear()
+    _save()
+
+
+def reload():
+    """Vuelve a leer los emojis elegidos (por ejemplo si cambió state.json)."""
+    global _overrides
+    _overrides = None
+
+
 def e(name):
     """Devuelve el emoji en HTML: premium si la cuenta lo tiene y hay ID, normal si no."""
-    normal, premium_id = EMOJIS[name]
+    normal, premium_id = current(name)
     if _premium and str(premium_id).isdigit():
         return f'<emoji id="{premium_id}">{normal}</emoji>'
     return normal

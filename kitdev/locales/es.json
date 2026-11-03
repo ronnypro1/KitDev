@@ -506,5 +506,16 @@
   "info.gifts_title": "<b>Regalos de {name}</b> ({count})",
   "info.gifts_none": "Esa persona no muestra regalos en su perfil (o no tiene).",
   "info.gifts_error": "No pude ver sus regalos: Telegram no me deja verlos.",
-  "info.gifts_more": "… hay más; solo se muestran los primeros {max}."
+  "info.gifts_more": "… hay más; solo se muestran los primeros {max}.",
+  "settings.emojis": "🎨 Emojis",
+  "emoji.status": "🎨 <b>Emojis de .info</b>\n\nElige una sección para cambiar su emoji. Puedes enviarme un emoji normal o uno premium (para enviar uno premium tu cuenta necesita Telegram Premium). Si la cuenta del userbot tiene Premium se verá el premium; si no, el normal.\n\n💎 = emoji premium · Cambiados por ti: {count}",
+  "emoji.prompt": "🎨 <b>{section}</b>\n\nActual: {current}\n\nEnvíame el emoji nuevo, normal o premium. Tienes 5 minutos.",
+  "emoji.saved": "✅ <b>{section}</b>: {emoji}",
+  "emoji.invalid": "Envía un solo emoji (normal o premium).",
+  "emoji.kind_normal": "normal",
+  "emoji.kind_premium": "premium",
+  "emoji.default_btn": "↩ Por defecto",
+  "emoji.reset_toast": "Emoji restablecido",
+  "emoji.reset_all_btn": "♻️ Restablecer todos",
+  "emoji.reset_all_toast": "Emojis restablecidos"
 }

@@ -15,7 +15,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.config import PREFIX
-from kitdev.core import adminbot, antispam, broadcast, i18n, pmpermit, settings, tz, users
+from kitdev.core import adminbot, antispam, broadcast, emoji, i18n, pmpermit, settings, tz, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import explain_user, report, retry_flood, safe
@@ -120,7 +120,7 @@ def _settings_menu():
         [
             [_btn(t("settings.pm"), "set:pm"), _btn(t("settings.pmpermit"), "set:pmp")],
             [_btn(t("settings.alive"), "set:alive"), _btn(t("settings.admin"), "set:admin")],
-            [_btn(t("settings.help"), "set:help")],
+            [_btn(t("settings.help"), "set:help"), _btn(t("settings.emojis"), "set:emoji")],
             [_btn(t("back"), "menu:home")],
         ]
     )
@@ -651,6 +651,84 @@ async def _help(callback_query, action):
     return toast
 
 
+def _emoji_menu():
+    buttons = []
+    for name, label in emoji.INFO_LABELS.items():
+        char, premium_id = emoji.current(name)
+        mark = " 💎" if premium_id else ""
+        buttons.append(_btn(f"{char} {t(label)}{mark}", f"set:emoji:{name}"))
+    rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
+    rows.append([_btn(t("emoji.reset_all_btn"), "set:emoji:reset_all")])
+    rows.append([_btn(t("back"), "set:home")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _emoji_status_text():
+    return t("emoji.status", count=emoji.custom_count())
+
+
+def _emoji_label(name):
+    char, premium_id = emoji.current(name)
+    kind = t("emoji.kind_premium") if premium_id else t("emoji.kind_normal")
+    return f"{char} ({kind})"
+
+
+async def _emoji(callback_query, action):
+    toast = None
+    if action in emoji.INFO_LABELS:
+        _wait_for(f"emoji:{action}")
+        await _edit(
+            callback_query,
+            t("emoji.prompt", section=t(emoji.INFO_LABELS[action]), current=_emoji_label(action)),
+            _prompt_keyboard("set:emoji", f"set:emoji:r_{action}", t("emoji.default_btn")),
+        )
+        return None
+    if action and action.startswith("r_") and action[2:] in emoji.INFO_LABELS:
+        emoji.reset(action[2:])
+        toast = t("emoji.reset_toast")
+    elif action == "reset_all":
+        emoji.reset_all()
+        toast = t("emoji.reset_all_toast")
+    await _edit(callback_query, _emoji_status_text(), _emoji_menu())
+    return toast
+
+
+def _utf16_slice(text, offset, length):
+    """Los desplazamientos de las entidades de Telegram van en unidades UTF-16."""
+    raw = text.encode("utf-16-le")
+    return raw[offset * 2 : (offset + length) * 2].decode("utf-16-le")
+
+
+def _pick_emoji(message):
+    """(emoji, ID premium) del mensaje del dueño, o None si no hay un emoji válido."""
+    text = message.text or ""
+    for entity in message.entities or []:
+        premium_id = getattr(entity, "custom_emoji_id", None)
+        if premium_id:
+            char = _utf16_slice(text, entity.offset, entity.length).strip()
+            return (char or "⭐", str(premium_id))
+    value = text.strip()
+    if value and len(value) <= 12 and not value.isascii() and not any(c.isspace() for c in value):
+        return (value, "")
+    return None
+
+
+async def _save_emoji(message, name):
+    if name not in emoji.INFO_LABELS:
+        _reset_wait()
+        return
+    picked = _pick_emoji(message)
+    if picked is None:
+        await message.reply_text(t("emoji.invalid"))  # sigue esperando
+        return
+    emoji.set_custom(name, *picked)
+    _reset_wait()
+    await message.reply_text(
+        t("emoji.saved", section=t(emoji.INFO_LABELS[name]), emoji=_emoji_label(name)),
+        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:emoji")]]),
+    )
+
+
 async def _alive(callback_query, action):
     toast = None
     if action == "text":
@@ -853,6 +931,8 @@ async def _on_settings(client, callback_query):
         toast = await _pmp(callback_query, action)
     elif section == "help":
         toast = await _help(callback_query, action)
+    elif section == "emoji":
+        toast = await _emoji(callback_query, action)
     elif section == "alive":
         toast = await _alive(callback_query, action)
     elif section == "spam":
@@ -1045,6 +1125,8 @@ async def _on_private(client, message):
             await message.reply_text(t("avatar.as_photo"))
     elif mode == "timezone":
         await _save_timezone(message)
+    elif mode and mode.startswith("emoji:"):
+        await _save_emoji(message, mode.split(":", 1)[1])
     elif mode in TEXT_BACK:
         await _save_text(message, mode)
     elif mode in ("welcome_media", "alive_media", "pmp_media", "help_media"):
