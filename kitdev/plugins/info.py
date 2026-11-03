@@ -103,7 +103,10 @@ async def _emoji_status(client, status):
         if stickers:
             sticker = stickers[0]
             char = getattr(sticker, "emoji", None) or char
-        if emoji.is_premium():
+        me = None if emoji.is_premium() else await _try(client.get_me())  # por si ya tiene Premium y no se reinició
+        premium = emoji.is_premium() or bool(getattr(me, "is_premium", False))
+        if premium:
+            sticker = None  # el emoji va en el texto: no hace falta el sticker aparte
             parts.append(f'<emoji id="{status.custom_emoji_id}">{html.escape(char)}</emoji>')
         else:
             pack = getattr(sticker, "set_name", None)
@@ -250,7 +253,7 @@ async def _photo(client, user, chat):
 
 async def _send_status_sticker(client, message, sticker):
     """Sin Premium no puedes enviar el emoji animado en el texto: se manda su sticker aparte."""
-    if sticker is None or emoji.is_premium():
+    if sticker is None:
         return
     await _try(client.send_sticker(message.chat.id, sticker.file_id))
 
