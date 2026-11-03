@@ -58,6 +58,9 @@ class KitClient(Client):
         from kitdev.core.inline import start_bot
 
         await safe_call("bot asistente", start_bot(self))
+        from kitdev.core.banner import show_ready
+
+        await safe_call("aviso de arranque", show_ready())
         return self
 
     async def stop(self, *args, **kwargs):

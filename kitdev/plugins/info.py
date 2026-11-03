@@ -2,6 +2,7 @@
 
 import html
 import io
+import re
 
 from pyrogram.enums import GiftType, UserStatus
 from pyrogram.types import LinkPreviewOptions, ReplyParameters
@@ -13,7 +14,32 @@ from kitdev.core.i18n import t
 
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 MAX_GIFTS = 40  # regalos que muestra .gifts (más no caben en un mensaje)
-CAPTION_LIMIT = 1000  # el límite de Telegram es 1024 y el HTML cuenta
+CAPTION_LIMIT = 1000  # el límite de Telegram es 1024 caracteres visibles (las etiquetas HTML no cuentan)
+
+# etiqueta -> nombre del emoji en core/emoji.py (premium si la cuenta tiene Premium, normal si no)
+ICONS = {
+    "info.name": "info_name",
+    "info.id": "info_id",
+    "info.username": "info_username",
+    "info.more_usernames": "info_usernames",
+    "info.dc": "info_dc",
+    "info.status": "info_status",
+    "info.language": "info_language",
+    "info.flags": "info_flags",
+    "info.emoji_status": "info_emoji_status",
+    "info.birthday": "info_birthday",
+    "info.channel": "info_channel",
+    "info.bot_users": "info_bot_users",
+    "info.stories": "info_stories",
+    "info.gifts": "info_gifts",
+    "info.rating": "info_rating",
+    "info.business_hours": "info_hours",
+    "info.business_location": "info_location",
+    "info.business_intro": "info_intro",
+    "info.common": "info_common",
+    "info.photos": "info_photos",
+    "info.bio": "info_bio",
+}
 
 STATUS_KEYS = {
     UserStatus.ONLINE: "info.status_online",
@@ -46,7 +72,21 @@ async def _resolve(client, message):
 
 
 def _row(label, value):
-    return f"<b>{t(label)}:</b> {value}"
+    return f"{emoji.e(ICONS[label])} <b>{t(label)}:</b> {value}"
+
+
+def _visible_len(text):
+    """Largo del texto tal como se ve (sin etiquetas HTML): es lo que cuenta Telegram en un pie de foto."""
+    return len(html.unescape(re.sub(r"<[^>]+>", "", text)))
+
+
+async def _sync_premium(client):
+    """Si la cuenta tiene Premium ahora (aunque al arrancar no), se usan los emojis premium."""
+    if emoji.is_premium():
+        return
+    me = await _try(client.get_me())
+    if getattr(me, "is_premium", False):
+        emoji.set_premium(True)
 
 
 def _status(user):
@@ -103,9 +143,7 @@ async def _emoji_status(client, status):
         if stickers:
             sticker = stickers[0]
             char = getattr(sticker, "emoji", None) or char
-        me = None if emoji.is_premium() else await _try(client.get_me())  # por si ya tiene Premium y no se reinició
-        premium = emoji.is_premium() or bool(getattr(me, "is_premium", False))
-        if premium:
+        if emoji.is_premium():
             sticker = None  # el emoji va en el texto: no hace falta el sticker aparte
             parts.append(f'<emoji id="{status.custom_emoji_id}">{html.escape(char)}</emoji>')
         else:
@@ -171,6 +209,7 @@ def _rating(rating):
 
 async def collect(client, user):
     """Arma el texto con todo lo que Telegram deja ver de esa cuenta."""
+    await _sync_premium(client)
     chat = await _try(client.get_chat(user.id))
     sticker = None
     name = html.escape(" ".join(filter(None, [user.first_name, user.last_name])) or "—")
@@ -184,8 +223,6 @@ async def collect(client, user):
 
     dc = user.dc_id or getattr(chat, "dc_id", None)
     lines.append(_row("info.dc", f"DC{dc}" if dc else t("info.dc_unknown")))
-    if user.phone_number:
-        lines.append(_row("info.phone", f"<code>+{user.phone_number.lstrip('+')}</code>"))
     status = _status(user)
     if status:
         lines.append(_row("info.status", status))
@@ -274,7 +311,7 @@ async def info(client, message):
         return
     if isinstance(photo, io.BytesIO):
         photo.name = "perfil.jpg"
-    caption = text if len(text) <= CAPTION_LIMIT else None
+    caption = text if _visible_len(text) <= CAPTION_LIMIT else None
     reply = getattr(message.reply_to_message, "id", None)
     sent = await client.send_photo(
         message.chat.id,
@@ -315,6 +352,7 @@ def _gift_line(gift):
 
 async def gifts_text(client, user):
     """Regalos que la persona muestra en su perfil (los destacados primero, como los pone Telegram)."""
+    await _sync_premium(client)
     gifts = []
     try:
         async for gift in client.get_chat_gifts(user.id, limit=MAX_GIFTS + 1):
@@ -325,7 +363,8 @@ async def gifts_text(client, user):
         return t("info.gifts_none")
     name = html.escape(" ".join(filter(None, [user.first_name, user.last_name])) or str(user.id))
     shown = gifts[:MAX_GIFTS]
-    lines = [t("info.gifts_title", name=name, count=len(shown) if len(gifts) <= MAX_GIFTS else f"{MAX_GIFTS}+"), ""]
+    count = len(shown) if len(gifts) <= MAX_GIFTS else f"{MAX_GIFTS}+"
+    lines = [f"{emoji.e('info_gifts')} " + t("info.gifts_title", name=name, count=count), ""]
     lines += [_gift_line(gift) for gift in shown]
     if len(gifts) > MAX_GIFTS:
         lines.append(t("info.gifts_more", max=MAX_GIFTS))

@@ -1,5 +1,6 @@
 # kitdev/core/banner.py
 
+import asyncio
 import os
 import platform
 import sys
@@ -88,3 +89,30 @@ class Progress:
             sys.stdout.write("\n")
         sys.stdout.write("\033[?25h")
         sys.stdout.flush()
+
+SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+PULSE = (22, 28, 34, 40, 46, 40, 34, 28, 34, 40, 46)  # verdes: el punto "late" y queda encendido
+
+
+async def show_ready():
+    """Aviso final de arranque: una animación corta y la línea "KitDev activo"."""
+    text = "KitDev activo · escuchando mensajes · Ctrl+C para detener"
+    if not animated():
+        print(f"● {text}", flush=True)
+        return
+    _enable_ansi()
+    out = sys.stdout
+    out.write("\033[?25l")
+    try:
+        for step in range(12):
+            out.write(f"\r\033[38;5;39m{SPINNER[step % len(SPINNER)]}{RESET} Activando KitDev…\033[K")
+            out.flush()
+            await asyncio.sleep(0.08)
+        for shade in PULSE:
+            out.write(f"\r\033[38;5;{shade}m●{RESET} {text}\033[K")
+            out.flush()
+            await asyncio.sleep(0.09)
+        out.write("\n")
+    finally:
+        out.write("\033[?25h")
+        out.flush()
