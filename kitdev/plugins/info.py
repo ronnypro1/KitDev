@@ -138,7 +138,8 @@ async def collect(client, user):
     """Arma el texto con todo lo que Telegram deja ver de esa cuenta."""
     chat = await _try(client.get_chat(user.id))
     name = html.escape(" ".join(filter(None, [user.first_name, user.last_name])) or "—")
-    lines = [_row("info.name", name), _row("info.id", f"<code>{user.id}</code>")]
+    link = f'<a href="tg://user?id={user.id}">{name}</a>'  # el nombre es el enlace a su perfil
+    lines = [_row("info.name", link), _row("info.id", f"<code>{user.id}</code>")]
 
     main, extra = _usernames(user)
     lines.append(_row("info.username", f"@{main}" if main else t("info.none")))
@@ -199,7 +200,6 @@ async def collect(client, user):
     photos = await _try(client.get_chat_photos_count(user.id))
     if photos is not None:
         lines.append(_row("info.photos", str(photos)))
-    lines.append(_row("info.mention", f'<a href="tg://user?id={user.id}">{name}</a>'))
     bio = getattr(chat, "bio", None)
     if bio:
         lines.append(_row("info.bio", html.escape(bio)))
