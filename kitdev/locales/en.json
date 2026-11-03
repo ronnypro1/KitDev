@@ -498,5 +498,7 @@
   "help.media_btn": "🖼 Media",
   "help.delmedia_btn": "🗑 Delete media",
   "help.media_title": "Media for the .help menu",
-  "help.settings_status": "🖼 <b>Help</b>\n\nPhoto, video or GIF shown with the <code>{prefix}help</code> menu. If you don't pick one, a random image from <code>assets/avatars</code> is used.\n\nMedia: {media}"
+  "help.settings_status": "🖼 <b>Help</b>\n\nPhoto, video or GIF shown with the <code>{prefix}help</code> menu. If you don't pick one, a random image from <code>assets/avatars</code> is used.\n\nMedia: {media}",
+  "cmd.del": "Delete the message you reply to",
+  "admin.del_usage": "Reply to the message you want to delete."
 }

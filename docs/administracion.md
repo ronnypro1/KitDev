@@ -30,6 +30,7 @@ Solo funcionan en grupos. Las advertencias se comparten: si adviertes con uno, e
 | `pin [silent]` | Fija el mensaje al que respondes. Con `silent`, sin avisar |
 | `unpin [all]` | Desfija el mensaje al que respondes, o todos con `all` |
 | `purge` | Borra los mensajes desde el que respondes hasta tu comando (máximo 1000) |
+| `del` | Borra solo el mensaje al que respondes (y tu comando) |
 
 Los corchetes `[ ]` son opcionales.
 
@@ -94,7 +95,7 @@ Si al bot le falta un permiso, responde cuál es. Por ejemplo: «Me falta el per
 | --- | --- |
 | Bloquear usuarios | `ban`, `unban`, `kick`, `mute`, `unmute`, `warn` |
 | Fijar mensajes | `pin`, `unpin` |
-| Eliminar mensajes | `purge` |
+| Eliminar mensajes | `purge`, `del` |
 | Añadir administradores | `promote`, `fullpromote`, `demote`, `title` |
 | Ninguno | `warns`, `unwarn`, `resetwarns`, `warnlimit`, `warnmode` |
 

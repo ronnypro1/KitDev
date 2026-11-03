@@ -11,6 +11,7 @@ from pyrogram.errors import (
     AdminRankInvalid,
     AdminsTooMuch,
     ChatAdminRequired,
+    MessageDeleteForbidden,
     RightForbidden,
     RPCError,
     UserAdminInvalid,
@@ -152,7 +153,7 @@ async def _call(message, func, *args, admin_error="admin.target_admin", **kwargs
     """Ejecuta la acción. Si Telegram la rechaza por permisos, lo explica. Devuelve (ok, resultado)."""
     try:
         return True, await func(*args, **kwargs)
-    except (ChatAdminRequired, RightForbidden):
+    except (ChatAdminRequired, RightForbidden, MessageDeleteForbidden):
         await message.edit_text(t("admin.need_admin"))
     except UserAdminInvalid:
         await message.edit_text(t(admin_error))
@@ -563,3 +564,17 @@ async def purge(client, message):
     await message.edit_text(t("admin.purged", count=deleted))
     await asyncio.sleep(3)
     await message.delete()
+
+
+@cmd("del", "Borra el mensaje al que respondes")
+async def del_cmd(client, message):
+    reply = message.reply_to_message
+    if not reply:
+        await message.edit_text(t("admin.del_usage"))
+        return
+    ok, _ = await _call(message, client.delete_messages, message.chat.id, reply.id)
+    if ok:
+        try:
+            await message.delete()  # también tu comando
+        except Exception:
+            pass

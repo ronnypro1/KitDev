@@ -40,6 +40,7 @@ COMMANDS = {
     "pin": ("pin", PIN, PIN, False),
     "unpin": ("unpin", PIN, PIN, False),
     "purge": ("purge", DELETE, DELETE, False),
+    "del": ("del_cmd", DELETE, DELETE, False),
     "promote": ("promote", PROMOTE, PROMOTE, False),
     "fullpromote": ("fullpromote", PROMOTE, PROMOTE, False),
     "demote": ("demote", PROMOTE, PROMOTE, False),
