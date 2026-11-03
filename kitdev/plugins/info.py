@@ -3,12 +3,14 @@
 import html
 import io
 
-from pyrogram.enums import UserStatus
+from pyrogram.enums import GiftType, UserStatus
 from pyrogram.types import ReplyParameters
 
+from kitdev.config import PREFIX
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 
+MAX_GIFTS = 40  # regalos que muestra .gifts (más no caben en un mensaje)
 CAPTION_LIMIT = 1000  # el límite de Telegram es 1024 y el HTML cuenta
 
 STATUS_KEYS = {
@@ -86,6 +88,23 @@ def _usernames(user):
     return main, extra
 
 
+async def _emoji_status(client, status):
+    """El emoji de estado en sí (con tu Premium se ve animado), su título si es un regalo y hasta cuándo."""
+    parts = []
+    if status.custom_emoji_id:
+        char = "⭐"  # si no se puede saber el emoji, este queda de respaldo
+        stickers = await _try(client.get_custom_emoji_stickers([str(status.custom_emoji_id)]))
+        if stickers:
+            char = getattr(stickers[0], "emoji", None) or char
+        parts.append(f'<emoji id="{status.custom_emoji_id}">{html.escape(char)}</emoji>')
+    label = status.title or status.name
+    if label:
+        parts.append(html.escape(label))
+    if status.until_date:
+        parts.append(t("info.until", date=status.until_date.strftime("%Y-%m-%d %H:%M")))
+    return " ".join(parts) or t("yes")
+
+
 def _clock(minute):
     minute %= 7 * 24 * 60
     return f"{(minute % 1440) // 60:02d}:{minute % 60:02d}"
@@ -159,7 +178,7 @@ async def collect(client, user):
     if flags:
         lines.append(_row("info.flags", flags))
     if user.emoji_status:
-        lines.append(_row("info.emoji_status", t("yes")))
+        lines.append(_row("info.emoji_status", await _emoji_status(client, user.emoji_status)))
 
     birthday = getattr(chat, "birthday", None)
     if birthday:
@@ -176,7 +195,7 @@ async def collect(client, user):
         lines.append(_row("info.stories", stories))
     gifts = getattr(chat, "gift_count", None)
     if gifts:
-        lines.append(_row("info.gifts", str(gifts)))
+        lines.append(_row("info.gifts", f"{gifts} · <code>{PREFIX}gifts</code>"))
     rating = _rating(getattr(chat, "rating", None))
     if rating:
         lines.append(_row("info.rating", rating))
@@ -242,3 +261,56 @@ async def info(client, message):
             message.chat.id, text, reply_parameters=ReplyParameters(message_id=sent.id)
         )
     await message.delete()
+
+
+def _who(chat):
+    if chat is None:
+        return None
+    return html.escape(getattr(chat, "title", None) or getattr(chat, "first_name", None) or "") or None
+
+
+def _gift_line(gift):
+    pin = "📌 " if gift.is_pinned else ""
+    if gift.type == GiftType.UPGRADED:
+        title = html.escape(gift.title or gift.name or "?")
+        number = f" #{gift.unique_gift_number}" if gift.unique_gift_number else ""
+        label = f'<a href="https://t.me/nft/{gift.name}">{title}{number}</a>' if gift.name else f"{title}{number}"
+        extra = [html.escape(gift.model.name)] if gift.model and gift.model.name else []
+    else:
+        emoji = getattr(gift.sticker, "emoji", None) or "🎁"
+        label = html.escape(emoji)
+        extra = [f"{gift.star_count}⭐"] if gift.star_count else []
+    sender = None if gift.is_name_hidden else _who(gift.sender)
+    if sender:
+        extra.append(t("info.gift_from", name=sender))
+    return f"• {pin}{label}" + (f" — {' · '.join(extra)}" if extra else "")
+
+
+async def gifts_text(client, user):
+    """Regalos que la persona muestra en su perfil (los destacados primero, como los pone Telegram)."""
+    gifts = []
+    try:
+        async for gift in client.get_chat_gifts(user.id, limit=MAX_GIFTS + 1):
+            gifts.append(gift)
+    except Exception:
+        return t("info.gifts_error")
+    if not gifts:
+        return t("info.gifts_none")
+    name = html.escape(" ".join(filter(None, [user.first_name, user.last_name])) or str(user.id))
+    shown = gifts[:MAX_GIFTS]
+    lines = [t("info.gifts_title", name=name, count=len(shown) if len(gifts) <= MAX_GIFTS else f"{MAX_GIFTS}+"), ""]
+    lines += [_gift_line(gift) for gift in shown]
+    if len(gifts) > MAX_GIFTS:
+        lines.append(t("info.gifts_more", max=MAX_GIFTS))
+    return "\n".join(lines)[:4000]
+
+
+@cmd("gifts", "Muestra los regalos de un usuario")
+async def gifts_cmd(client, message):
+    await message.edit_text(t("info.searching"))
+    try:
+        user = await _resolve(client, message)
+    except Exception:
+        await message.edit_text(t("info.not_found"))
+        return
+    await message.edit_text(await gifts_text(client, user), disable_web_page_preview=True)

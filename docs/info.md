@@ -12,6 +12,7 @@
 | `.info @usuario` | Busca por username |
 | `.info 123456` | Busca por ID |
 | Responder + `.info` | La persona a la que respondes |
+| `.gifts` | Lista los regalos que la persona muestra en su perfil (mismos modos de indicar a la persona que `.info`) |
 
 ## Qué muestra
 
@@ -21,6 +22,10 @@
 - Etiquetas: Premium, verificado, scam, falso, bot, eliminada, restringida, soporte, contacto, contacto mutuo, amigo cercano y bloqueado por ti.
 - **Historias** (activas, fijadas, ocultas por ti), **regalos** y **rating** de la cuenta.
 - **Negocio**: horario semanal (con zona horaria y si está abierto ahora), ubicación y presentación.
-- Emoji de estado, cumpleaños, canal personal, bio, grupos en común, número de fotos de perfil y, en bots, usuarios mensuales.
+- **Emoji de estado** (el emoji en sí, con su título si es un regalo y hasta cuándo; con tu Premium se ve animado, sin Premium se ve el emoji normal),  cumpleaños, canal personal, bio, grupos en común, número de fotos de perfil y, en bots, usuarios mensuales.
 
 Lo que la persona oculte por privacidad no sale. Si el texto es muy largo, va en un mensaje aparte debajo de la foto.
+
+## Regalos
+
+`.gifts` muestra hasta 40 regalos: los fijados primero (📌), los únicos con su enlace `t.me/nft/…`, número y modelo, y los normales con su emoji, estrellas y quién lo envió (si no lo oculta). Solo se ven los que la persona muestra en su perfil.

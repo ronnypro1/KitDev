@@ -430,7 +430,7 @@
   "cmd.desaprobar": "Remove someone's approval (PM Permit)",
   "pmp.block_notice": "🚫 <b>You have been blocked</b> for exceeding {limit} warnings without being approved.",
   "cmd.info": "Shows a user's public information",
-  "plugin.info": "Account information: name, ID, usernames (collectible ones too), data center (DC), profile photo, status, Premium, stories, gifts, rating, business hours, bio and more. Reply to the person, type their ID or @username, use it in their private chat, or with nothing to see your own account. It only shows what Telegram lets your account see.",
+  "plugin.info": "Account information: name, ID, usernames (collectible ones too), data center (DC), profile photo, status, Premium, stories, gifts, rating, business hours, bio and more. Reply to the person, type their ID or @username, use it in their private chat, or with nothing to see your own account. Use <code>{prefix}gifts</code> to see their gifts. It only shows what Telegram lets your account see.",
   "info.searching": "🔎 Searching…",
   "info.not_found": "I couldn't find that person. Use a valid ID or @username.",
   "info.name": "👤 Name",
@@ -500,5 +500,12 @@
   "help.media_title": "Media for the .help menu",
   "help.settings_status": "🖼 <b>Help</b>\n\nPhoto, video or GIF shown with the <code>{prefix}help</code> menu. If you don't pick one, a random image from <code>assets/avatars</code> is used.\n\nMedia: {media}",
   "cmd.del": "Delete the message you reply to",
-  "admin.del_usage": "Reply to the message you want to delete."
+  "admin.del_usage": "Reply to the message you want to delete.",
+  "cmd.gifts": "Shows a user's gifts",
+  "info.until": "until {date}",
+  "info.gift_from": "from {name}",
+  "info.gifts_title": "🎁 <b>{name}'s gifts</b> ({count})",
+  "info.gifts_none": "That person has no gifts on their profile (or none visible).",
+  "info.gifts_error": "I couldn't see their gifts: Telegram doesn't let me.",
+  "info.gifts_more": "… there are more; only the first {max} are shown."
 }

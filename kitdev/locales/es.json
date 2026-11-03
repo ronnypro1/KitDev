@@ -430,7 +430,7 @@
   "cmd.desaprobar": "Quita la aceptación de alguien (PM Permit)",
   "pmp.block_notice": "🚫 <b>Has sido bloqueado</b> por superar los {limit} avisos sin ser aceptado.",
   "cmd.info": "Muestra la información pública de un usuario",
-  "plugin.info": "Información de una cuenta: nombre, ID, usernames (también los coleccionables), centro de datos (DC), foto de perfil, estado, Premium, historias, regalos, rating, horario de negocio, bio y más. Responde a la persona, escribe su ID o @usuario, úsalo en su chat privado, o sin nada para ver tu propia cuenta. Solo muestra lo que Telegram deja ver a tu cuenta.",
+  "plugin.info": "Información de una cuenta: nombre, ID, usernames (también los coleccionables), centro de datos (DC), foto de perfil, estado, Premium, historias, regalos, rating, horario de negocio, bio y más. Responde a la persona, escribe su ID o @usuario, úsalo en su chat privado, o sin nada para ver tu propia cuenta. Con <code>{prefix}gifts</code> ves sus regalos. Solo muestra lo que Telegram deja ver a tu cuenta.",
   "info.searching": "🔎 Buscando…",
   "info.not_found": "No encontré a esa persona. Usa un ID o @usuario válido.",
   "info.name": "👤 Nombre",
@@ -500,5 +500,12 @@
   "help.media_title": "Media del menú .help",
   "help.settings_status": "🖼 <b>Help</b>\n\nFoto, video o GIF que acompaña al menú <code>{prefix}help</code>. Si no eliges ninguna, se usa una imagen al azar de <code>assets/avatars</code>.\n\nMedia: {media}",
   "cmd.del": "Borra el mensaje al que respondes",
-  "admin.del_usage": "Responde al mensaje que quieres borrar."
+  "admin.del_usage": "Responde al mensaje que quieres borrar.",
+  "cmd.gifts": "Muestra los regalos de un usuario",
+  "info.until": "hasta {date}",
+  "info.gift_from": "de {name}",
+  "info.gifts_title": "🎁 <b>Regalos de {name}</b> ({count})",
+  "info.gifts_none": "Esa persona no muestra regalos en su perfil (o no tiene).",
+  "info.gifts_error": "No pude ver sus regalos: Telegram no me deja verlos.",
+  "info.gifts_more": "… hay más; solo se muestran los primeros {max}."
 }
