@@ -7,6 +7,7 @@ from pyrogram.enums import GiftType, UserStatus
 from pyrogram.types import LinkPreviewOptions, ReplyParameters
 
 from kitdev.config import PREFIX
+from kitdev.core import emoji
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 
@@ -90,20 +91,31 @@ def _usernames(user):
 
 
 async def _emoji_status(client, status):
-    """El emoji de estado en sí (con tu Premium se ve animado), su título si es un regalo y hasta cuándo."""
-    parts = []
+    """El emoji de estado. Devuelve (texto, sticker).
+
+    Con Premium se envía el emoji personalizado en sí. Sin Premium Telegram solo deja enviar su
+    emoji normal, así que el emoji sale como enlace a su pack y se manda aparte su sticker.
+    """
+    parts, sticker = [], None
     if status.custom_emoji_id:
         char = "⭐"  # si no se puede saber el emoji, este queda de respaldo
         stickers = await _try(client.get_custom_emoji_stickers([str(status.custom_emoji_id)]))
         if stickers:
-            char = getattr(stickers[0], "emoji", None) or char
-        parts.append(f'<emoji id="{status.custom_emoji_id}">{html.escape(char)}</emoji>')
+            sticker = stickers[0]
+            char = getattr(sticker, "emoji", None) or char
+        if emoji.is_premium():
+            parts.append(f'<emoji id="{status.custom_emoji_id}">{html.escape(char)}</emoji>')
+        else:
+            pack = getattr(sticker, "set_name", None)
+            shown = html.escape(char)
+            parts.append(f'<a href="https://t.me/addemoji/{pack}">{shown}</a>' if pack else shown)
+            parts.append(f"<code>{status.custom_emoji_id}</code>")
     label = status.title or status.name
     if label:
         parts.append(html.escape(label))
     if status.until_date:
         parts.append(t("info.until", date=status.until_date.strftime("%Y-%m-%d %H:%M")))
-    return " ".join(parts) or t("yes")
+    return " ".join(parts) or t("yes"), sticker
 
 
 def _clock(minute):
@@ -157,6 +169,7 @@ def _rating(rating):
 async def collect(client, user):
     """Arma el texto con todo lo que Telegram deja ver de esa cuenta."""
     chat = await _try(client.get_chat(user.id))
+    sticker = None
     name = html.escape(" ".join(filter(None, [user.first_name, user.last_name])) or "—")
     link = f'<a href="tg://user?id={user.id}">{name}</a>'  # el nombre es el enlace a su perfil
     lines = [_row("info.name", link), _row("info.id", f"<code>{user.id}</code>")]
@@ -179,7 +192,8 @@ async def collect(client, user):
     if flags:
         lines.append(_row("info.flags", flags))
     if user.emoji_status:
-        lines.append(_row("info.emoji_status", await _emoji_status(client, user.emoji_status)))
+        status_text, sticker = await _emoji_status(client, user.emoji_status)
+        lines.append(_row("info.emoji_status", status_text))
 
     birthday = getattr(chat, "birthday", None)
     if birthday:
@@ -223,7 +237,7 @@ async def collect(client, user):
     bio = getattr(chat, "bio", None)
     if bio:
         lines.append(_row("info.bio", html.escape(bio)))
-    return "\n".join(lines), chat
+    return "\n".join(lines), chat, sticker
 
 
 async def _photo(client, user, chat):
@@ -234,6 +248,13 @@ async def _photo(client, user, chat):
     return await _try(client.download_media(photo.big_file_id, in_memory=True))
 
 
+async def _send_status_sticker(client, message, sticker):
+    """Sin Premium no puedes enviar el emoji animado en el texto: se manda su sticker aparte."""
+    if sticker is None or emoji.is_premium():
+        return
+    await _try(client.send_sticker(message.chat.id, sticker.file_id))
+
+
 @cmd("info", "Muestra la información pública de un usuario")
 async def info(client, message):
     await message.edit_text(t("info.searching"))
@@ -242,10 +263,11 @@ async def info(client, message):
     except Exception:
         await message.edit_text(t("info.not_found"))
         return
-    text, chat = await collect(client, user)
+    text, chat, sticker = await collect(client, user)
     photo = await _photo(client, user, chat)
     if not photo:
         await message.edit_text(text, link_preview_options=NO_PREVIEW)
+        await _send_status_sticker(client, message, sticker)
         return
     if isinstance(photo, io.BytesIO):
         photo.name = "perfil.jpg"
@@ -262,6 +284,7 @@ async def info(client, message):
             message.chat.id, text, reply_parameters=ReplyParameters(message_id=sent.id)
         )
     await message.delete()
+    await _send_status_sticker(client, message, sticker)
 
 
 def _who(chat):

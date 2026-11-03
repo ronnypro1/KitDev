@@ -22,7 +22,7 @@
 - Etiquetas: Premium, verificado, scam, falso, bot, eliminada, restringida, soporte, contacto, contacto mutuo, amigo cercano y bloqueado por ti.
 - **Historias** (activas, fijadas, ocultas por ti), **regalos** y **rating** de la cuenta.
 - **Negocio**: horario semanal (con zona horaria y si está abierto ahora), ubicación y presentación.
-- **Emoji de estado** (el emoji en sí, con su título si es un regalo y hasta cuándo; con tu Premium se ve animado, sin Premium se ve el emoji normal),  cumpleaños, canal personal, bio, grupos en común, número de fotos de perfil y, en bots, usuarios mensuales.
+- **Emoji de estado** (el emoji en sí, con su título si es un regalo y hasta cuándo; con Premium se envía el emoji personalizado; sin Premium Telegram no lo permite, así que sale su emoji normal como enlace a su pack, su ID y se manda su sticker aparte),  cumpleaños, canal personal, bio, grupos en común, número de fotos de perfil y, en bots, usuarios mensuales.
 
 Lo que la persona oculte por privacidad no sale. Si el texto es muy largo, va en un mensaje aparte debajo de la foto.
 
