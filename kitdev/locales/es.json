@@ -442,7 +442,6 @@
   "info.inactive": "inactivo",
   "info.dc": "DC",
   "info.dc_unknown": "desconocido (Telegram solo lo da si tiene foto pública)",
-  "info.phone": "Teléfono",
   "info.status": "Estado",
   "info.status_online": "en línea",
   "info.status_recently": "visto recientemente",

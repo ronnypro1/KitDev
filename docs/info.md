@@ -18,13 +18,13 @@
 
 - Nombre (clicable: abre su perfil), **ID**, **username** y los **otros usernames** (coleccionables), marcando los inactivos.
 - **DC** (centro de datos): Telegram solo lo da si la cuenta tiene foto pública.
-- Teléfono (solo si la persona lo deja visible), estado (en línea / visto recientemente / última vez), idioma.
+- Estado (en línea / visto recientemente / última vez), idioma.
 - Etiquetas: Premium, verificado, scam, falso, bot, eliminada, restringida, soporte, contacto, contacto mutuo, amigo cercano y bloqueado por ti.
 - **Historias** (activas, fijadas, ocultas por ti), **regalos** y **rating** de la cuenta.
 - **Negocio**: horario semanal (con zona horaria y si está abierto ahora), ubicación y presentación.
 - **Emoji de estado** (el emoji en sí, con su título si es un regalo y hasta cuándo; con Premium se envía el emoji personalizado; sin Premium Telegram no lo permite, así que sale su emoji normal como enlace a su pack, su ID y se manda su sticker aparte),  cumpleaños, canal personal, bio, grupos en común, número de fotos de perfil y, en bots, usuarios mensuales.
 
-Lo que la persona oculte por privacidad no sale. Si el texto es muy largo, va en un mensaje aparte debajo de la foto.
+Las etiquetas usan emojis premium si tu cuenta tiene Premium y emojis normales si no (se editan en `kitdev/core/emoji.py`). Lo que la persona oculte por privacidad no sale. Si el texto es muy largo, va en un mensaje aparte debajo de la foto.
 
 ## Regalos
 

@@ -23,7 +23,6 @@ ICONS = {
     "info.username": "info_username",
     "info.more_usernames": "info_usernames",
     "info.dc": "info_dc",
-    "info.phone": "info_phone",
     "info.status": "info_status",
     "info.language": "info_language",
     "info.flags": "info_flags",
@@ -224,8 +223,6 @@ async def collect(client, user):
 
     dc = user.dc_id or getattr(chat, "dc_id", None)
     lines.append(_row("info.dc", f"DC{dc}" if dc else t("info.dc_unknown")))
-    if user.phone_number:
-        lines.append(_row("info.phone", f"<code>+{user.phone_number.lstrip('+')}</code>"))
     status = _status(user)
     if status:
         lines.append(_row("info.status", status))

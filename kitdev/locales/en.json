@@ -442,7 +442,6 @@
   "info.inactive": "inactive",
   "info.dc": "DC",
   "info.dc_unknown": "unknown (Telegram only gives it if they have a public photo)",
-  "info.phone": "Phone",
   "info.status": "Status",
   "info.status_online": "online",
   "info.status_recently": "last seen recently",
