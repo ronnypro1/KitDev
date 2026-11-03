@@ -494,5 +494,10 @@
   "info.day_4": "Fri",
   "info.day_5": "Sat",
   "info.day_6": "Sun",
-  "help.plugin_not_found": "There is no plugin called <code>{name}</code>.\n\nAvailable: {list}\n\nUse <code>{prefix}help name</code>."
+  "help.plugin_not_found": "There is no plugin called <code>{name}</code>.\n\nAvailable: {list}\n\nUse <code>{prefix}help name</code>.",
+  "settings.help": "🖼 Help",
+  "help.media_btn": "🖼 Media",
+  "help.delmedia_btn": "🗑 Delete media",
+  "help.media_title": "Media for the .help menu",
+  "help.settings_status": "🖼 <b>Help</b>\n\nPhoto, video or GIF shown with the <code>{prefix}help</code> menu. If you don't pick one, a random image from <code>assets/avatars</code> is used.\n\nMedia: {media}"
 }

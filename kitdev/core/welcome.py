@@ -14,6 +14,7 @@ from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
+from kitdev.config import PREFIX
 from kitdev.core import adminbot, antispam, broadcast, i18n, pmpermit, settings, tz, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
@@ -119,6 +120,7 @@ def _settings_menu():
         [
             [_btn(t("settings.pm"), "set:pm"), _btn(t("settings.pmpermit"), "set:pmp")],
             [_btn(t("settings.alive"), "set:alive"), _btn(t("settings.admin"), "set:admin")],
+            [_btn(t("settings.help"), "set:help")],
             [_btn(t("back"), "menu:home")],
         ]
     )
@@ -159,6 +161,19 @@ def _pmp_menu():
             [_btn(t("back"), "set:home")],
         ]
     )
+
+
+def _help_menu():
+    return InlineKeyboardMarkup(
+        [
+            [_btn(t("help.media_btn"), "set:help:media"), _btn(t("help.delmedia_btn"), "set:help:delmedia")],
+            [_btn(t("back"), "set:home")],
+        ]
+    )
+
+
+def _help_status():
+    return t("help.settings_status", prefix=PREFIX, media=_media_label("help_media"))
 
 
 def _alive_menu():
@@ -619,6 +634,23 @@ async def _pmp(callback_query, action):
     return toast
 
 
+async def _help(callback_query, action):
+    toast = None
+    if action == "media":
+        _wait_for("help_media")
+        await _edit(
+            callback_query,
+            _media_prompt(t("help.media_title")),
+            _prompt_keyboard("set:help", "set:help:delmedia", t("delete_media")),
+        )
+        return None
+    if action == "delmedia":
+        _drop_media("help_media")
+        toast = t("media.deleted")
+    await _edit(callback_query, _help_status(), _help_menu())
+    return toast
+
+
 async def _alive(callback_query, action):
     toast = None
     if action == "text":
@@ -819,6 +851,8 @@ async def _on_settings(client, callback_query):
         toast = await _pm(callback_query, action)
     elif section == "pmp":
         toast = await _pmp(callback_query, action)
+    elif section == "help":
+        toast = await _help(callback_query, action)
     elif section == "alive":
         toast = await _alive(callback_query, action)
     elif section == "spam":
@@ -859,7 +893,7 @@ async def _save_media(message, mode):
     path = await message.download(file_name=str(target))
     settings.put(key, {"type": media_type, "path": str(path or target)})
     _reset_wait()
-    back = {"welcome_media": "set:pm", "alive_media": "set:alive", "pmp_media": "set:pmp"}[mode]
+    back = {"welcome_media": "set:pm", "alive_media": "set:alive", "pmp_media": "set:pmp", "help_media": "set:help"}[mode]
     await status.edit_text(
         t("media.saved", kind=t(f"media.{media_type}")),
         reply_markup=InlineKeyboardMarkup([[_btn(t("return"), back)]]),
@@ -1013,7 +1047,7 @@ async def _on_private(client, message):
         await _save_timezone(message)
     elif mode in TEXT_BACK:
         await _save_text(message, mode)
-    elif mode in ("welcome_media", "alive_media", "pmp_media"):
+    elif mode in ("welcome_media", "alive_media", "pmp_media", "help_media"):
         await _save_media(message, mode)
     elif message.photo:
         await message.reply_text(t("avatar.hint"))

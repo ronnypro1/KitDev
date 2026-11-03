@@ -10,19 +10,24 @@ from pyrogram.handlers import CallbackQueryHandler, InlineQueryHandler
 from pyrogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InlineQueryResultCachedAnimation,
     InlineQueryResultCachedPhoto,
+    InlineQueryResultCachedVideo,
+    InputMediaAnimation,
     InputMediaDocument,
     InputMediaPhoto,
+    InputMediaVideo,
 )
 
 from kitdev import plugins as plugins_package
 from kitdev.config import API_HASH, API_ID, PREFIX
-from kitdev.core import loader, pmpermit, state
+from kitdev.core import loader, pmpermit, settings, state
 from kitdev.core.assistant import (
     enable_inline,
     get_assistant,
     pick_avatar,
     upload_document,
+    upload_media,
     upload_photo,
 )
 from kitdev.core.decorators import HELP, PLUGINS
@@ -40,8 +45,9 @@ _bot = None
 _userbot = None
 _owner_id = None
 _bot_username = None
-_photo = {}
+_photo = {}  # media del menú en uso: {"kind": ..., "file_id": ..., "avatar": ...}
 _documents = {}
+INVALID_MEDIA = {"PHOTO_INVALID", "DOCUMENT_INVALID", "MEDIA_INVALID", "FILE_ID_INVALID", "WEBDOCUMENT_INVALID"}
 
 
 # ---------- menús ----------
@@ -168,23 +174,78 @@ def _plugin_path(kind, name):
     return Path(plugins_package.__file__).parent / f"{name}.py"
 
 
-async def _avatar_file_id(client, token):
-    avatar = pick_avatar()
+async def _avatar_file_id(client, token, avatar=None, force=False):
+    """file_id de un avatar subido con el bot. Los file_id solo sirven para el bot que los creó."""
+    avatar = avatar or pick_avatar()
     if not avatar:
         return None
+    _photo["avatar"] = avatar
+    bot_id = token.split(":")[0]
+    key = f"{bot_id}/{avatar.name}"
     data = state.load()
     cache = data.setdefault("avatar_file_ids", {})
-    if avatar.name not in cache:
+    if force:
+        cache.pop(key, None)
+    if key not in cache:
+        for old in [k for k in cache if not k.startswith(f"{bot_id}/")]:
+            cache.pop(old)  # ids de otro bot (o de versiones anteriores): dan PHOTO_INVALID
         chat_id = await get_log_chat(client)
-        cache[avatar.name] = await upload_photo(token, chat_id, avatar)
+        cache[key] = await upload_photo(token, chat_id, avatar)
         state.save(data)
-    return cache[avatar.name]
+    return cache[key]
 
 
-async def _photo_id(token):
+def _help_media():
+    media = settings.get("help_media")
+    if media and Path(media["path"]).exists():
+        return media
+    return None
+
+
+async def _help_file(client, token, force=False):
+    """(tipo, file_id) de la media del menú: la que elegiste en Ajustes o un avatar al azar."""
+    media = _help_media()
+    if not media:
+        avatar = _photo.get("avatar") if force else None
+        return "photo", await _avatar_file_id(client, token, avatar, force)
+    info = Path(media["path"]).stat()
+    key = f"{token.split(':')[0]}/{media['type']}:{info.st_mtime_ns}:{info.st_size}"
+    data = state.load()
+    cache = data.setdefault("help_file_ids", {})
+    if force:
+        cache.pop(key, None)
+    if key not in cache:
+        cache.clear()  # solo interesa la media actual
+        chat_id = await get_log_chat(client)
+        cache[key] = await upload_media(token, chat_id, media["type"], Path(media["path"]))
+        state.save(data)
+    return media["type"], cache[key]
+
+
+def _menu_result(kind, file_id, text, markup):
+    if kind == "video":
+        return InlineQueryResultCachedVideo(
+            video_file_id=file_id, title="KitDev", id="help", caption=text, reply_markup=markup
+        )
+    if kind == "animation":
+        return InlineQueryResultCachedAnimation(
+            animation_file_id=file_id, id="help", caption=text, reply_markup=markup
+        )
+    return InlineQueryResultCachedPhoto(
+        photo_file_id=file_id, id="help", caption=text, reply_markup=markup
+    )
+
+
+def _input_media(kind, file_id, caption):
+    media = {"video": InputMediaVideo, "animation": InputMediaAnimation}.get(kind, InputMediaPhoto)
+    return media(file_id, caption=caption)
+
+
+async def _current_media(token):
     if not _photo.get("file_id"):
-        _photo["file_id"] = await _avatar_file_id(_userbot, token)
-    return _photo["file_id"]
+        kind, file_id = await _help_file(_userbot, token)
+        _photo.update(kind=kind, file_id=file_id)
+    return _photo.get("kind", "photo"), _photo["file_id"]
 
 
 async def _document_id(token, kind, name, path):
@@ -223,12 +284,12 @@ async def _send_plugin(callback_query, kind, name):
 async def _unsend_plugin(callback_query, kind, name):
     """Vuelve de la vista de archivo a la de foto. Devuelve un texto de error o None."""
     token, _ = await get_assistant(_userbot)
-    photo = await _photo_id(token) if token else None
-    if not photo:
+    media = await _current_media(token) if token else None
+    if not media or not media[1]:
         return t("help.photo_fail", prefix=PREFIX)
     text, markup = _detail(kind, name)
     await callback_query.edit_message_media(
-        InputMediaPhoto(photo, caption=text), reply_markup=markup
+        _input_media(media[0], media[1], text), reply_markup=markup
     )
     return None
 
@@ -251,11 +312,20 @@ async def _on_inline(client, inline_query):
         return
     text, markup = _home()
     try:
-        result = InlineQueryResultCachedPhoto(
-            photo_file_id=file_id, id="help", caption=text, reply_markup=markup
-        )
+        result = _menu_result(_photo.get("kind", "photo"), file_id, text, markup)
         await inline_query.answer([result], cache_time=0, is_personal=True)
     except Exception as e:
+        if getattr(e, "ID", "") in INVALID_MEDIA:
+            # El file_id guardado ya no sirve (otro bot, archivo viejo): se sube de nuevo y se reintenta
+            try:
+                token, _ = await get_assistant(_userbot)
+                kind, new_id = await _help_file(_userbot, token, force=True)
+                _photo.update(kind=kind, file_id=new_id)
+                result = _menu_result(kind, new_id, text, markup)
+                await inline_query.answer([result], cache_time=0, is_personal=True)
+                return
+            except Exception as retry_error:
+                e = retry_error
         report(e, "menú con foto", notify=False)
         await inline_query.answer([], cache_time=0)
 
@@ -296,11 +366,14 @@ async def send_help(client, message):
     if not (_bot and token and username):
         return False
     try:
-        file_id = await _avatar_file_id(client, token)
+        kind, file_id = await _help_file(client, token)
         if not file_id:
             return False
-        _photo["file_id"] = file_id
+        _photo.update(kind=kind, file_id=file_id)
         results = await client.get_inline_bot_results(username, "help")
+        if not results.results:
+            log.warning("El bot asistente no devolvió el menú; se muestra la ayuda en texto")
+            return False
         await client.send_inline_bot_result(
             message.chat.id, results.query_id, results.results[0].id
         )
