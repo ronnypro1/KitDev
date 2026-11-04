@@ -58,6 +58,9 @@ class KitClient(Client):
         from kitdev.core.inline import start_bot
 
         await safe_call("bot asistente", start_bot(self))
+        from kitdev.core.addons import start_auto
+
+        start_auto(self)
         from kitdev.core.banner import show_ready
 
         await safe_call("aviso de arranque", show_ready())
@@ -66,6 +69,9 @@ class KitClient(Client):
     async def stop(self, *args, **kwargs):
         from kitdev.core.inline import stop_bot
 
+        from kitdev.core.addons import stop_auto
+
+        stop_auto()
         log.info("Deteniendo KitDev...")
         await send_log(self, "🛑 **KitDev detenido**")
         await safe_call("detener el asistente", stop_bot())

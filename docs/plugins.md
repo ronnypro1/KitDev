@@ -64,6 +64,8 @@ Agrega la misma clave en los dos archivos:
 
 ## Addons con .install
 
+También se pueden instalar desde el canal oficial: mira [Addons](addons.md).
+
 Un addon es un plugin que instalas sin tocar el código: respondes a un archivo `.py` con `.install` y queda cargado, sin reiniciar. Se guardan en `data/addons/` (no se suben a Git) y aparecen en `.help` → 🧩 Addons. Necesita el [modo dev](modo-dev.md) activo.
 
 | Comando | Qué hace |
@@ -109,6 +111,7 @@ KitDev/
 ├── kitdev/
 │   ├── __init__.py
 │   ├── __main__.py
+│   ├── addons/             # addons oficiales (se suben al canal; no se cargan solos)
 │   ├── config.py
 │   ├── core/
 │   │   ├── adminbot.py     # modo administrador del bot asistente

@@ -1,0 +1,222 @@
+# kitdev/core/addons.py
+
+"""Addons del canal oficial.
+
+Si está activado (`.setdb Addons true` o `ADDONS=true` en el .env), KitDev lee el canal
+público de addons, instala los archivos .py nuevos y actualiza los que cambiaron. Cada archivo
+pasa por la misma revisión de seguridad que `.install`.
+"""
+
+import asyncio
+import json
+import logging
+import re
+
+from kitdev.config import ADDONS, ADDONS_CHANNEL
+from kitdev.core import db, loader, scanner, state
+from kitdev.core.decorators import HELP, PLUGINS
+from kitdev.core.errors import report
+from kitdev.core.logs import send_log
+
+log = logging.getLogger("kitdev")
+
+NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
+DB_KEY = "Addons"
+TRACK_KEY = "addons_channel"  # en state.json: nombre -> {"msg": id, "edit": marca de edición}
+HISTORY_LIMIT = 200
+INTERVAL = 6 * 3600  # cada cuánto se vuelve a mirar el canal (además de al arrancar)
+TRUE_VALUES = ("1", "true", "yes", "si", "sí", "on")
+
+_task = None
+
+
+class SyncError(Exception):
+    """No se pudo leer el canal."""
+
+
+def name_from(file_name):
+    """Nombre del addon a partir del archivo (`mi-addon.py` -> `mi_addon`), o None si no sirve."""
+    base = file_name[:-3].lower().replace("-", "_").replace(" ", "_")
+    return base if NAME_RE.fullmatch(base) else None
+
+
+def enabled():
+    """Sincronización automática: `.setdb Addons true` manda; si no existe, vale el .env."""
+    value = db.get_key(DB_KEY)
+    if value is None:
+        return ADDONS
+    return str(value).strip().lower() in TRUE_VALUES
+
+
+def _tracked():
+    return state.load().get(TRACK_KEY, {})
+
+
+def _stamp(message):
+    edit = int(message.edit_date.timestamp()) if getattr(message, "edit_date", None) else 0
+    return {"msg": message.id, "edit": edit}
+
+
+def _track(name, message):
+    data = state.load()
+    data.setdefault(TRACK_KEY, {})[name] = _stamp(message)
+    state.save(data)
+
+
+def mark_removed(name):
+    """Si quitas con .uninstall un addon que vino del canal, no se vuelve a instalar solo."""
+    data = state.load()
+    if name in data.get(TRACK_KEY, {}):
+        data[TRACK_KEY][name] = {"removed": True}
+        state.save(data)
+
+
+def clear_removed(name):
+    """Permite que el addon vuelva a instalarse desde el canal. Devuelve True si estaba quitado."""
+    data = state.load()
+    if data.get(TRACK_KEY, {}).get(name, {}).get("removed"):
+        del data[TRACK_KEY][name]
+        state.save(data)
+        return True
+    return False
+
+
+async def _latest(client):
+    """Último mensaje del canal por cada archivo .py (nombre del addon -> mensaje)."""
+    latest, invalid = {}, []
+    try:
+        async for message in client.get_chat_history(ADDONS_CHANNEL, limit=HISTORY_LIMIT):
+            doc = message.document
+            file_name = (doc.file_name or "") if doc else ""
+            if not file_name.lower().endswith(".py"):
+                continue
+            name = name_from(file_name)
+            if name is None:
+                invalid.append(file_name)
+            elif name not in latest:  # el historial va del más nuevo al más viejo
+                latest[name] = message
+    except Exception as e:
+        raise SyncError(f"{type(e).__name__}: {e}"[:200]) from e
+    return latest, invalid
+
+
+async def _install_one(client, name, message):
+    """Instala o actualiza un addon. Devuelve (tipo, dato): new, updated, skip o ok (sin cambios)."""
+    path = loader.ADDONS_DIR / f"{name}.py"
+    stamp = _stamp(message)
+    previous = _tracked().get(name)
+    if previous and previous.get("removed"):
+        return "ok", None  # lo quitaste tú: no vuelve solo
+    if name in loader.plugin_names():
+        return "skip", ("builtin", None)
+    if path.exists() and previous is None:
+        return "skip", ("manual", None)
+    if previous == stamp and path.exists():
+        return "ok", None
+    if (message.document.file_size or 0) > scanner.MAX_SIZE:
+        return "skip", ("big", None)
+
+    buffer = await client.download_media(message, in_memory=True)
+    source = buffer.getvalue().decode("utf-8", errors="replace")
+    result = scanner.scan(source)
+    if result["error"]:
+        return "skip", ("scan", result["error"])
+    own = set(PLUGINS.get(name, {}).get("commands", {}))
+    taken = [c for c in result["commands"] if c in HELP and c not in own]
+    if taken:
+        return "skip", ("taken", ", ".join(taken))
+    if result["findings"]:
+        return "skip", ("review", None)
+
+    updating = path.exists()
+    old_source = path.read_text(encoding="utf-8") if updating else None
+    loader.ADDONS_DIR.mkdir(parents=True, exist_ok=True)
+    if updating:
+        loader.unload_addon(name)
+    path.write_text(source, encoding="utf-8")
+    if not loader.load_addon(path):
+        reason = loader.FAILED.get(f"addon {name}", "?")
+        loader.unload_addon(name)
+        if updating:  # vuelve a la versión que funcionaba
+            path.write_text(old_source, encoding="utf-8")
+            loader.load_addon(path)
+        else:
+            path.unlink(missing_ok=True)
+        return "skip", ("load", reason)
+    _track(name, message)
+    commands = " ".join(f".{c}" for c in sorted(PLUGINS.get(name, {}).get("commands", {})))
+    return ("updated" if updating else "new"), commands
+
+
+async def sync(client):
+    """Mira el canal oficial y deja los addons al día. Devuelve [(nombre, tipo, dato)]."""
+    latest, invalid = await _latest(client)
+    results = [(file_name, "skip", ("name", None)) for file_name in invalid]
+    for name in sorted(latest):
+        try:
+            kind, data = await _install_one(client, name, latest[name])
+        except Exception as e:
+            report(e, f"instalar el addon {name}", notify=False)
+            kind, data = "skip", ("load", f"{type(e).__name__}: {e}"[:120])
+        if kind != "ok":
+            results.append((name, kind, data))
+    return results
+
+
+def summary(results):
+    """Texto en español para la consola y el grupo de logs."""
+    reasons = {
+        "builtin": "es el nombre de un plugin incluido",
+        "manual": "ya está instalado a mano",
+        "big": "pesa demasiado",
+        "name": "nombre de archivo no válido",
+        "review": "la revisión de seguridad encontró avisos",
+    }
+    lines = []
+    for name, kind, data in results:
+        if kind == "new":
+            lines.append(f"➕ {name} instalado ({data})")
+        elif kind == "updated":
+            lines.append(f"🔄 {name} actualizado")
+        else:
+            why, extra = data
+            text = reasons.get(why) or {"scan": f"no se pudo revisar: {extra}", "taken": f"comandos repetidos: {extra}", "load": f"falló al cargar: {extra}"}[why]
+            lines.append(f"⏭ {name} omitido: {text}")
+    return lines
+
+
+async def run(client, quiet=True):
+    """Sincroniza y lo anota en la consola y en el grupo de logs. Devuelve los resultados."""
+    results = await sync(client)
+    lines = summary(results)
+    for line in lines:
+        log.info("Addons: %s", line)
+    if any(kind in ("new", "updated") for _, kind, _ in results):
+        await send_log(client, "📦 **Addons sincronizados**\n" + "\n".join(f"• {x}" for x in lines))
+    return results
+
+
+async def auto(client):
+    """Tarea de fondo: sincroniza poco después de arrancar y luego cada cierto tiempo."""
+    await asyncio.sleep(5)
+    while True:
+        if enabled():
+            try:
+                await run(client)
+            except SyncError as e:
+                log.warning("Addons: no pude leer @%s (%s)", ADDONS_CHANNEL, e)
+            except Exception as e:
+                report(e, "sincronizar addons", notify=False)
+        await asyncio.sleep(INTERVAL)
+
+
+def start_auto(client):
+    global _task
+    if _task is None or _task.done():
+        _task = asyncio.create_task(auto(client))
+    return _task
+
+
+def stop_auto():
+    if _task is not None and not _task.done():
+        _task.cancel()
