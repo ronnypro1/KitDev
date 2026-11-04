@@ -1,4 +1,4 @@
-# addons/typewriter.py
+# kitdev/addons/typewriter.py
 
 """Addon oficial de KitDev: .type
 
