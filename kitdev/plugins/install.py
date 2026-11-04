@@ -1,23 +1,17 @@
 # kitdev/plugins/install.py
 
 import html
-import re
 
 from kitdev.config import PREFIX
 from kitdev.core import loader, scanner
+from kitdev.core.addons import NAME_RE, name_from as _name_from, mark_removed
 from kitdev.core.decorators import HELP, PLUGINS, cmd
 from kitdev.core.devmode import dev_only
 from kitdev.core.i18n import t
 from kitdev.core.logs import send_log
 
-NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
 ICON = {"high": "🔴", "medium": "🟡"}
 MAX_SHOWN = 12
-
-
-def _name_from(file_name):
-    base = file_name[:-3].lower().replace("-", "_").replace(" ", "_")
-    return base if NAME_RE.fullmatch(base) else None
 
 
 def _review(name, findings):
@@ -99,5 +93,6 @@ async def uninstall(client, message):
         return
     loader.unload_addon(name)
     path.unlink(missing_ok=True)
+    mark_removed(name)
     await message.edit_text(t("uninstall.done", name=name))
     await send_log(client, f"🗑 **Addon quitado:** {name}")
