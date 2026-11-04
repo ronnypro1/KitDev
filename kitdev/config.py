@@ -28,3 +28,5 @@ LOG_CHAT_ID_RAW = _get("LOG_CHAT_ID")
 LOG_CHAT_ID = _int(LOG_CHAT_ID_RAW)
 DEV_MODE = _get("DEV_MODE").lower() in ("1", "true", "yes", "si", "sí", "on")
 DEV_KEY = _get("DEV_KEY")
+ADDONS = _get("ADDONS").lower() in ("1", "true", "yes", "si", "sí", "on")
+ADDONS_CHANNEL = _get("ADDONS_CHANNEL").lstrip("@") or "addons_kitdevs"
