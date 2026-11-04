@@ -47,6 +47,7 @@
 - Carga automática de plugins desde `kitdev/plugins/` y addons con `.install`
 - Snips: guarda mensajes y envíalos con `$nombre`
 - Info: datos públicos de un usuario (ID, usernames, DC, foto y más)
+- Stickers: `.kang`, `.tiny` y `.destroy`
 - Addons: instálalos con `.install` o solos desde el canal oficial
 - Administración de grupos con tu cuenta o con el bot asistente
 - PM Bot: quien escriba al asistente puede hablar contigo
@@ -190,6 +191,7 @@ La sesión llega a tus **Mensajes guardados**. Cópiala al `.env` y borra ese me
 | [Info](docs/info.md) | Información pública de un usuario con `.info` |
 | [Emojis premium](docs/emojis-premium.md) | Emojis personalizados con respaldo normal |
 | [Modo dev](docs/modo-dev.md) | Clave, base de datos y comandos de administración |
+| [Stickers](docs/stickers.md) | `.kang` (agregar a tu paquete), `.tiny` y `.destroy` |
 | [Addons](docs/addons.md) | Instalar addons con `.install` o desde el canal oficial, y el addon `.type` |
 | [Plugins y estructura](docs/plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |
 | [Solución de problemas](docs/solucion-de-problemas.md) | Errores comunes y cómo arreglarlos |

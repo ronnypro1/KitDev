@@ -1,0 +1,178 @@
+# kitdev/core/stickers.py
+
+"""Conversiones de stickers: imagen -> WEBP, video -> WEBM, animados (TGS) y paquetes."""
+
+import asyncio
+import gzip
+import json
+import os
+import random
+import shutil
+import tempfile
+from pathlib import Path
+
+SIZE = 512  # lado de un sticker
+TINY_RATIO = 0.33  # tamaño del contenido de un sticker "tiny" respecto al lienzo
+MAX_STATIC = 512 * 1024  # bytes
+MAX_VIDEO = 256 * 1024
+MAX_TGS = 64 * 1024
+VIDEO_SECONDS = 3
+
+MIME = {"static": "image/webp", "animated": "application/x-tgsticker", "video": "video/webm"}
+EXT = {"static": ".webp", "animated": ".tgs", "video": ".webm"}
+
+
+class StickerError(Exception):
+    """No se pudo preparar el sticker. El mensaje es una clave corta para el usuario."""
+
+
+def has_ffmpeg():
+    return shutil.which("ffmpeg") is not None
+
+
+def new_workdir():
+    return tempfile.TemporaryDirectory(prefix="kitdev_stk_")
+
+
+# ---------- imágenes (WEBP) ----------
+
+
+def static_webp(src, dst, tiny=False):
+    """Imagen -> sticker WEBP de 512 px (o 512x512 con la imagen pequeña en el centro si tiny)."""
+    try:
+        from PIL import Image
+    except ImportError as e:
+        raise StickerError("no_pillow") from e
+    try:
+        image = Image.open(src)
+        image.seek(0)
+        image = image.convert("RGBA")
+    except Exception as e:
+        raise StickerError("bad_image") from e
+    width, height = image.size
+    target = round(SIZE * TINY_RATIO) if tiny else SIZE
+    scale = target / max(width, height)
+    image = image.resize((max(1, round(width * scale)), max(1, round(height * scale))), Image.LANCZOS)
+    if tiny:
+        canvas = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+        canvas.paste(image, ((SIZE - image.width) // 2, (SIZE - image.height) // 2), image)
+        image = canvas
+    for quality in (95, 85, 70, 55, 40):
+        image.save(dst, "WEBP", quality=quality, method=4)
+        if os.path.getsize(dst) <= MAX_STATIC:
+            return
+    raise StickerError("too_big")
+
+
+# ---------- video (WEBM) ----------
+
+
+async def video_webm(src, dst, tiny=False):
+    """Video/GIF -> sticker WEBM (VP9, 3 s, 30 fps, sin audio, máx. 256 KB)."""
+    if not has_ffmpeg():
+        raise StickerError("no_ffmpeg")
+    if tiny:
+        box = round(SIZE * TINY_RATIO)
+        vf = (
+            f"fps=30,scale={box}:{box}:force_original_aspect_ratio=decrease,format=yuva420p,"
+            f"pad={SIZE}:{SIZE}:(ow-iw)/2:(oh-ih)/2:color=black@0"
+        )
+    else:
+        vf = f"fps=30,scale={SIZE}:{SIZE}:force_original_aspect_ratio=decrease,format=yuva420p"
+    last_error = ""
+    for bitrate in (450, 300, 180, 100):
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-y", "-v", "error", "-i", str(src), "-t", str(VIDEO_SECONDS), "-an",
+            "-vf", vf, "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", f"{bitrate}k",
+            "-auto-alt-ref", "0", "-deadline", "good", "-cpu-used", "4", str(dst),
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+        )
+        _, err = await proc.communicate()
+        if proc.returncode != 0:
+            last_error = err.decode(errors="replace").strip().splitlines()[-1:] or ["ffmpeg"]
+            last_error = last_error[0][:150]
+            continue
+        if os.path.getsize(dst) <= MAX_VIDEO:
+            return
+    raise StickerError("ffmpeg:" + last_error if last_error else "too_big")
+
+
+# ---------- animados (TGS = Lottie comprimido) ----------
+
+
+def read_tgs(path):
+    try:
+        with gzip.open(path, "rb") as f:
+            data = json.load(f)
+    except Exception as e:
+        raise StickerError("bad_tgs") from e
+    if not isinstance(data, dict) or not isinstance(data.get("layers"), list):
+        raise StickerError("bad_tgs")
+    return data
+
+
+def write_tgs(data, path):
+    raw = json.dumps(data, separators=(",", ":")).encode()
+    packed = gzip.compress(raw, compresslevel=9)
+    if len(packed) > MAX_TGS:
+        raise StickerError("too_big")
+    Path(path).write_bytes(packed)
+
+
+def lottie_tiny(data, ratio=TINY_RATIO):
+    """Encoge la animación entera: una capa nula en el centro hace de "padre" de todas las demás."""
+    layers = data["layers"]
+    if not layers:
+        raise StickerError("bad_tgs")
+    width, height = data.get("w", SIZE), data.get("h", SIZE)
+    ind = max([layer.get("ind", 0) for layer in layers] + [0]) + 1
+    null = {
+        "ddd": 0, "ind": ind, "ty": 3, "nm": "KitDev tiny", "sr": 1,
+        "ks": {
+            "o": {"a": 0, "k": 0},
+            "r": {"a": 0, "k": 0},
+            "p": {"a": 0, "k": [width / 2, height / 2, 0]},
+            "a": {"a": 0, "k": [width / 2, height / 2, 0]},
+            "s": {"a": 0, "k": [ratio * 100, ratio * 100, 100]},
+        },
+        "ao": 0, "ip": data.get("ip", 0), "op": data.get("op", 60), "st": 0, "bm": 0,
+    }
+    for layer in layers:
+        if "parent" not in layer:
+            layer["parent"] = ind
+    layers.append(null)
+    return data
+
+
+def _is_numbers(value):
+    return isinstance(value, list) and value and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in value)
+
+
+def lottie_destroy(data, rng=None, strength=1.0):
+    """Desordena los valores de los fotogramas clave: la animación queda "rota" pero sigue siendo válida."""
+    rng = rng or random.Random()
+    changed = [0]
+
+    def jitter(values, spread):
+        for i, v in enumerate(values):
+            values[i] = round(v * rng.uniform(1 - spread, 1 + spread), 3)
+        changed[0] += 1
+
+    def walk(node):
+        if isinstance(node, dict):
+            if "t" in node and isinstance(node.get("t"), (int, float)):  # fotograma clave
+                for key in ("s", "e"):
+                    if _is_numbers(node.get(key)):
+                        jitter(node[key], 0.7 * strength)
+            elif node.get("a") == 0 and _is_numbers(node.get("k")) and len(node["k"]) <= 3:  # valor fijo
+                jitter(node["k"], 0.25 * strength)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(data)
+    if not changed[0]:
+        raise StickerError("nothing_to_destroy")
+    return data
