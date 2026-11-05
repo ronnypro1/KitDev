@@ -129,12 +129,12 @@ async def _destroy(client, message):
     await message.delete()
 
 
-@cmd("destroy", "Destruye un sticker animado (lo desordena)")
+@cmd("destroy", "Desordena un sticker animado")
 async def destroy(client, message):
     await _destroy(client, message)
 
 
-@cmd("destruir", "Destruye un sticker animado (lo desordena)")
+@cmd("destruir", "Desordena un sticker animado")
 async def destruir(client, message):
     await _destroy(client, message)
 
@@ -142,7 +142,7 @@ async def destruir(client, message):
 # ---------- .tiny y .tosticker ----------
 
 
-@cmd("tiny", "Crea un sticker pequeño a partir de un sticker, foto, GIF o video")
+@cmd("tiny", "Crea un sticker pequeño")
 async def tiny(client, message):
     reply = message.reply_to_message
     info = _classify(reply)
@@ -161,7 +161,7 @@ async def tiny(client, message):
     await message.delete()
 
 
-@cmd("tosticker", "Convierte una foto o video en sticker y lo envía (sin agregarlo a tu paquete)")
+@cmd("tosticker", "Foto o video a sticker, sin guardar")
 async def tosticker(client, message):
     reply = message.reply_to_message
     info = _classify(reply)
@@ -214,12 +214,12 @@ async def _toimg(client, message):
     await message.delete()
 
 
-@cmd("toimg", "Convierte un sticker a imagen PNG o a GIF")
+@cmd("toimg", "Sticker a imagen PNG o GIF")
 async def toimg(client, message):
     await _toimg(client, message)
 
 
-@cmd("getsticker", "Convierte un sticker a imagen PNG o a GIF")
+@cmd("getsticker", "Sticker a imagen PNG o GIF")
 async def getsticker(client, message):
     await _toimg(client, message)
 
@@ -351,7 +351,7 @@ async def _kang_emojis(client, message, found):
     await message.edit_text(text, link_preview_options=NO_PREVIEW)
 
 
-@cmd("kang", "Agrega un sticker, foto, video o emojis premium a tu paquete de stickers")
+@cmd("kang", "Agrega a tu paquete (o roba emojis premium)")
 async def kang(client, message):
     reply = message.reply_to_message
     emoji, number, as_emoji = _parse_args(message)
@@ -402,7 +402,7 @@ def _type_name(sticker):
     return t(f"stk.t_{_kind_of(sticker)}")
 
 
-@cmd("stickerinfo", "Muestra los datos de un sticker")
+@cmd("stickerinfo", "Datos de un sticker")
 async def stickerinfo(client, message):
     reply = message.reply_to_message
     if reply is None or not reply.sticker:
@@ -446,7 +446,7 @@ async def stickerinfo(client, message):
 # ---------- .packinfo y .mypacks ----------
 
 
-@cmd("packinfo", "Muestra la información de un paquete de stickers")
+@cmd("packinfo", "Información de un paquete")
 async def packinfo(client, message):
     reply = message.reply_to_message
     if len(message.command) > 1:
@@ -472,7 +472,7 @@ async def packinfo(client, message):
     await message.edit_text(f"{text}\n{link}", link_preview_options=NO_PREVIEW)
 
 
-@cmd("mypacks", "Muestra tus paquetes de stickers con botones por tipo")
+@cmd("mypacks", "Tus paquetes, con botones por tipo")
 async def mypacks(client, message):
     sets = await stickerpacks.my_sets(client)
     text, rows = stickerpacks.menu_card(sets)
@@ -517,7 +517,7 @@ async def _own_pack(client, message):
     return sticker, info
 
 
-@cmd("delsticker", "Quita de tu paquete el sticker al que respondes")
+@cmd("delsticker", "Quita un sticker de tu paquete")
 async def delsticker(client, message):
     if message.reply_to_message is None or not message.reply_to_message.sticker:
         await message.edit_text(t("stickers.need_sticker"))
@@ -533,7 +533,7 @@ async def delsticker(client, message):
     await message.edit_text(t("stk.removed", title=html.escape(info["title"])))
 
 
-@cmd("stickername", "Renombra tu paquete (responde a un sticker del paquete)")
+@cmd("stickername", "Renombra tu paquete")
 async def stickername(client, message):
     title = " ".join(message.command[1:]).strip()
     if message.reply_to_message is None or not message.reply_to_message.sticker or not title:
