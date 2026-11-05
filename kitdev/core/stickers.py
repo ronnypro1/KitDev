@@ -7,11 +7,15 @@ import gzip
 import json
 import os
 import random
+import importlib.util
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
 SIZE = 512  # lado de un sticker
+EMOJI_SIZE = 100  # lado de un emoji personalizado
+MAX_EMOJI = 128 * 1024
 TINY_RATIO = 0.33  # tamaño del contenido de un sticker "tiny" respecto al lienzo
 MAX_STATIC = 512 * 1024  # bytes
 MAX_VIDEO = 256 * 1024
@@ -37,8 +41,10 @@ def new_workdir():
 # ---------- imágenes (WEBP) ----------
 
 
-def static_webp(src, dst, tiny=False):
-    """Imagen -> sticker WEBP de 512 px (o 512x512 con la imagen pequeña en el centro si tiny)."""
+def static_webp(src, dst, tiny=False, size=SIZE, limit=MAX_STATIC, square=False):
+    """Imagen -> sticker WEBP de 512 px (o 512x512 con la imagen pequeña en el centro si tiny).
+
+    Con square=True el lienzo es siempre cuadrado (los emojis son de 100x100 exactos)."""
     try:
         from PIL import Image
     except ImportError as e:
@@ -50,18 +56,32 @@ def static_webp(src, dst, tiny=False):
     except Exception as e:
         raise StickerError("bad_image") from e
     width, height = image.size
-    target = round(SIZE * TINY_RATIO) if tiny else SIZE
+    target = round(size * TINY_RATIO) if tiny else size
     scale = target / max(width, height)
     image = image.resize((max(1, round(width * scale)), max(1, round(height * scale))), Image.LANCZOS)
-    if tiny:
-        canvas = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-        canvas.paste(image, ((SIZE - image.width) // 2, (SIZE - image.height) // 2), image)
+    if tiny or square:
+        canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        canvas.paste(image, ((size - image.width) // 2, (size - image.height) // 2), image)
         image = canvas
     for quality in (95, 85, 70, 55, 40):
         image.save(dst, "WEBP", quality=quality, method=4)
-        if os.path.getsize(dst) <= MAX_STATIC:
+        if os.path.getsize(dst) <= limit:
             return
     raise StickerError("too_big")
+
+
+def webp_to_png(src, dst):
+    """Sticker WEBP -> PNG (conserva la transparencia)."""
+    try:
+        from PIL import Image
+    except ImportError as e:
+        raise StickerError("no_pillow") from e
+    try:
+        image = Image.open(src)
+        image.seek(0)
+        image.convert("RGBA").save(dst, "PNG")
+    except Exception as e:
+        raise StickerError("bad_image") from e
 
 
 # ---------- video (WEBM) ----------
@@ -176,3 +196,54 @@ def lottie_destroy(data, rng=None, strength=1.0):
     if not changed[0]:
         raise StickerError("nothing_to_destroy")
     return data
+
+
+# ---------- a GIF ----------
+
+
+def has_lottie():
+    return importlib.util.find_spec("lottie") is not None and importlib.util.find_spec("cairosvg") is not None
+
+
+async def _run(*args, timeout=90):
+    proc = await asyncio.create_subprocess_exec(
+        *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+    )
+    try:
+        _, err = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        raise StickerError("timeout")
+    lines = err.decode(errors="replace").strip().splitlines()
+    return proc.returncode, (lines[-1][:150] if lines else "")
+
+
+async def video_to_gif(src, dst):
+    """Sticker de video (WEBM) -> GIF, con transparencia."""
+    if not has_ffmpeg():
+        raise StickerError("no_ffmpeg")
+    vf = (
+        "fps=20,scale=512:-1:flags=lanczos,split[a][b];[a]palettegen=reserve_transparent=1[p];"
+        "[b][p]paletteuse=alpha_threshold=128"
+    )
+    # El decodificador por defecto de VP9 descarta la transparencia: se prueba primero libvpx
+    for decoder in (["-c:v", "libvpx-vp9"], []):
+        code, err = await _run("ffmpeg", "-y", "-v", "error", *decoder, "-i", str(src), "-vf", vf, "-loop", "0", str(dst))
+        if code == 0 and os.path.exists(dst):
+            return
+    raise StickerError("ffmpeg:" + err)
+
+
+async def tgs_to_gif(src, dst):
+    """Sticker animado (TGS) -> GIF. Necesita los paquetes lottie y cairosvg."""
+    if not has_lottie():
+        raise StickerError("no_lottie")
+    script = (
+        "import sys\n"
+        "from lottie.importers.core import import_tgs\n"
+        "from lottie.exporters.gif import export_gif\n"
+        "export_gif(import_tgs(sys.argv[1]), sys.argv[2])\n"
+    )
+    code, err = await _run(sys.executable, "-c", script, str(src), str(dst), timeout=120)
+    if code != 0 or not os.path.exists(dst):
+        raise StickerError("lottie:" + err)

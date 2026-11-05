@@ -21,7 +21,7 @@ from pyrogram.types import (
 
 from kitdev import plugins as plugins_package
 from kitdev.config import API_HASH, API_ID, PREFIX
-from kitdev.core import loader, pmpermit, settings, state
+from kitdev.core import loader, pmpermit, settings, state, stickerpacks
 from kitdev.core.assistant import (
     enable_inline,
     get_assistant,
@@ -302,6 +302,9 @@ async def _on_inline(client, inline_query):
     if inline_query.query.strip().startswith(pmpermit.QUERY + " "):
         await pmpermit.on_inline(inline_query)
         return
+    if inline_query.query.strip().startswith(stickerpacks.QUERY + " "):
+        await stickerpacks.on_inline(inline_query)
+        return
     allowed = (
         inline_query.from_user.id == _owner_id
         and inline_query.query.strip() == "help"
@@ -433,6 +436,7 @@ async def start_bot(client):
     bot.add_handler(CallbackQueryHandler(_on_help, filters.regex(r"^help:")))
     register_welcome(bot, client, _owner_id, username)
     pmpermit.register(bot, client, _owner_id, username)
+    stickerpacks.register(bot, client, _owner_id, username)
     try:
         await bot.start()
     except Exception as e:
