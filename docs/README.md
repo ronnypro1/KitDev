@@ -16,6 +16,8 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [Info](info.md) | Información pública de un usuario con `.info` |
 | [Emojis premium](emojis-premium.md) | Emojis personalizados con respaldo normal |
 | [Modo dev](modo-dev.md) | Clave, base de datos y comandos de administración |
+| [Stickers](stickers.md) | `.kang`, `.tiny`, `.toimg`, `.mypacks` con botones, `.stickerinfo` y más |
+| [Addons](addons.md) | Instalar addons con `.install` o desde el canal oficial, y el addon `.type` |
 | [Plugins y estructura](plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |
 | [Solución de problemas](solucion-de-problemas.md) | Errores comunes y cómo arreglarlos |
 
