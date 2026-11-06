@@ -25,7 +25,7 @@ ADDONS=true
 ```
 
 - Se sincroniza poco después de arrancar y luego cada 6 horas. `.addons sync` lo hace ahora mismo.
-- Cada archivo pasa por la misma **revisión de seguridad** que `.install`. Si encuentra avisos, no lo instala y te dice por qué; si confías, instálalo a mano con `.install force`.
+- Cada archivo pasa por la misma **revisión de seguridad** que `.install`. Los avisos **altos** (`eval`, `os.system`, leer la sesión…) bloquean la instalación y te dicen por qué; los **medios** (usar internet, leer variables de entorno) se aceptan y se anotan en la consola, porque el archivo viene del canal oficial. Con `.install` a mano, cualquier aviso pide `.install force`.
 - Se omiten los que usan el nombre de un plugin incluido, repiten comandos que ya existen, pesan demasiado o fallan al cargar. Si falla una actualización, se conserva la versión que ya funcionaba.
 - Un addon que instalaste **a mano** con `.install` no se toca.
 - Si quitas con `.uninstall` uno que vino del canal, **no vuelve solo**. Para traerlo de nuevo: `.addons install nombre`.
@@ -59,9 +59,40 @@ Escribe un texto como una máquina de escribir: edita tu mensaje y va añadiendo
 
 Su código está en [`kitdev/addons/typewriter.py`](../kitdev/addons/typewriter.py).
 
+### `quote`: `.q`
+
+Cita mensajes como un sticker, con la API de [LyoSU/quote-api](https://github.com/LyoSU/quote-api).
+
+```text
+.q            responde a un mensaje y lo cita
+.q 3          cita 3 mensajes seguidos, desde el que respondes (máx. 10)
+.q #1b1429    cambia el fondo (también #111/#333, random o un color como blue)
+.q r          incluye el mensaje al que respondía el citado
+```
+
+`.quote` hace lo mismo. Respeta nombres, estilos (negrita, cursiva, enlaces…), emojis premium y el emoji de estado. Un mensaje sin texto sale con una etiqueta (📷 Foto, 🎬 Video…); en esta versión **no** se dibujan las fotos ni los stickers dentro de la cita. El avatar se toma de la foto pública de quien tenga username; si no, la API dibuja su inicial.
+
+**API.** Por defecto usa la instancia pública de LyoSU, `https://quote.yuri.ly/quote/generate`: no garantiza estabilidad y limita a 20 peticiones por 55 segundos por IP. Si prefieres tu propia API, cambia la URL con:
+
+```text
+.setdb QuoteApi http://localhost:3000/generate
+```
+
+(`.deldb QuoteApi` vuelve a la pública.) Para tenerla local hay que clonar y arrancar quote-api (Node 22 o más):
+
+```bash
+git clone https://github.com/LyoSU/quote-api.git
+cd quote-api
+npm install
+BOT_TOKEN=<token de cualquier bot> node index.js   # o con pm2 / Docker
+```
+
+El `BOT_TOKEN` lo usa la API para dibujar los emojis premium. KitDev nunca envía ningún token a la API.
+
 ## Publicar un addon (para el dev)
 
 1. Escribe el addon como un plugin normal (`@cmd(...)`, ver [Plugins](plugins.md)), con la ruta en la primera línea (`# kitdev/addons/nombre.py`).
 2. El nombre del archivo es el del addon: minúsculas, números y `_` (máximo 32). Un addon por archivo.
 3. Súbelo al canal como documento. Evita lo que la revisión marca (`eval`, `subprocess`, `os.system`…) o el addon se omitirá en los userbots.
-4. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.
+4. Para que `.help nombre` explique el addon, define `ADDON_HELP`: un texto o un dict por idioma (`{"es": "...", "en": "..."}`), con `{prefix}` donde va el prefijo y HTML simple (`<code>`). Se muestra bajo el título, antes de la lista de comandos, y debe caber en unos 700 caracteres.
+5. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.

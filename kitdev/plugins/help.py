@@ -3,6 +3,7 @@
 import html
 
 from kitdev.config import PREFIX
+from kitdev.core import loader
 from kitdev.core.decorators import HELP, PLUGINS, cmd
 from kitdev.core.i18n import lookup, t
 from kitdev.core.inline import send_help
@@ -25,7 +26,7 @@ def plugin_text(name):
     commands = sorted(info["commands"].items())
     icon = "📦" if info["kind"] == "plugin" else "🧩"
     lines = [t("help.header", icon=icon, name=html.escape(name), count=len(commands)), ""]
-    note = lookup(f"plugin.{name}", prefix=PREFIX) if info["kind"] == "plugin" else None
+    note = loader.help_note(name, info["kind"], PREFIX)
     if note:
         lines += [note, ""]
     for command, desc in commands:

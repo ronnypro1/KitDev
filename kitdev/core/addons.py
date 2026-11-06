@@ -4,7 +4,8 @@
 
 Si está activado (`.setdb Addons true` o `ADDONS=true` en el .env), KitDev lee el canal
 público de addons, instala los archivos .py nuevos y actualiza los que cambiaron. Cada archivo
-pasa por la misma revisión de seguridad que `.install`.
+pasa por la misma revisión de seguridad que `.install`: los avisos altos lo bloquean y los
+medios (uso de red, variables de entorno) se aceptan y se anotan, porque viene del canal oficial.
 """
 
 import asyncio
@@ -125,8 +126,12 @@ async def _install_one(client, name, message):
     taken = [c for c in result["commands"] if c in HELP and c not in own]
     if taken:
         return "skip", ("taken", ", ".join(taken))
-    if result["findings"]:
+    high = [f for f in result["findings"] if f[0] == "high"]
+    if high:
         return "skip", ("review", None)
+    medium = result["findings"]
+    if medium:  # red, variables de entorno…: se aceptan porque el addon viene del canal oficial
+        log.info("Addons: %s tiene %d aviso(s) medio(s) de la revisión (aceptados por venir del canal oficial)", name, len(medium))
 
     updating = path.exists()
     old_source = path.read_text(encoding="utf-8") if updating else None
