@@ -89,6 +89,8 @@ BOT_TOKEN=<token de cualquier bot> node index.js   # o con pm2 / Docker
 
 El `BOT_TOKEN` lo usa la API para dibujar los emojis premium. KitDev nunca envía ningún token a la API.
 
+**Si sale «method not found»:** la API toma el método del final de la URL y solo reconoce `generate`. El addon prueba solo las dos formas habituales (`…/generate` y `…/quote/generate`) y recuerda la que funciona; si ninguna sirve, el mensaje muestra las URL que probó. Mira la tuya con `.getdb QuoteApi` y, si ya no necesitas una propia, `.deldb QuoteApi`.
+
 ## Publicar un addon (para el dev)
 
 1. Escribe el addon como un plugin normal (`@cmd(...)`, ver [Plugins](plugins.md)), con la ruta en la primera línea (`# kitdev/addons/nombre.py`).
