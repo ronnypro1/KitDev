@@ -59,6 +59,32 @@ Escribe un texto como una máquina de escribir: edita tu mensaje y va añadiendo
 
 Su código está en [`kitdev/addons/typewriter.py`](../kitdev/addons/typewriter.py).
 
+### `fakeaction`: acciones falsas en el chat
+
+Muestra arriba del chat «escribiendo…», «enviando una foto…», «grabando un audio…», etc., mientras no haces nada de eso. El comando se borra solo.
+
+```text
+.ftyping 30      escribiendo… durante 30 segundos (también 30s o 2m; por defecto 10, máx. 10 min)
+.fstop           detiene la acción de ese chat
+```
+
+| Comando | Acción que se ve |
+| --- | --- |
+| `.ftyping` | Escribiendo… |
+| `.fphoto` | Enviando una foto… |
+| `.fvideo` | Enviando un video… |
+| `.frecvideo` | Grabando un video… |
+| `.frecaudio` | Grabando un audio… |
+| `.fsendaudio` | Enviando un audio… |
+| `.fdocument` | Enviando un archivo… |
+| `.fround` | Grabando un video redondo… |
+| `.fgame` | Jugando… |
+| `.fsticker` | Eligiendo un sticker… |
+| `.flocation` | Eligiendo una ubicación… |
+| `.fcontact` | Eligiendo un contacto… |
+
+Todos aceptan la duración (`.fphoto 45`, `.fgame 2m`). Solo hay una acción por chat: usar otra reemplaza a la anterior, y cada chat tiene la suya. Funciona en grupos y en privados. Telegram solo muestra la acción unos 5 segundos, así que KitDev la repite cada 4 hasta que se acaba el tiempo.
+
 ### `quote`: `.q`
 
 Cita mensajes como un sticker, con la API de [LyoSU/quote-api](https://github.com/LyoSU/quote-api).
