@@ -611,5 +611,6 @@
   "stk.sticker_no_pack": "That sticker doesn't belong to any pack.",
   "stk.list_line": "• <a href=\"{link}\">{title}</a> ({n})",
   "stk.sticker_info": "🏷 <b>Type:</b> {type}\n😀 <b>Emoji:</b> {emoji}\n📦 <b>Pack:</b> {pack}\n🆔 <b>ID:</b> <code>{id}</code>\n🔑 <b>Unique ID:</b> <code>{uid}</code>\n📐 <b>Size:</b> {width}×{height} · {size} KB\n📄 <b>Format:</b> {mime}{extra}",
-  "stk.info_custom": "🧩 <b>Premium emoji ID:</b> <code>{cid}</code>"
+  "stk.info_custom": "🧩 <b>Premium emoji ID:</b> <code>{cid}</code>",
+  "help.overview": "📚 <b>KitDev help</b> · {commands} commands\n\n📦 <b>Plugins</b> ({plugins}): {plugin_list}\n\n🧩 <b>Addons</b> ({addons}): {addon_list}\n\nUse <code>{prefix}help name</code> to see one's commands."
 }

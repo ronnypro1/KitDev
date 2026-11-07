@@ -33,6 +33,9 @@ def plugin_text(name):
         if info["kind"] == "plugin":
             desc = lookup(f"cmd.{command}", desc, prefix=PREFIX)
         lines.append(f"• <code>{PREFIX}{html.escape(command)}</code> — {html.escape(desc)}")
+    credit = loader.help_credit(name, info["kind"])
+    if credit:
+        lines += ["", credit]
     return "\n".join(lines)[:4000]
 
 
@@ -50,8 +53,21 @@ async def help_cmd(client, message):
         return
     if await send_help(client, message):
         return
-    lines = [
-        f"<code>{PREFIX}{name}</code> - {html.escape(desc)}"
-        for name, desc in sorted(HELP.items())
-    ]
-    await message.edit_text("<b>Comandos de KitDev</b>\n\n" + "\n".join(lines))
+    # Sin el asistente no hay menú: se muestra un resumen que siempre cabe en un mensaje
+    def names(kind):
+        found = sorted(n for n, info in PLUGINS.items() if info["kind"] == kind)
+        return found, ", ".join(f"<code>{html.escape(n)}</code>" for n in found) or t("none")
+
+    plugins, plugin_list = names("plugin")
+    addons, addon_list = names("addon")
+    await message.edit_text(
+        t(
+            "help.overview",
+            plugins=len(plugins),
+            plugin_list=plugin_list,
+            addons=len(addons),
+            addon_list=addon_list,
+            commands=len(HELP),
+            prefix=PREFIX,
+        )
+    )

@@ -611,5 +611,6 @@
   "stk.sticker_no_pack": "Ese sticker no pertenece a ningún paquete.",
   "stk.list_line": "• <a href=\"{link}\">{title}</a> ({n})",
   "stk.sticker_info": "🏷 <b>Tipo:</b> {type}\n😀 <b>Emoji:</b> {emoji}\n📦 <b>Paquete:</b> {pack}\n🆔 <b>ID:</b> <code>{id}</code>\n🔑 <b>ID único:</b> <code>{uid}</code>\n📐 <b>Tamaño:</b> {width}×{height} · {size} KB\n📄 <b>Formato:</b> {mime}{extra}",
-  "stk.info_custom": "🧩 <b>ID de emoji premium:</b> <code>{cid}</code>"
+  "stk.info_custom": "🧩 <b>ID de emoji premium:</b> <code>{cid}</code>",
+  "help.overview": "📚 <b>Ayuda de KitDev</b> · {commands} comandos\n\n📦 <b>Plugins</b> ({plugins}): {plugin_list}\n\n🧩 <b>Addons</b> ({addons}): {addon_list}\n\nUsa <code>{prefix}help nombre</code> para ver los comandos de uno."
 }
