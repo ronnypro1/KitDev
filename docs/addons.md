@@ -123,4 +123,5 @@ El `BOT_TOKEN` lo usa la API para dibujar los emojis premium. KitDev nunca enví
 2. El nombre del archivo es el del addon: minúsculas, números y `_` (máximo 32). Un addon por archivo.
 3. Súbelo al canal como documento. Evita lo que la revisión marca (`eval`, `subprocess`, `os.system`…) o el addon se omitirá en los userbots.
 4. Para que `.help nombre` explique el addon, define `ADDON_HELP`: un texto o un dict por idioma (`{"es": "...", "en": "..."}`), con `{prefix}` donde va el prefijo y HTML simple (`<code>`). Se muestra bajo el título, antes de la lista de comandos, y debe caber en unos 700 caracteres.
-5. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.
+5. Los addons oficiales llevan la firma `ADDON_CREDIT = "© @kitDev_userbot"` (canal oficial: [@kitDev_userbot](https://t.me/kitDev_userbot)). Si defines `ADDON_CREDIT`, `.help nombre` la muestra al pie de la ayuda del addon. Los plugins incluidos muestran la misma firma del proyecto al pie de su ayuda.
+6. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.

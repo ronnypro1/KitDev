@@ -100,3 +100,18 @@ def help_note(name, kind, prefix):
 
         text = html.escape(re.sub(r"<[^>]+>", "", text))[: MAX_NOTE - 1] + "…"
     return text
+
+
+CREDIT = "© @kitDev_userbot"  # firma del proyecto: canal oficial https://t.me/kitDev_userbot
+
+
+def help_credit(name, kind):
+    """Firma al pie de la ayuda: la del proyecto en los plugins incluidos y ADDON_CREDIT en un addon."""
+    import html
+
+    if kind == "plugin":
+        return html.escape(CREDIT)
+    credit = getattr(sys.modules.get(f"{ADDON_PREFIX}{name}"), "ADDON_CREDIT", None)
+    if not isinstance(credit, str) or not credit.strip():
+        return None
+    return html.escape(credit.strip().splitlines()[0][:60])
