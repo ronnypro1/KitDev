@@ -106,12 +106,21 @@ CREDIT = "© @kitDev_userbot"  # firma del proyecto: canal oficial https://t.me/
 
 
 def help_credit(name, kind):
-    """Firma al pie de la ayuda: la del proyecto en los plugins incluidos y ADDON_CREDIT en un addon."""
+    """Firma al pie de la ayuda.
+
+    Plugins incluidos: la del proyecto. Addons: su ADDON_CREDIT; y si no la define pero viene del
+    canal oficial (no instalado a mano), también la del proyecto.
+    """
     import html
 
     if kind == "plugin":
         return html.escape(CREDIT)
     credit = getattr(sys.modules.get(f"{ADDON_PREFIX}{name}"), "ADDON_CREDIT", None)
-    if not isinstance(credit, str) or not credit.strip():
-        return None
-    return html.escape(credit.strip().splitlines()[0][:60])
+    if isinstance(credit, str) and credit.strip():
+        return html.escape(credit.strip().splitlines()[0][:60])
+    from kitdev.core import state
+
+    tracked = state.load().get("addons_channel", {}).get(name)
+    if tracked and not tracked.get("removed"):
+        return html.escape(CREDIT)  # es un addon del canal oficial
+    return None

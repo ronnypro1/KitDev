@@ -116,7 +116,7 @@ def _detail(kind, name, sent=False):
     info = PLUGINS.get(name)
     if not info or info["kind"] != kind:
         return (
-            t("help.gone"),
+            t("help.gone_addon" if kind == "addon" else "help.gone"),
             InlineKeyboardMarkup([[_button(t("help.back"), f"help:list:{kind}:0")]]),
         )
     commands = sorted(info["commands"].items())
@@ -165,7 +165,7 @@ def _detail(kind, name, sent=False):
     else:
         page = _names(kind).index(name) // PER_PAGE
         rows = [
-            [_button(t("help.send_btn"), f"help:send:{kind}:{name}")],
+            [_button(t("help.send_addon_btn" if kind == "addon" else "help.send_btn"), f"help:send:{kind}:{name}")],
             [_button(t("help.back"), f"help:list:{kind}:{page}")],
         ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
