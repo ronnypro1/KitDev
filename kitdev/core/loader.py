@@ -70,3 +70,33 @@ def unload_addon(name):
     forget(module_name)
     sys.modules.pop(module_name, None)
     FAILED.pop(f"addon {name}", None)
+
+
+MAX_NOTE = 700  # la explicación debe caber en el pie de foto del menú de ayuda
+
+
+def help_note(name, kind, prefix):
+    """Explicación que sale bajo el título en la ayuda.
+
+    Los plugins incluidos la traen en los textos (plugin.<nombre>). Un addon la define en una
+    variable ADDON_HELP: un texto o un dict por idioma, {"es": "...", "en": "..."}, con {prefix}
+    donde va el prefijo de comandos.
+    """
+    if kind == "plugin":
+        from kitdev.core.i18n import lookup
+
+        return lookup(f"plugin.{name}", prefix=prefix)
+    text = getattr(sys.modules.get(f"{ADDON_PREFIX}{name}"), "ADDON_HELP", None)
+    if isinstance(text, dict):
+        from kitdev.core import settings
+
+        text = text.get(settings.get("lang")) or text.get("es") or next(iter(text.values()), None)
+    if not isinstance(text, str) or not text.strip():
+        return None
+    text = text.strip().replace("{prefix}", prefix)
+    if len(text) > MAX_NOTE:  # recortar con etiquetas HTML rompería el mensaje: se envía sin formato
+        import html
+        import re
+
+        text = html.escape(re.sub(r"<[^>]+>", "", text))[: MAX_NOTE - 1] + "…"
+    return text

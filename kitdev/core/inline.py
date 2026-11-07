@@ -125,7 +125,7 @@ def _detail(kind, name, sent=False):
     lines = [header]
     used = len(header)
     # Los plugins incluidos pueden traer explicación y descripciones traducidas (plugin.* y cmd.*)
-    note = lookup(f"plugin.{name}", prefix=PREFIX) if kind == "plugin" else None
+    note = loader.help_note(name, kind, PREFIX)
     if note:
         lines.append(note + "\n")
         used += len(note) + 2
