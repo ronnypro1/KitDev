@@ -12,7 +12,7 @@ from pyrogram.errors import RPCError
 from pyrogram.handlers import ChatMemberUpdatedHandler, MessageHandler
 
 from kitdev.config import PREFIX
-from kitdev.core import gban
+from kitdev.core import gban, inline
 from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS, cmd
 from kitdev.core.errors import safe
@@ -72,7 +72,29 @@ async def _progress(message, text):
 # ---------- comandos ----------
 
 
-@cmd("gban", f"Banea a un usuario de todos tus grupos: {PREFIX}gban [@usuario|ID] [motivo]")
+async def _apply(client, user, reason, update):
+    """Banea de verdad: guarda en la lista y banea en todos los grupos. Devuelve el texto final."""
+    gban.add(user.id, _name(user), reason)
+    mention = _mention(user.id, _name(user))
+    groups = await gban.admin_groups(client, force=True)
+    if not groups:
+        return t("gban.no_groups", user=mention)
+    stats = Counter()
+    for index, (chat_id, _) in enumerate(groups, 1):
+        stats[await gban.ban_in(client, chat_id, user.id)] += 1
+        if index % 10 == 0 and index < len(groups):
+            await update(t("gban.progress", user=mention, done=index, total=len(groups)))
+        await asyncio.sleep(gban.PAUSE)
+    extra = ""
+    if stats["noperm"] or stats["admin"] or stats["fail"]:
+        extra = "\n" + t("gban.skipped", noperm=stats["noperm"], admin=stats["admin"], fail=stats["fail"])
+    shown = t("admin.reason", reason=html.escape(reason)) if reason else ""
+    text = t("gban.done", user=mention, ok=stats["ok"], total=len(groups)) + (f"\n{shown}" if shown else "") + extra
+    await send_log(client, text, html_text=True)  # queda constancia aunque el mensaje efímero desaparezca
+    return text
+
+
+@cmd("gban", f"Banea a un usuario de todos tus grupos (pide confirmación): {PREFIX}gban [@usuario|ID] [motivo]")
 async def gban_cmd(client, message):
     user, rest = await _resolve(client, message)
     if user is None:
@@ -80,29 +102,37 @@ async def gban_cmd(client, message):
     if user.is_self:
         await message.edit_text(t("admin.not_self"))
         return
+    rest = list(rest)
+    skip_confirm = "-y" in rest  # con -y se banea sin preguntar
+    if skip_confirm:
+        rest.remove("-y")
     reason = " ".join(rest).strip()[:MAX_REASON]
-    gban.add(user.id, _name(user), reason)
     mention = _mention(user.id, _name(user))
-    await message.edit_text(t("gban.working", user=mention))
-    groups = await gban.admin_groups(client, force=True)
-    if not groups:
-        await message.edit_text(t("gban.no_groups", user=mention))
+
+    async def run(update):
+        return await _apply(client, user, reason, update)
+
+    if not skip_confirm:
+        shown = "\n" + t("admin.reason", reason=html.escape(reason)) if reason else ""
+        asked = await inline.ask_confirm(
+            client,
+            message,
+            t("gban.confirm", user=mention, id=user.id, reason=shown),
+            run,
+            yes_label=t("gban.yes_btn"),
+            no_label=t("gban.no_btn"),
+            cancelled_text=t("gban.cancelled", user=mention),
+            working_text=t("gban.working", user=mention),
+        )
+        if not asked:
+            await message.edit_text(t("gban.need_yes", prefix=_prefix(message), cmd=message.command[0]))
         return
-    stats = Counter()
-    for index, (chat_id, _) in enumerate(groups, 1):
-        stats[await gban.ban_in(client, chat_id, user.id)] += 1
-        if index % 10 == 0 and index < len(groups):
-            await _progress(message, t("gban.progress", user=mention, done=index, total=len(groups)))
-        await asyncio.sleep(gban.PAUSE)
-    extra = ""
-    if stats["noperm"] or stats["admin"] or stats["fail"]:
-        extra = "\n" + t("gban.skipped", noperm=stats["noperm"], admin=stats["admin"], fail=stats["fail"])
-    shown = t("admin.reason", reason=html.escape(reason)) if reason else ""
-    await message.edit_text(
-        t("gban.done", user=mention, ok=stats["ok"], total=len(groups))
-        + (f"\n{shown}" if shown else "")
-        + extra
-    )
+
+    async def update(text):
+        await _progress(message, text)
+
+    await message.edit_text(t("gban.working", user=mention))
+    await message.edit_text(await run(update))
 
 
 @cmd("ungban", f"Quita el baneo global y desbanea en tus grupos: {PREFIX}ungban [@usuario|ID]")

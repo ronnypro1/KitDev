@@ -3,6 +3,8 @@
 import html
 import logging
 import re
+import secrets
+import time
 from pathlib import Path
 
 from pyrogram import Client, enums, filters, raw
@@ -14,6 +16,8 @@ from pyrogram.types import (
     InlineQueryResultCachedAnimation,
     InlineQueryResultCachedPhoto,
     InlineQueryResultCachedVideo,
+    InputTextMessageContent,
+    EphemeralMessageParameters,
     InputMediaAnimation,
     InputMediaDocument,
     InputMediaPhoto,
@@ -50,6 +54,11 @@ RICH_LIMIT = 3000  # el mensaje rico admite mucho más texto que un pie de foto
 HELP_RICH = True  # False = vuelve a foto + pie de foto de siempre
 HELP_BOTONES_EN_MENSAJE = True  # True = botones dentro del mensaje rico; False = teclado debajo
 HELP_ANCHO_FILA = 30  # ancho objetivo de cada fila de botones (se rellena con espacios Braille invisibles)
+HELP_EFIMERO = True  # en grupos, el menú lo ve solo el dueño (mensaje efímero; el bot debe ser admin del grupo)
+CONFIRM_QUERY = "confirm"
+CONFIRM_TTL = 300  # segundos que una confirmación pendiente sigue vigente
+GROUP_TYPES = (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP, enums.ChatType.FORUM)
+_confirms = {}  # código -> confirmación pendiente
 _rich_ok = True  # se apaga solo si Telegram rechaza el mensaje rico (se usa foto + pie de foto)
 
 _bot = None
@@ -283,7 +292,7 @@ def _botones_html(markup):
     return "".join(filas), True
 
 
-def _rich(text, markup, media=None):
+def _rich(text, markup, media=None, inside=None):
     """(InputRichMessage, teclado_debajo): imagen/video arriba, texto con tablas y botones dentro del mensaje."""
     arriba, archivos = "", None
     if media and media[1]:
@@ -300,7 +309,7 @@ def _rich(text, markup, media=None):
         archivos = [InputRichMessageMedia(id=_RICH_MEDIA_ID, media=item)]
     cuerpo = arriba + _to_rich_html(text)
     debajo = markup
-    if HELP_BOTONES_EN_MENSAJE:
+    if HELP_BOTONES_EN_MENSAJE if inside is None else inside:
         botones, ok = _botones_html(markup)
         if ok:
             cuerpo += botones
@@ -317,6 +326,68 @@ def _menu_result_rich(text, markup, media):
         input_message_content=InputRichMessageContent(rich),
         reply_markup=debajo,
     )
+
+
+def _ephemeral_id(callback_query):
+    """Id del mensaje efímero del que viene el botón, o None si es un mensaje normal o inline."""
+    message = getattr(callback_query, "message", None)
+    return getattr(message, "ephemeral_message_id", None) if message else None
+
+
+async def _send_ephemeral(message, text, markup, media=None):
+    """Envía un mensaje que solo ve el dueño, en el mismo grupo. False si no se pudo (p. ej. el bot no es admin)."""
+    if not (_bot and message.chat.type in GROUP_TYPES):
+        return False
+    try:
+        rich, below = _rich(text, markup, media)
+        await _bot.send_rich_message(
+            message.chat.id,
+            rich,
+            message_thread_id=getattr(message, "message_thread_id", None),
+            ephemeral_message_parameters=EphemeralMessageParameters(receiver_user_id=_owner_id),
+            reply_markup=below,
+        )
+        return True
+    except Exception as e:
+        log.info("No se pudo enviar el mensaje efímero en %s, se usa el mensaje normal: %s", message.chat.id, e)
+        return False
+
+
+async def _edit_rich(callback_query, rich, markup):
+    """Edita el mensaje de un botón: efímero o inline, ambos con contenido rico."""
+    eph = _ephemeral_id(callback_query)
+    if eph:
+        await _bot.edit_ephemeral_message_text(
+            chat_id=callback_query.message.chat.id,
+            receiver_user_id=callback_query.from_user.id,
+            ephemeral_message_id=eph,
+            rich_message=rich,
+            reply_markup=markup,
+        )
+    else:
+        await callback_query.edit_message_text(rich_message=rich, reply_markup=markup)
+
+
+async def _edit_any(callback_query, text, markup):
+    """Pone `text` (HTML clásico) en el mensaje del botón; rico si se puede y, si no, texto normal."""
+    try:
+        rich, below = _rich(text, markup)
+        await _edit_rich(callback_query, rich, below)
+        return
+    except Exception as e:
+        if getattr(e, "ID", "") == "MESSAGE_NOT_MODIFIED":
+            return
+    eph = _ephemeral_id(callback_query)
+    if eph:
+        await _bot.edit_ephemeral_message_text(
+            chat_id=callback_query.message.chat.id,
+            receiver_user_id=callback_query.from_user.id,
+            ephemeral_message_id=eph,
+            text=text,
+            reply_markup=markup,
+        )
+    else:
+        await callback_query.edit_message_text(text, reply_markup=markup)
 
 
 _edit_error_sent = False
@@ -355,13 +426,16 @@ async def _edit_menu(callback_query, text, markup, with_media=True):
         for attempt in ([media, None] if media else [None]):
             try:
                 rich, debajo = _rich(text, markup, attempt)
-                await callback_query.edit_message_text(rich_message=rich, reply_markup=debajo)
+                await _edit_rich(callback_query, rich, debajo)
                 return
             except Exception as e:
                 if getattr(e, "ID", "") == "MESSAGE_NOT_MODIFIED":
                     return
                 error = e
         await _report_edit_failure(error)
+    if _ephemeral_id(callback_query):
+        await _edit_any(callback_query, text, markup)
+        return
     await _edit_caption(callback_query, text, markup)
 
 
@@ -521,6 +595,9 @@ async def _on_inline(client, inline_query):
     if inline_query.query.strip().startswith(stickerpacks.QUERY + " "):
         await stickerpacks.on_inline(inline_query)
         return
+    if inline_query.query.strip().startswith(CONFIRM_QUERY + " "):
+        await _answer_confirm(inline_query)
+        return
     allowed = (
         inline_query.from_user.id == _owner_id
         and inline_query.query.strip() == "help"
@@ -563,6 +640,112 @@ async def _answer_menu(inline_query, kind, file_id, text, markup, retried=False)
         await inline_query.answer([], cache_time=0)
 
 
+# ---------- confirmaciones con botones ----------
+
+
+def _prune_confirms():
+    limit = time.time() - CONFIRM_TTL
+    for code in [c for c, entry in _confirms.items() if entry["at"] < limit]:
+        _confirms.pop(code, None)
+
+
+async def ask_confirm(client, message, text, on_yes, *, yes_label, no_label, cancelled_text, working_text):
+    """Pregunta Sí/No con botones antes de hacer algo. Devuelve False si no hay asistente (sin botones).
+
+    Si el bot es admin del grupo, la pregunta es un mensaje efímero (solo la ves tú); si no, es un mensaje
+    normal del bot. `on_yes(update)` se ejecuta solo si pulsas Sí; devuelve el texto final y puede llamar a
+    `await update(texto)` para mostrar el progreso. Se borra el mensaje con tu comando.
+    """
+    token, username = await get_assistant(client)
+    if not (_bot and token and username):
+        return False
+    _prune_confirms()
+    code = secrets.token_hex(4)
+    markup = InlineKeyboardMarkup(
+        [[_button(yes_label, f"ok:yes:{code}", GREEN), _button(no_label, f"ok:no:{code}", RED)]]
+    )
+    _confirms[code] = {
+        "text": text,
+        "markup": markup,
+        "on_yes": on_yes,
+        "cancelled": cancelled_text,
+        "working": working_text,
+        "at": time.time(),
+    }
+    try:
+        if not await _send_ephemeral(message, text, markup):
+            results = await client.get_inline_bot_results(username, f"{CONFIRM_QUERY} {code}")
+            if not results.results:
+                raise RuntimeError("el asistente no devolvió la confirmación")
+            await client.send_inline_bot_result(message.chat.id, results.query_id, results.results[0].id)
+        await message.delete()
+        return True
+    except Exception as e:
+        _confirms.pop(code, None)
+        report(e, "confirmación con botones", notify=False)
+        return False
+
+
+async def _answer_confirm(inline_query):
+    parts = inline_query.query.strip().split(maxsplit=1)
+    entry = _confirms.get(parts[1]) if len(parts) == 2 else None
+    if inline_query.from_user.id != _owner_id or not entry:
+        await inline_query.answer([], cache_time=0)
+        return
+    result = None
+    if HELP_RICH and _rich_ok:
+        try:
+            rich, below = _rich(entry["text"], entry["markup"])
+            result = InlineQueryResultArticle(
+                title="KitDev",
+                id="confirm",
+                input_message_content=InputRichMessageContent(rich),
+                reply_markup=below,
+            )
+            await inline_query.answer([result], cache_time=0, is_personal=True)
+            return
+        except Exception as e:
+            log.warning("La confirmación rica falló, se usa texto normal: %s", e)
+    result = InlineQueryResultArticle(
+        title="KitDev",
+        id="confirm",
+        input_message_content=InputTextMessageContent(entry["text"], parse_mode=enums.ParseMode.HTML),
+        reply_markup=entry["markup"],
+    )
+    await inline_query.answer([result], cache_time=0, is_personal=True)
+
+
+@safe("confirmación", reply="alert")
+async def _on_confirm(client, callback_query):
+    if callback_query.from_user.id != _owner_id:
+        await callback_query.answer(t("help.not_yours"), show_alert=True)
+        return
+    _, action, code = callback_query.data.split(":", 2)
+    entry = _confirms.pop(code, None)
+    if not entry or time.time() - entry["at"] > CONFIRM_TTL:
+        await callback_query.answer(t("confirm.expired"), show_alert=True)
+        await _edit_any(callback_query, t("confirm.expired"), None)
+        return
+    await callback_query.answer()
+    if action != "yes":
+        await _edit_any(callback_query, entry["cancelled"], None)
+        return
+    await _edit_any(callback_query, entry["working"], None)
+
+    async def update(text):
+        try:
+            await _edit_any(callback_query, text, None)
+        except Exception as e:
+            log.debug("No pude actualizar el progreso: %s", e)
+
+    try:
+        result = await entry["on_yes"](update)
+    except Exception as e:
+        report(e, "acción confirmada", notify=False)
+        result = t("confirm.error")
+    await _edit_any(callback_query, result, None)
+
+
 @safe("menú de ayuda", reply="alert")
 async def _on_help(client, callback_query):
     if callback_query.from_user.id != _owner_id:
@@ -576,7 +759,11 @@ async def _on_help(client, callback_query):
 
     rich = HELP_RICH and _rich_ok
     if action == "close":
-        await _edit_menu(callback_query, t("help.closed"), None, with_media=False)
+        eph = _ephemeral_id(callback_query)
+        if eph:  # el menú efímero simplemente desaparece
+            await _bot.delete_ephemeral_message(callback_query.message.chat.id, callback_query.from_user.id, eph)
+        else:
+            await _edit_menu(callback_query, t("help.closed"), None, with_media=False)
     elif action == "home":
         await _edit_menu(callback_query, *_home())
     elif action == "list" and kind in ("plugin", "addon"):
@@ -605,6 +792,9 @@ async def send_help(client, message):
         if not file_id:
             return False
         _photo.update(kind=kind, file_id=file_id)
+        if HELP_EFIMERO and await _send_ephemeral(message, *_home(), media=(kind, file_id)):
+            await message.delete()
+            return True
         results = await client.get_inline_bot_results(username, "help")
         if not results.results:
             log.warning("El bot asistente no devolvió el menú; se muestra la ayuda en texto")
@@ -666,6 +856,7 @@ async def start_bot(client):
     )
     bot.add_handler(InlineQueryHandler(_on_inline))
     bot.add_handler(CallbackQueryHandler(_on_help, filters.regex(r"^help:")))
+    bot.add_handler(CallbackQueryHandler(_on_confirm, filters.regex(r"^ok:")))
     register_welcome(bot, client, _owner_id, username)
     pmpermit.register(bot, client, _owner_id, username)
     stickerpacks.register(bot, client, _owner_id, username)

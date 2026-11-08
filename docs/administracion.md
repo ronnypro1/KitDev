@@ -125,10 +125,12 @@ Banea a alguien en **todos los grupos donde eres admin con permiso para banear**
 
 | Comando | Qué hace |
 | --- | --- |
-| `gban [@usuario] [motivo]` | Banea a la persona en todos tus grupos y la agrega a la lista vigilada |
+| `gban [@usuario] [motivo]` | Pregunta con botones **Sí / Cancelar** y, si confirmas, banea a la persona en todos tus grupos y la agrega a la lista vigilada |
 | `ungban [@usuario]` | La quita de la lista y la desbanea en tus grupos |
 | `gbans` | Muestra la lista de baneos globales |
 | `gbansync` | Revisa ahora todos tus grupos y vuelve a banear a quien lo haya perdido |
+
+**Confirmación.** `gban` no banea de inmediato: muestra una pregunta con botones (Sí en verde, Cancelar en rojo). Si el bot asistente es admin del grupo donde escribes el comando, la pregunta es efímera y solo la ves tú; si no, es un mensaje normal del bot y solo tú puedes pulsar los botones. Tu mensaje con el comando se borra, y el resultado final también queda en el grupo de logs. La pregunta vence a los 5 minutos. Sin el asistente no hay botones: agrega `-y` al comando (`.gban @usuario motivo -y`) para banear sin preguntar.
 
 **Cómo se mantiene el ban.** Hay dos mecanismos a la vez:
 

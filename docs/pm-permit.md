@@ -38,6 +38,17 @@ Indica a la persona respondiendo a su mensaje, con su ID o `@usuario` (`.aprobar
 
 Si **tú** escribes primero a alguien, se le acepta solo. Se ignoran bots, mensajes guardados y la cuenta oficial de Telegram.
 
+## Reenviar tus privados
+
+En el mismo menú (`/start` → **Ajustes** → **PM Permit**) hay dos botones más:
+
+- **Reenviar privados: activado/desactivado:** cada mensaje que te escriban al privado se reenvía a un grupo. Lo hace tu cuenta, así se conservan fotos, videos y el nombre de quien escribe. Si un mensaje no se puede reenviar (por ejemplo, contenido protegido), el asistente manda un resumen con el texto.
+- **Destino:** por defecto es el grupo de logs. Con este botón envías el ID de otro grupo (por ejemplo `-1001234567890`) o su `@usuario`, y KitDev comprueba que funcione antes de guardarlo. Con **Usar el grupo de logs** vuelves al grupo por defecto.
+
+Al elegir un grupo, KitDev revisa que tu cuenta esté dentro, que el asistente esté agregado como **administrador** y que pueda escribir (manda un mensaje de prueba). Si falta algo, te dice qué: "agrega el bot al grupo", "hazlo administrador", etc. Si más adelante falla un reenvío (por ejemplo, sacaron al bot), el asistente te avisa en tu chat con él, como máximo una vez por hora.
+
+El reenvío funciona aunque PM Permit esté desactivado.
+
 ## Notas
 
 - Varios mensajes seguidos (por ejemplo un álbum) cuentan como un solo aviso.

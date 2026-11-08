@@ -15,7 +15,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.config import PREFIX
-from kitdev.core import adminbot, antispam, broadcast, emoji, i18n, pmpermit, settings, tz, users
+from kitdev.core import adminbot, antispam, broadcast, emoji, i18n, pmforward, pmpermit, settings, tz, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import explain_user, report, retry_flood, safe
@@ -157,10 +157,19 @@ def _pmp_menu():
                 _btn(t("pmp.limit_btn", limit=limit), "set:pmp:limit"),
                 _btn("➕", "set:pmp:inc"),
             ],
+            [_btn(t("pmf.toggle_btn", state=t("state.on") if settings.get("pmf_enabled") else t("state.off")), "set:pmp:fwd")],
+            [_btn(t("pmf.dest_btn", where=_pmf_where(short=True)), "set:pmp:dest")],
             [_btn(t("preview"), "set:pmp:preview")],
             [_btn(t("back"), "set:home")],
         ]
     )
+
+
+def _pmf_where(short=False):
+    chat = settings.get("pmf_chat")
+    if not chat:
+        return t("pmf.where_log")
+    return str(chat) if short else f"<code>{chat}</code>"
 
 
 def _help_menu():
@@ -208,13 +217,19 @@ def _pm_text():
 
 def _pmp_text():
     on = settings.get("pmp_enabled")
-    return t(
+    status = t(
         "pmp.status",
         state=t("state.on") if on else t("state.off"),
         text=t("custom") if settings.get("pmp_text") else t("default"),
         media=_media_label("pmp_media"),
         limit=settings.get("pmp_limit"),
     )
+    forward = t(
+        "pmf.status",
+        state=t("state.on") if settings.get("pmf_enabled") else t("state.off"),
+        where=_pmf_where(),
+    )
+    return f"{status}\n\n{forward}"
 
 
 def _pmp_prompt():
@@ -527,6 +542,35 @@ async def _save_timezone(message):
     )
 
 
+async def _check_pmf(bot, chat):
+    """Comprueba el destino del reenvío (el elegido o el grupo de logs). Devuelve el aviso de error o None."""
+    userbot = _ctx["userbot"]
+    target = chat or await get_log_chat(userbot)
+    _, error = await pmforward.check_destination(userbot, bot, target, _ctx["username"])
+    return t(f"pmf.err_{error}", bot=_ctx["username"]) if error else None
+
+
+async def _save_pmf_chat(client, message):
+    if not message.text:
+        await message.reply_text(t("send_text"))
+        return
+    chat = pmforward.parse_chat(message.text)
+    if chat is None:
+        await message.reply_text(t("pmf.err_invalid"))  # sigue esperando otro valor
+        return
+    userbot = _ctx["userbot"]
+    chat_id, error = await pmforward.check_destination(userbot, client, chat, _ctx["username"])
+    if error:
+        await message.reply_text(t(f"pmf.err_{error}", bot=_ctx["username"]))  # sigue esperando
+        return
+    settings.put("pmf_chat", chat_id)
+    _reset_wait()
+    await message.reply_text(
+        t("pmf.dest_saved", chat=chat_id),
+        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:pmp")]]),
+    )
+
+
 # ---------- ajustes: PM Bot y Alive ----------
 
 
@@ -630,6 +674,29 @@ async def _pmp(callback_query, action):
     elif action == "preview":
         await _send_pmp_preview(callback_query.message, callback_query.from_user)
         return t("preview_sent")
+    elif action == "fwd":
+        if settings.get("pmf_enabled"):
+            settings.put("pmf_enabled", False)
+            toast = t("pmf.off")
+        else:
+            # Antes de activarlo se comprueba el destino, para avisar ya si algo falta
+            error = await _check_pmf(callback_query._client, settings.get("pmf_chat"))
+            if error:
+                await callback_query.answer(error, show_alert=True)
+                return None
+            settings.put("pmf_enabled", True)
+            toast = t("pmf.on")
+    elif action == "dest":
+        _wait_for("pmf_chat")
+        await _edit(
+            callback_query,
+            t("pmf.dest_prompt", where=_pmf_where()),
+            _prompt_keyboard("set:pmp", "set:pmp:dest_reset", t("pmf.use_log_btn")),
+        )
+        return None
+    elif action == "dest_reset":
+        settings.reset("pmf_chat")
+        toast = t("pmf.dest_reset")
     await _edit(callback_query, _pmp_text(), _pmp_menu())
     return toast
 
@@ -1125,6 +1192,8 @@ async def _on_private(client, message):
             await message.reply_text(t("avatar.as_photo"))
     elif mode == "timezone":
         await _save_timezone(message)
+    elif mode == "pmf_chat":
+        await _save_pmf_chat(client, message)
     elif mode and mode.startswith("emoji:"):
         await _save_emoji(message, mode.split(":", 1)[1])
     elif mode in TEXT_BACK:
