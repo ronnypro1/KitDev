@@ -54,7 +54,6 @@ RICH_LIMIT = 3000  # el mensaje rico admite mucho más texto que un pie de foto
 HELP_RICH = True  # False = vuelve a foto + pie de foto de siempre
 HELP_BOTONES_EN_MENSAJE = True  # True = botones dentro del mensaje rico; False = teclado debajo
 HELP_ANCHO_FILA = 30  # ancho objetivo de cada fila de botones (se rellena con espacios Braille invisibles)
-HELP_EFIMERO = True  # en grupos, el menú lo ve solo el dueño (mensaje efímero; el bot debe ser admin del grupo)
 CONFIRM_QUERY = "confirm"
 CONFIRM_TTL = 300  # segundos que una confirmación pendiente sigue vigente
 GROUP_TYPES = (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP, enums.ChatType.FORUM)
@@ -336,8 +335,8 @@ def _ephemeral_id(callback_query):
 
 async def _send_ephemeral(message, text, markup, media=None):
     """Envía un mensaje que solo ve el dueño, en el mismo grupo. False si no se pudo (p. ej. el bot no es admin)."""
-    if not (_bot and message.chat.type in GROUP_TYPES):
-        return False
+    if not (_bot and settings.get("ephemeral_enabled") and message.chat.type in GROUP_TYPES):
+        return False  # apagado en Ajustes → Help, o chat que no es un grupo
     try:
         rich, below = _rich(text, markup, media)
         await _bot.send_rich_message(
@@ -792,7 +791,7 @@ async def send_help(client, message):
         if not file_id:
             return False
         _photo.update(kind=kind, file_id=file_id)
-        if HELP_EFIMERO and await _send_ephemeral(message, *_home(), media=(kind, file_id)):
+        if await _send_ephemeral(message, *_home(), media=(kind, file_id)):
             await message.delete()
             return True
         results = await client.get_inline_bot_results(username, "help")

@@ -29,6 +29,7 @@ DEFAULTS = {
     "pmp_text": None,
     "pmp_media": None,  # {"type": "photo" | "video" | "animation", "path": "..."}
     "pmp_limit": 3,
+    "ephemeral_enabled": False,  # menú y confirmaciones efímeros (solo los ves tú; el bot debe ser admin del grupo)
     "pmf_enabled": False,  # reenviar los privados que te escriben
     "pmf_chat": None,  # None = grupo de logs; si no, el ID del grupo elegido
 }
