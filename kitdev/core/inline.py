@@ -10,6 +10,7 @@ from pyrogram.handlers import CallbackQueryHandler, InlineQueryHandler
 from pyrogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InlineQueryResultArticle,
     InlineQueryResultCachedAnimation,
     InlineQueryResultCachedPhoto,
     InlineQueryResultCachedVideo,
@@ -17,6 +18,9 @@ from pyrogram.types import (
     InputMediaDocument,
     InputMediaPhoto,
     InputMediaVideo,
+    InputRichMessage,
+    InputRichMessageContent,
+    InputRichMessageMedia,
 )
 
 from kitdev import plugins as plugins_package
@@ -40,6 +44,13 @@ log = logging.getLogger("kitdev")
 
 PER_PAGE = 8
 CAPTION_LIMIT = 1000  # Telegram admite 1024 en el pie de foto; las etiquetas HTML cuentan de más aquí
+RICH_LIMIT = 3000  # el mensaje rico admite mucho más texto que un pie de foto
+
+# Menú de ayuda como mensaje rico (Kurigram ≥ 2.2.25 / Bot API 10.3): imagen arriba, tablas y botones de color.
+HELP_RICH = True  # False = vuelve a foto + pie de foto de siempre
+HELP_BOTONES_EN_MENSAJE = True  # True = botones dentro del mensaje rico; False = teclado debajo
+HELP_ANCHO_FILA = 30  # ancho objetivo de cada fila de botones (se rellena con espacios Braille invisibles)
+_rich_ok = True  # se apaga solo si Telegram rechaza el mensaje rico (se usa foto + pie de foto)
 
 _bot = None
 _userbot = None
@@ -47,6 +58,7 @@ _owner_id = None
 _bot_username = None
 _photo = {}  # media del menú en uso: {"kind": ..., "file_id": ..., "avatar": ...}
 _documents = {}
+_RICH_MEDIA_ID = "menu"
 INVALID_MEDIA = {"PHOTO_INVALID", "DOCUMENT_INVALID", "MEDIA_INVALID", "FILE_ID_INVALID", "WEBDOCUMENT_INVALID"}
 
 
@@ -119,6 +131,7 @@ def _detail(kind, name, sent=False):
             t("help.gone_addon" if kind == "addon" else "help.gone"),
             InlineKeyboardMarkup([[_button(t("help.back"), f"help:list:{kind}:0")]]),
         )
+    limit = _limit()
     commands = sorted(info["commands"].items())
     icon = "📄" if sent else "📦"
     header = t("help.header", icon=icon, name=html.escape(name), count=len(commands)) + "\n"
@@ -141,14 +154,14 @@ def _detail(kind, name, sent=False):
         # Se deja sitio para que los comandos que ya no caben con descripción salgan al menos con su nombre
         rest = " ".join(items[index + 1 :])
         reserve = len(rest) + 1 if rest else 0
-        if used + len(line) + reserve > CAPTION_LIMIT:
+        if used + len(line) + reserve > limit:
             break
         lines.append(line)
         used += len(line) + 1
         described += 1
     names, shown, budget = items[described:], [], used
     for item in names:
-        if budget + len(item) + 1 > CAPTION_LIMIT:
+        if budget + len(item) + 1 > limit:
             break
         shown.append(item)
         budget += len(item) + 1
@@ -169,6 +182,167 @@ def _detail(kind, name, sent=False):
             [_button(t("help.back"), f"help:list:{kind}:{page}")],
         ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+# ---------- mensaje rico (tablas, imagen y botones de color) ----------
+
+# "• <code>.cmd</code> — descripción"  →  fila de tabla [comando | descripción]
+_RE_FILA_CMD = re.compile(r"^• (<code>.+?</code>) — (.+)$")
+# "Plugins ~ 12"  →  fila de tabla [etiqueta | valor]
+_RE_FILA_DATO = re.compile(r"^([^<>~•]+?) ~ (.+)$")
+
+# Color por callback_data: el primer patrón que coincide gana. DANGER rojo, SUCCESS verde, PRIMARY azul.
+_ESTILOS_BOTON = (
+    (re.compile(r"^help:close"), "danger"),
+    (re.compile(r"^help:send"), "success"),
+    (re.compile(r"^help:list:(plugin|addon):\d+$"), "primary"),
+)
+
+
+def _limit():
+    return RICH_LIMIT if HELP_RICH and _rich_ok else CAPTION_LIMIT
+
+
+def _tabla_html(filas, alineacion):
+    izq, der = alineacion
+    celdas = "".join(
+        f'<tr><td align="{izq}" valign="middle">{a}</td><td align="{der}" valign="middle">{b}</td></tr>'
+        for a, b in filas
+    )
+    return f"<table bordered compact>{celdas}</table>"
+
+
+def _to_rich_html(text):
+    """HTML clásico de Telegram → HTML de mensaje rico.
+
+    En el HTML rico un '\n' suelto no es salto de línea: cada bloque va en <p> y cada línea con <br>.
+    Las líneas '• <code>cmd</code> — descripción' y 'Etiqueta ~ valor' se agrupan en tablas.
+    """
+    partes, parrafo, filas, modo = [], [], [], None
+
+    def cerrar_parrafo():
+        if parrafo:
+            partes.append("<p>" + "<br>".join(parrafo) + "</p>")
+            parrafo.clear()
+
+    def cerrar_tabla():
+        if filas:
+            partes.append(_tabla_html(filas, ("left", "left") if modo == "cmd" else ("left", "right")))
+            filas.clear()
+
+    for linea in (text or "").strip("\n").split("\n"):
+        m_cmd, m_dato = _RE_FILA_CMD.match(linea), _RE_FILA_DATO.match(linea)
+        nuevo = "cmd" if m_cmd else "dato" if m_dato else None
+        if nuevo:
+            if modo != nuevo:
+                cerrar_tabla()
+            cerrar_parrafo()
+            modo = nuevo
+            m = m_cmd or m_dato
+            filas.append((m.group(1), m.group(2)))
+        elif not linea.strip():
+            cerrar_tabla()
+            cerrar_parrafo()
+        else:
+            cerrar_tabla()
+            parrafo.append(linea)
+    cerrar_tabla()
+    cerrar_parrafo()
+    return "".join(partes)
+
+
+def _rellenar(texto, ancho):
+    """La API no tiene campo de ancho: se centra el texto con espacios Braille en blanco (U+2800)."""
+    falta = max(0, ancho - len(texto))
+    return "\u2800" * (falta // 2) + texto + "\u2800" * (falta - falta // 2)
+
+
+def _botones_html(markup):
+    """InlineKeyboardMarkup → filas <tg-button-row>. Devuelve (html, True), o ("", False) si hay un botón
+    que no es de callback ni de URL (entonces el teclado va debajo del mensaje)."""
+    if not markup or not getattr(markup, "inline_keyboard", None):
+        return "", True
+    filas = []
+    for fila in markup.inline_keyboard:
+        botones = []
+        for btn in fila:
+            data = btn.callback_data
+            if isinstance(data, bytes):
+                data = data.decode(errors="ignore")
+            estilo = None
+            for patron, nombre in _ESTILOS_BOTON:
+                if data and patron.match(data):
+                    estilo = nombre
+                    break
+            attr = f' style="{estilo}"' if estilo else ""
+            texto = html.escape(_rellenar(btn.text, HELP_ANCHO_FILA // len(fila)), quote=False)
+            if data:
+                botones.append(
+                    f'<tg-button type="callback_data"{attr} data="{html.escape(data, quote=True)}">{texto}</tg-button>'
+                )
+            elif btn.url:
+                botones.append(
+                    f'<tg-button type="url"{attr} url="{html.escape(btn.url, quote=True)}">{texto}</tg-button>'
+                )
+            else:
+                return "", False
+        filas.append('<tg-button-row align="center">' + "".join(botones) + "</tg-button-row>")
+    return "".join(filas), True
+
+
+def _rich(text, markup, media=None):
+    """(InputRichMessage, teclado_debajo): imagen/video arriba, texto con tablas y botones dentro del mensaje."""
+    arriba, archivos = "", None
+    if media and media[1]:
+        kind, file_id = media
+        if kind == "video":
+            arriba = f'<video src="tg://video?id={_RICH_MEDIA_ID}"/>'
+            item = InputMediaVideo(file_id)
+        elif kind == "animation":
+            arriba = f'<video src="tg://video?id={_RICH_MEDIA_ID}"/>'
+            item = InputMediaAnimation(file_id)
+        else:
+            arriba = f'<img src="tg://photo?id={_RICH_MEDIA_ID}"/>'
+            item = InputMediaPhoto(file_id)
+        archivos = [InputRichMessageMedia(id=_RICH_MEDIA_ID, media=item)]
+    cuerpo = arriba + _to_rich_html(text)
+    debajo = markup
+    if HELP_BOTONES_EN_MENSAJE:
+        botones, ok = _botones_html(markup)
+        if ok:
+            cuerpo += botones
+            debajo = None
+    return InputRichMessage(html=cuerpo, media=archivos), debajo
+
+
+def _menu_result_rich(text, markup, media):
+    rich, debajo = _rich(text, markup, media)
+    return InlineQueryResultArticle(
+        title="KitDev",
+        id="help",
+        description=t("help.title").replace("<b>", "").replace("</b>", ""),
+        input_message_content=InputRichMessageContent(rich),
+        reply_markup=debajo,
+    )
+
+
+async def _edit_menu(callback_query, text, markup, with_media=True):
+    """Edita el menú: como mensaje rico si se puede; si no, como pie de foto (menú clásico)."""
+    global _rich_ok
+    if HELP_RICH and _rich_ok:
+        try:
+            media = None
+            if with_media:
+                token, _ = await get_assistant(_userbot)
+                media = await _current_media(token) if token else None
+            rich, debajo = _rich(text, markup, media)
+            await callback_query.edit_message_text(rich_message=rich, reply_markup=debajo)
+            return
+        except Exception as e:
+            if getattr(e, "ID", "") == "MESSAGE_NOT_MODIFIED":
+                return
+            log.warning("Edición rica del menú falló, se prueba como pie de foto: %s", e)
+    await _edit_caption(callback_query, text, markup)
 
 
 # ---------- archivos y fotos ----------
@@ -287,6 +461,22 @@ async def _send_plugin(callback_query, kind, name):
     return None
 
 
+async def _send_plugin_pm(kind, name):
+    """Manda el .py al chat del dueño con el bot asistente. Devuelve un texto (aviso o error)."""
+    token, _ = await get_assistant(_userbot)
+    path = _plugin_path(kind, name)
+    if not token or not path.exists():
+        return t("help.file_fail")
+    file_id = await _document_id(token, kind, name, path)
+    text, _ = _detail(kind, name, sent=True)
+    try:
+        await _bot.send_document(_owner_id, file_id, caption=text)
+    except Exception as e:
+        report(e, "enviar plugin por el asistente", notify=False)
+        return t("help.file_fail")
+    return t("help.sent_pm", name=name, bot=_bot_username)
+
+
 async def _unsend_plugin(callback_query, kind, name):
     """Vuelve de la vista de archivo a la de foto. Devuelve un texto de error o None."""
     token, _ = await get_assistant(_userbot)
@@ -320,18 +510,32 @@ async def _on_inline(client, inline_query):
         await inline_query.answer([], cache_time=0)
         return
     text, markup = _home()
+    await _answer_menu(inline_query, _photo.get("kind", "photo"), file_id, text, markup)
+
+
+async def _answer_menu(inline_query, kind, file_id, text, markup, retried=False):
+    """Responde con el menú: mensaje rico si se puede; si no, foto + pie de foto de siempre."""
+    global _rich_ok
+    if HELP_RICH and _rich_ok:
+        try:
+            result = _menu_result_rich(text, markup, (kind, file_id))
+            await inline_query.answer([result], cache_time=0, is_personal=True)
+            return
+        except Exception as e:
+            if getattr(e, "ID", "") not in INVALID_MEDIA:
+                _rich_ok = False
+                log.warning("Telegram rechazó el menú rico, se usa foto + pie de foto (reinicia para reintentar): %s", e)
     try:
-        result = _menu_result(_photo.get("kind", "photo"), file_id, text, markup)
+        result = _menu_result(kind, file_id, text, markup)
         await inline_query.answer([result], cache_time=0, is_personal=True)
     except Exception as e:
-        if getattr(e, "ID", "") in INVALID_MEDIA:
+        if getattr(e, "ID", "") in INVALID_MEDIA and not retried:
             # El file_id guardado ya no sirve (otro bot, archivo viejo): se sube de nuevo y se reintenta
             try:
                 token, _ = await get_assistant(_userbot)
-                kind, new_id = await _help_file(_userbot, token, force=True)
-                _photo.update(kind=kind, file_id=new_id)
-                result = _menu_result(kind, new_id, text, markup)
-                await inline_query.answer([result], cache_time=0, is_personal=True)
+                new_kind, new_id = await _help_file(_userbot, token, force=True)
+                _photo.update(kind=new_kind, file_id=new_id)
+                await _answer_menu(inline_query, new_kind, new_id, text, markup, retried=True)
                 return
             except Exception as retry_error:
                 e = retry_error
@@ -350,17 +554,19 @@ async def _on_help(client, callback_query):
     arg = parts[2] if len(parts) > 2 else ""
     alert = None
 
+    rich = HELP_RICH and _rich_ok
     if action == "close":
-        await _edit_caption(callback_query, t("help.closed"), None)
+        await _edit_menu(callback_query, t("help.closed"), None, with_media=False)
     elif action == "home":
-        await _edit_caption(callback_query, *_home())
+        await _edit_menu(callback_query, *_home())
     elif action == "list" and kind in ("plugin", "addon"):
-        await _edit_caption(callback_query, *_list(kind, int(arg or 0)))
+        await _edit_menu(callback_query, *_list(kind, int(arg or 0)))
     elif action == "plug" and _valid(kind, arg):
-        await _edit_caption(callback_query, *_detail(kind, arg))
+        await _edit_menu(callback_query, *_detail(kind, arg))
     elif action == "send" and _valid(kind, arg):
-        alert = await _send_plugin(callback_query, kind, arg)
-    elif action == "unsend" and _valid(kind, arg):
+        # Un mensaje rico no puede convertirse en archivo: el .py llega al chat del dueño con el asistente
+        alert = await (_send_plugin_pm(kind, arg) if rich else _send_plugin(callback_query, kind, arg))
+    elif action == "unsend" and _valid(kind, arg) and not rich:
         alert = await _unsend_plugin(callback_query, kind, arg)
 
     if alert:

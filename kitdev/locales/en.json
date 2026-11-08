@@ -614,5 +614,6 @@
   "stk.info_custom": "🧩 <b>Premium emoji ID:</b> <code>{cid}</code>",
   "help.overview": "📚 <b>KitDev help</b> · {commands} commands\n\n📦 <b>Plugins</b> ({plugins}): {plugin_list}\n\n🧩 <b>Addons</b> ({addons}): {addon_list}\n\nUse <code>{prefix}help name</code> to see one's commands.",
   "help.send_addon_btn": "« Send addon »",
-  "help.gone_addon": "That addon is no longer available."
+  "help.gone_addon": "That addon is no longer available.",
+  "help.sent_pm": "📄 {name}.py sent to your chat with @{bot}."
 }
