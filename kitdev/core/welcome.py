@@ -176,13 +176,16 @@ def _help_menu():
     return InlineKeyboardMarkup(
         [
             [_btn(t("help.media_btn"), "set:help:media"), _btn(t("help.delmedia_btn"), "set:help:delmedia")],
+            [_btn(t("eph.toggle_btn", state=t("state.on") if settings.get("ephemeral_enabled") else t("state.off")), "set:help:eph")],
             [_btn(t("back"), "set:home")],
         ]
     )
 
 
 def _help_status():
-    return t("help.settings_status", prefix=PREFIX, media=_media_label("help_media"))
+    status = t("help.settings_status", prefix=PREFIX, media=_media_label("help_media"))
+    ephemeral = t("eph.status", state=t("state.on") if settings.get("ephemeral_enabled") else t("state.off"))
+    return f"{status}\n\n{ephemeral}"
 
 
 def _alive_menu():
@@ -714,6 +717,10 @@ async def _help(callback_query, action):
     if action == "delmedia":
         _drop_media("help_media")
         toast = t("media.deleted")
+    elif action == "eph":
+        on = not settings.get("ephemeral_enabled")
+        settings.put("ephemeral_enabled", on)
+        toast = t("eph.on") if on else t("eph.off")
     await _edit(callback_query, _help_status(), _help_menu())
     return toast
 

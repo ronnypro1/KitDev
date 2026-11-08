@@ -679,5 +679,9 @@
   "pmf.err_bot_cant_write": "@{bot} es administrador pero no puede escribir en ese grupo. Revisa sus permisos.",
   "pmf.runtime_error": "⚠️ No pude reenviar un mensaje privado al destino configurado.\nRevisa que @{bot} siga en el grupo como administrador y que tu cuenta no haya salido.\n\n<code>{error}</code>",
   "pmf.fallback": "📨 <b>{name}</b> (<code>{id}</code>):\n{text}",
-  "pmf.media_only": "[mensaje sin texto]"
+  "pmf.media_only": "[mensaje sin texto]",
+  "eph.toggle_btn": "🙈 Efímero: {state}",
+  "eph.status": "🙈 <b>Mensajes efímeros</b>\n\nEn grupos, el menú de ayuda y las confirmaciones (como la de <code>gban</code>) se envían solo para ti: nadie más los ve. Funciona únicamente en grupos donde el asistente es <b>administrador</b>; en los demás chats se envía el mensaje normal.\n\nEstado: {state}",
+  "eph.on": "Mensajes efímeros activados",
+  "eph.off": "Mensajes efímeros desactivados"
 }

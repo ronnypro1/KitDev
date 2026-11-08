@@ -679,5 +679,9 @@
   "pmf.err_bot_cant_write": "@{bot} is an administrator but can't write in that group. Check its permissions.",
   "pmf.runtime_error": "⚠️ I couldn't forward a private message to the configured destination.\nCheck that @{bot} is still in the group as an administrator and that your account didn't leave.\n\n<code>{error}</code>",
   "pmf.fallback": "📨 <b>{name}</b> (<code>{id}</code>):\n{text}",
-  "pmf.media_only": "[message without text]"
+  "pmf.media_only": "[message without text]",
+  "eph.toggle_btn": "🙈 Ephemeral: {state}",
+  "eph.status": "🙈 <b>Ephemeral messages</b>\n\nIn groups, the help menu and confirmations (like the <code>gban</code> one) are sent only to you: nobody else sees them. It only works in groups where the assistant is an <b>administrator</b>; in other chats the normal message is sent.\n\nState: {state}",
+  "eph.on": "Ephemeral messages enabled",
+  "eph.off": "Ephemeral messages disabled"
 }
