@@ -492,7 +492,7 @@
   "info.day_4": "Vie",
   "info.day_5": "Sáb",
   "info.day_6": "Dom",
-  "help.plugin_not_found": "No hay ningún plugin llamado <code>{name}</code>.\n\nDisponibles: {list}\n\nUsa <code>{prefix}help nombre</code>.",
+  "help.plugin_not_found": "No encontré <code>{name}</code> entre los plugins ni los addons.\n\nDisponibles: {list}\n\nUsa <code>{prefix}help nombre</code>.",
   "settings.help": "🖼 Help",
   "help.media_btn": "🖼 Media",
   "help.delmedia_btn": "🗑 Eliminar media",
@@ -611,5 +611,8 @@
   "stk.sticker_no_pack": "Ese sticker no pertenece a ningún paquete.",
   "stk.list_line": "• <a href=\"{link}\">{title}</a> ({n})",
   "stk.sticker_info": "🏷 <b>Tipo:</b> {type}\n😀 <b>Emoji:</b> {emoji}\n📦 <b>Paquete:</b> {pack}\n🆔 <b>ID:</b> <code>{id}</code>\n🔑 <b>ID único:</b> <code>{uid}</code>\n📐 <b>Tamaño:</b> {width}×{height} · {size} KB\n📄 <b>Formato:</b> {mime}{extra}",
-  "stk.info_custom": "🧩 <b>ID de emoji premium:</b> <code>{cid}</code>"
+  "stk.info_custom": "🧩 <b>ID de emoji premium:</b> <code>{cid}</code>",
+  "help.overview": "📚 <b>Ayuda de KitDev</b> · {commands} comandos\n\n📦 <b>Plugins</b> ({plugins}): {plugin_list}\n\n🧩 <b>Addons</b> ({addons}): {addon_list}\n\nUsa <code>{prefix}help nombre</code> para ver los comandos de uno.",
+  "help.send_addon_btn": "« Enviar addon »",
+  "help.gone_addon": "Ese addon ya no está disponible."
 }

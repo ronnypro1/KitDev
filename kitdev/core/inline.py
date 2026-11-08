@@ -116,7 +116,7 @@ def _detail(kind, name, sent=False):
     info = PLUGINS.get(name)
     if not info or info["kind"] != kind:
         return (
-            t("help.gone"),
+            t("help.gone_addon" if kind == "addon" else "help.gone"),
             InlineKeyboardMarkup([[_button(t("help.back"), f"help:list:{kind}:0")]]),
         )
     commands = sorted(info["commands"].items())
@@ -129,6 +129,9 @@ def _detail(kind, name, sent=False):
     if note:
         lines.append(note + "\n")
         used += len(note) + 2
+    credit = loader.help_credit(name, kind)
+    if credit:
+        used += len(credit) + 3  # se deja sitio para la firma del addon al final
     items = [f"<code>{PREFIX}{html.escape(short)}</code>" for short, _ in commands]
     described = 0
     for index, (command, desc) in enumerate(commands):
@@ -155,11 +158,14 @@ def _detail(kind, name, sent=False):
         lines.append(t("help.more", count=len(names) - len(shown)))
     if sent:
         lines.append(t("help.install_hint", prefix=PREFIX))
+    if credit:
+        lines += ["", credit]
+    if sent:
         rows = [[_button(t("help.back"), f"help:unsend:{kind}:{name}")]]
     else:
         page = _names(kind).index(name) // PER_PAGE
         rows = [
-            [_button(t("help.send_btn"), f"help:send:{kind}:{name}")],
+            [_button(t("help.send_addon_btn" if kind == "addon" else "help.send_btn"), f"help:send:{kind}:{name}")],
             [_button(t("help.back"), f"help:list:{kind}:{page}")],
         ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
