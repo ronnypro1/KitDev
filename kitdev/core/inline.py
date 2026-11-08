@@ -5,7 +5,7 @@ import logging
 import re
 from pathlib import Path
 
-from pyrogram import Client, filters, raw
+from pyrogram import Client, enums, filters, raw
 from pyrogram.handlers import CallbackQueryHandler, InlineQueryHandler
 from pyrogram.types import (
     InlineKeyboardButton,
@@ -65,8 +65,13 @@ INVALID_MEDIA = {"PHOTO_INVALID", "DOCUMENT_INVALID", "MEDIA_INVALID", "FILE_ID_
 # ---------- menús ----------
 
 
-def _button(text, data):
-    return InlineKeyboardButton(text, callback_data=data)
+RED = enums.ButtonStyle.DANGER
+GREEN = enums.ButtonStyle.SUCCESS
+BLUE = enums.ButtonStyle.PRIMARY
+
+
+def _button(text, data, style=enums.ButtonStyle.DEFAULT):
+    return InlineKeyboardButton(text, callback_data=data, style=style)
 
 
 def _names(kind):
@@ -90,9 +95,9 @@ def _home():
     last = []
     if _bot_username:
         last.append(InlineKeyboardButton(t("menu.settings"), url=f"https://t.me/{_bot_username}"))
-    last.append(_button(t("help.close_btn"), "help:close"))
+    last.append(_button(t("help.close_btn"), "help:close", RED))
     rows = [
-        [_button("📦 Plugins", "help:list:plugin:0"), _button("🧩 Addons", "help:list:addon:0")],
+        [_button("📦 Plugins", "help:list:plugin:0", GREEN), _button("🧩 Addons", "help:list:addon:0", GREEN)],
         last,
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
@@ -114,13 +119,13 @@ def _list(kind, page):
     if pages > 1:
         rows.append(
             [
-                _button(t("help.prev"), f"help:list:{kind}:{page - 1}"),
-                _button(t("help.back"), "help:home"),
-                _button(t("help.next"), f"help:list:{kind}:{page + 1}"),
+                _button(t("help.prev"), f"help:list:{kind}:{page - 1}", BLUE),
+                _button(t("help.back"), "help:home", RED),
+                _button(t("help.next"), f"help:list:{kind}:{page + 1}", BLUE),
             ]
         )
     else:
-        rows.append([_button(t("help.back"), "help:home")])
+        rows.append([_button(t("help.back"), "help:home", RED)])
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -129,7 +134,7 @@ def _detail(kind, name, sent=False):
     if not info or info["kind"] != kind:
         return (
             t("help.gone_addon" if kind == "addon" else "help.gone"),
-            InlineKeyboardMarkup([[_button(t("help.back"), f"help:list:{kind}:0")]]),
+            InlineKeyboardMarkup([[_button(t("help.back"), f"help:list:{kind}:0", RED)]]),
         )
     limit = _limit()
     commands = sorted(info["commands"].items())
@@ -174,12 +179,12 @@ def _detail(kind, name, sent=False):
     if credit:
         lines += ["", credit]
     if sent:
-        rows = [[_button(t("help.back"), f"help:unsend:{kind}:{name}")]]
+        rows = [[_button(t("help.back"), f"help:unsend:{kind}:{name}", RED)]]
     else:
         page = _names(kind).index(name) // PER_PAGE
         rows = [
-            [_button(t("help.send_addon_btn" if kind == "addon" else "help.send_btn"), f"help:send:{kind}:{name}")],
-            [_button(t("help.back"), f"help:list:{kind}:{page}")],
+            [_button(t("help.send_addon_btn" if kind == "addon" else "help.send_btn"), f"help:send:{kind}:{name}", GREEN)],
+            [_button(t("help.back"), f"help:list:{kind}:{page}", RED)],
         ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -190,14 +195,6 @@ def _detail(kind, name, sent=False):
 _RE_FILA_CMD = re.compile(r"^• (<code>.+?</code>) — (.+)$")
 # "Plugins ~ 12"  →  fila de tabla [etiqueta | valor]
 _RE_FILA_DATO = re.compile(r"^([^<>~•]+?) ~ (.+)$")
-
-# Color por callback_data: el primer patrón que coincide gana. DANGER rojo, SUCCESS verde, PRIMARY azul.
-_ESTILOS_BOTON = (
-    (re.compile(r"^help:close"), "danger"),
-    (re.compile(r"^help:send"), "success"),
-    (re.compile(r"^help:list:(plugin|addon):\d+$"), "primary"),
-)
-
 
 def _limit():
     return RICH_LIMIT if HELP_RICH and _rich_ok else CAPTION_LIMIT
@@ -269,11 +266,7 @@ def _botones_html(markup):
             data = btn.callback_data
             if isinstance(data, bytes):
                 data = data.decode(errors="ignore")
-            estilo = None
-            for patron, nombre in _ESTILOS_BOTON:
-                if data and patron.match(data):
-                    estilo = nombre
-                    break
+            estilo = btn.style.name.lower() if btn.style != enums.ButtonStyle.DEFAULT else None
             attr = f' style="{estilo}"' if estilo else ""
             texto = html.escape(_rellenar(btn.text, HELP_ANCHO_FILA // len(fila)), quote=False)
             if data:
