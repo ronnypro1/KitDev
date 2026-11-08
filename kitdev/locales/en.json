@@ -637,5 +637,20 @@
   "gban.log_blocked": "🚫 Gban: {user} (<code>{id}</code>) {action} in {chat} and was banned.",
   "gban.act_join": "joined",
   "gban.act_write": "wrote",
-  "gban.log_deleted": "🗑 Their message was deleted."
+  "gban.log_deleted": "🗑 Their message was deleted.",
+  "cmd.backup": "Saves your data (settings, gban, addons, media) and sends it to Saved Messages",
+  "cmd.restore": "Restores a backup: reply to the file with {prefix}restore",
+  "plugin.backup": "Backup to move to another VPS or Termux. <code>{prefix}backup</code> sends a file with your data to Saved Messages. In the new place install KitDev with your <code>.env</code>, send yourself that file and reply to it with <code>{prefix}restore</code>. It does not include the <code>.env</code> (your session is there).",
+  "backup.working": "⏳ Preparing the backup…",
+  "backup.done": "✅ Backup ready: {files} file(s), {size}. I sent it to your Saved Messages.\nIt does not include your .env (your session is there).",
+  "backup.caption": "📦 KitDev v{version} backup · {files} file(s) · {size}\nTo restore it: reply to this file with the restore command.",
+  "backup.empty": "There is no data to back up yet.",
+  "backup.restore_usage": "Reply to the backup file with <code>{prefix}restore</code>.",
+  "backup.downloading": "⏳ Downloading the backup…",
+  "backup.download_fail": "I couldn't download the file.",
+  "backup.restoring": "♻️ Restoring {files} file(s)… Restarting.\nYour previous data stays in the data.old-date folder, in case you need to go back.",
+  "backup.err_not_tar": "That file is not a valid backup (.tar.gz).",
+  "backup.err_unsafe": "The file has paths or file types that are not allowed. Nothing was restored.",
+  "backup.err_too_big": "The backup is too large to restore (2 GB maximum).",
+  "backup.err_not_kitdev": "The file does not look like a KitDev backup (it has no settings or database)."
 }

@@ -16,6 +16,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [Info](info.md) | Información pública de un usuario con `.info` |
 | [Emojis premium](emojis-premium.md) | Emojis personalizados con respaldo normal |
 | [Modo dev](modo-dev.md) | Clave, base de datos y comandos de administración |
+| [Backup y mudanza](backup.md) | `.backup` y `.restore` para mudarte de VPS o Termux sin perder tus datos |
 | [Stickers](stickers.md) | `.kang`, `.tiny`, `.toimg`, `.mypacks` con botones, `.stickerinfo` y más |
 | [Addons](addons.md) | Instalar addons con `.install` o desde el canal oficial, y los addons `.type`, `.q` y `.ftyping`… |
 | [Plugins y estructura](plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |
