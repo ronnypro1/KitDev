@@ -36,6 +36,9 @@ def load_plugins():
 
 def main():
     setup_logging()
+    from kitdev.core.backup import apply_pending
+
+    apply_pending()  # si pediste .restore, se aplica ahora, antes de abrir la base
     show_banner()
     report_problems()
     warn_kurigram_version()
