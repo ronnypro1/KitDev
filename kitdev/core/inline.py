@@ -37,7 +37,7 @@ from kitdev.core.assistant import (
 from kitdev.core.decorators import HELP, PLUGINS
 from kitdev.core.errors import report, safe
 from kitdev.core.i18n import lookup, t
-from kitdev.core.logs import get_log_chat
+from kitdev.core.logs import get_log_chat, send_log
 from kitdev.core.welcome import register as register_welcome
 
 log = logging.getLogger("kitdev")
@@ -319,22 +319,49 @@ def _menu_result_rich(text, markup, media):
     )
 
 
+_edit_error_sent = False
+
+
+async def _report_edit_failure(error):
+    """Avisa una vez (por arranque) en el grupo de logs por qué el menú cayó al modo clásico."""
+    global _edit_error_sent
+    log.warning("Edición rica del menú falló, se usa el menú clásico: %s: %s", type(error).__name__, error)
+    if _edit_error_sent or _userbot is None:
+        return
+    _edit_error_sent = True
+    detail = html.escape(f"{type(error).__name__}: {getattr(error, 'ID', '') or error}"[:300])
+    await send_log(
+        _userbot,
+        "⚠️ <b>El menú de ayuda no se pudo editar como mensaje rico</b>\n"
+        f"<code>{detail}</code>\nSe usa el menú clásico (foto + botones).",
+        html_text=True,
+    )
+
+
 async def _edit_menu(callback_query, text, markup, with_media=True):
-    """Edita el menú: como mensaje rico si se puede; si no, como pie de foto (menú clásico)."""
-    global _rich_ok
+    """Edita el menú: como mensaje rico si se puede; si no, como pie de foto (menú clásico).
+
+    Primero se intenta rico con la imagen; si Telegram lo rechaza, rico sin imagen (así al menos
+    siguen las tablas y los botones de color); y solo al final el menú clásico.
+    """
     if HELP_RICH and _rich_ok:
-        try:
-            media = None
-            if with_media:
+        media, error = None, None
+        if with_media:
+            try:
                 token, _ = await get_assistant(_userbot)
                 media = await _current_media(token) if token else None
-            rich, debajo = _rich(text, markup, media)
-            await callback_query.edit_message_text(rich_message=rich, reply_markup=debajo)
-            return
-        except Exception as e:
-            if getattr(e, "ID", "") == "MESSAGE_NOT_MODIFIED":
+            except Exception as e:
+                error = e
+        for attempt in ([media, None] if media else [None]):
+            try:
+                rich, debajo = _rich(text, markup, attempt)
+                await callback_query.edit_message_text(rich_message=rich, reply_markup=debajo)
                 return
-            log.warning("Edición rica del menú falló, se prueba como pie de foto: %s", e)
+            except Exception as e:
+                if getattr(e, "ID", "") == "MESSAGE_NOT_MODIFIED":
+                    return
+                error = e
+        await _report_edit_failure(error)
     await _edit_caption(callback_query, text, markup)
 
 

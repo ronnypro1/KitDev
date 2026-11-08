@@ -117,3 +117,22 @@ Si algo no funciona, mira la [solución de problemas](solucion-de-problemas.md).
 ---
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
+
+
+## Baneo global (gban)
+
+Banea a alguien en **todos los grupos donde eres admin con permiso para banear**, de una sola vez, y lo mantiene baneado.
+
+| Comando | Qué hace |
+| --- | --- |
+| `gban [@usuario] [motivo]` | Banea a la persona en todos tus grupos y la agrega a la lista vigilada |
+| `ungban [@usuario]` | La quita de la lista y la desbanea en tus grupos |
+| `gbans` | Muestra la lista de baneos globales |
+| `gbansync` | Revisa ahora todos tus grupos y vuelve a banear a quien lo haya perdido |
+
+**Cómo se mantiene el ban.** Hay dos mecanismos a la vez:
+
+- **Al aparecer:** si alguien de la lista entra o escribe en un grupo donde puedes banear, se banea al instante (y se borra su mensaje si se puede). Cada vez que pasa, llega un aviso al grupo de logs con quién fue, dónde, si entró o escribió, el motivo del gban y si se borró su mensaje.
+- **Cada 30 minutos:** KitDev revisa la lista de baneados de cada grupo y vuelve a banear a quien ya no esté ahí, por ejemplo si otro admin le quitó el ban a mano. También corre una vez poco después de arrancar. Si reaplica algún ban, te avisa en el grupo de logs.
+
+**Límites.** No puede banear a admins del grupo (se cuentan como "es admin ahí") ni donde no tengas el permiso de banear. La lista queda guardada en `data/kitdev.sqlite3`. Si reinicias KitDev, Telegram puede no conocer todavía a alguien que no has visto en esa sesión: en ese caso el ban se reintenta en la siguiente revisión o cuando aparezca.
