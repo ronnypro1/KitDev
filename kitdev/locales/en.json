@@ -634,5 +634,8 @@
   "gban.sync_running": "🔄 Checking all your groups…",
   "gban.sync_done": "✅ Check done: {groups} group(s) checked, {fixed} ban(s) reapplied.",
   "gban.log_fixed": "🔁 Gban: reapplied {count} ban(s) for {users} user(s) across {groups} checked group(s).",
-  "gban.log_blocked": "🚫 Gban: {user} showed up in {chat} and was banned."
+  "gban.log_blocked": "🚫 Gban: {user} (<code>{id}</code>) {action} in {chat} and was banned.",
+  "gban.act_join": "joined",
+  "gban.act_write": "wrote",
+  "gban.log_deleted": "🗑 Their message was deleted."
 }

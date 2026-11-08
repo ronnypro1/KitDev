@@ -132,7 +132,7 @@ Banea a alguien en **todos los grupos donde eres admin con permiso para banear**
 
 **Cómo se mantiene el ban.** Hay dos mecanismos a la vez:
 
-- **Al aparecer:** si alguien de la lista entra o escribe en un grupo donde puedes banear, se banea al instante (y se borra su mensaje si se puede).
+- **Al aparecer:** si alguien de la lista entra o escribe en un grupo donde puedes banear, se banea al instante (y se borra su mensaje si se puede). Cada vez que pasa, llega un aviso al grupo de logs con quién fue, dónde, si entró o escribió, el motivo del gban y si se borró su mensaje.
 - **Cada 30 minutos:** KitDev revisa la lista de baneados de cada grupo y vuelve a banear a quien ya no esté ahí, por ejemplo si otro admin le quitó el ban a mano. También corre una vez poco después de arrancar. Si reaplica algún ban, te avisa en el grupo de logs.
 
 **Límites.** No puede banear a admins del grupo (se cuentan como "es admin ahí") ni donde no tengas el permiso de banear. La lista queda guardada en `data/kitdev.sqlite3`. Si reinicias KitDev, Telegram puede no conocer todavía a alguien que no has visto en esa sesión: en ese caso el ban se reintenta en la siguiente revisión o cuando aparezca.

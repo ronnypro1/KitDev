@@ -98,6 +98,12 @@ def remove(user_id):
     return removed > 0
 
 
+def get(user_id):
+    """(nombre, motivo) de alguien de la lista, o None."""
+    row = _db().execute("SELECT name, reason FROM gbans WHERE user_id = ?", (user_id,)).fetchone()
+    return row
+
+
 def all_rows():
     """[(user_id, nombre, motivo, fecha)] del más reciente al más antiguo."""
     return _db().execute(

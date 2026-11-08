@@ -154,7 +154,7 @@ async def gbansync_cmd(client, message):
 # ---------- cuando aparece alguien de la lista ----------
 
 
-async def _enforce(client, chat, user, message=None):
+async def _enforce(client, chat, user, message=None, joined=False):
     """Banea al instante a alguien de la lista que aparece en un grupo donde puedes banear."""
     if user is None or user.is_self or not gban.is_gbanned(user.id):
         return
@@ -171,25 +171,37 @@ async def _enforce(client, chat, user, message=None):
     result = await gban.ban_in(client, chat.id, user.id)
     if result != "ok":
         return
-    if message is not None:
+    deleted = False
+    if message is not None and not joined:
         try:
             await client.delete_messages(chat.id, message.id)
+            deleted = True
         except RPCError:
             pass
-    await send_log(
-        client,
-        t("gban.log_blocked", user=_mention(user.id, _name(user)), chat=html.escape(chat.title or str(chat.id))),
-        html_text=True,
+    row = gban.get(user.id)
+    reason = row[1] if row else ""
+    text = t(
+        "gban.log_blocked",
+        user=_mention(user.id, _name(user)),
+        id=user.id,
+        action=t("gban.act_join") if joined else t("gban.act_write"),
+        chat=html.escape(chat.title or str(chat.id)),
     )
+    if reason:
+        text += "\n" + t("admin.reason", reason=html.escape(reason))
+    if deleted:
+        text += "\n" + t("gban.log_deleted")
+    await send_log(client, text, html_text=True)
 
 
 @safe("gban", reply=None)
 async def _on_message(client, message):
-    users = {u.id: u for u in (message.new_chat_members or [])}
-    if message.from_user:
-        users.setdefault(message.from_user.id, message.from_user)
-    for user in users.values():
-        await _enforce(client, message.chat, user, message if user is message.from_user else None)
+    joined = {u.id: u for u in (message.new_chat_members or [])}
+    for user in joined.values():
+        await _enforce(client, message.chat, user, joined=True)
+    sender = message.from_user
+    if sender and sender.id not in joined:
+        await _enforce(client, message.chat, sender, message)
 
 
 @safe("gban", reply=None)
@@ -198,7 +210,7 @@ async def _on_member(client, update):
     if not new or not new.user:
         return
     if new.status in (ChatMemberStatus.MEMBER, ChatMemberStatus.RESTRICTED):
-        await _enforce(client, update.chat, new.user)
+        await _enforce(client, update.chat, new.user, joined=True)
 
 
 _handlers = [
