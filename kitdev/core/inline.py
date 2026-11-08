@@ -115,7 +115,7 @@ def _list(kind, page):
     chunk = names[page * PER_PAGE : (page + 1) * PER_PAGE]
     rows = []
     for i in range(0, len(chunk), 2):
-        rows.append([_button(f"✘ {n} ✘", f"help:plug:{kind}:{n}") for n in chunk[i : i + 2]])
+        rows.append([_button(f"✘ {n} ✘", f"help:plug:{kind}:{n}", GREEN) for n in chunk[i : i + 2]])
     if pages > 1:
         rows.append(
             [
