@@ -30,7 +30,7 @@ GROUP_NUM = 9  # grupos de manejadores propios: no estorban a los demás plugins
 _last_reply = {}  # (chat, usuario) -> momento de la última respuesta
 _own = set()  # (chat, id) de los mensajes que envía el propio AFK
 _sending = 0  # >0 mientras se envía una respuesta (sus mensajes salientes no cuentan como "escribiste")
-_me_id = None
+_me_user = None
 
 
 # ---------- ayudas ----------
@@ -70,11 +70,16 @@ def _reply_text(state):
     return text + AFK_MARK
 
 
-async def _my_id(client):
-    global _me_id
-    if _me_id is None:
-        _me_id = (getattr(client, "me", None) or await client.get_me()).id
-    return _me_id
+async def _me(client):
+    global _me_user
+    if _me_user is None:
+        _me_user = getattr(client, "me", None) or await client.get_me()
+    return _me_user
+
+
+def _mention(user):
+    name = " ".join(filter(None, [user.first_name, user.last_name])).strip() or str(user.id)
+    return f'<a href="tg://user?id={user.id}">{html.escape(name)}</a>'
 
 
 # ---------- comandos ----------
@@ -90,9 +95,7 @@ async def afk_cmd(client, message):
         if found:
             kind, file_id = found
     afk.start(reason, kind, file_id)
-    user = message.from_user
-    name = " ".join(filter(None, [user.first_name, user.last_name])).strip() or str(user.id)
-    await message.edit_text(t("afk.on", user=f'<a href="tg://user?id={user.id}">{html.escape(name)}</a>'))
+    await message.edit_text(t("afk.on", user=_mention(await _me(client))))
 
 
 @cmd("unafk", "Sale del modo AFK")
@@ -101,21 +104,19 @@ async def unafk_cmd(client, message):
     if state is None:
         await message.edit_text(t("afk.off_not"))
         return
-    await message.edit_text(t("afk.off", ago=_ago(time.time() - state["since"]), count=state["replies"]))
+    await _announce(client, message.chat.id, await _me(client), state, thread=getattr(message, "message_thread_id", None))
+    try:
+        await message.delete()  # el aviso reemplaza al comando
+    except RPCError:
+        pass
 
 
 # ---------- responder a quien te busca ----------
 
 
-async def _answer(client, message, state):
-    """Responde con la razón y la multimedia guardadas. Registra los mensajes enviados como propios."""
+async def _deliver(client, chat_id, kind, file_id, text, options):
+    """Envía `text` con la multimedia guardada (si hay). Los mensajes enviados se registran como propios."""
     global _sending
-    text = _reply_text(state)
-    options = {"reply_parameters": ReplyParameters(message_id=message.id)}
-    if getattr(message, "message_thread_id", None):
-        options["message_thread_id"] = message.message_thread_id
-    chat_id = message.chat.id
-    kind, file_id = state["kind"], state["file_id"]
     sent = []
     _sending += 1
     try:
@@ -132,7 +133,7 @@ async def _answer(client, message, state):
         except RPCError as e:
             if not kind or sent:
                 raise
-            log.warning("AFK: no pude enviar la multimedia (%s), respondo solo con texto", e)
+            log.warning("AFK: no pude enviar la multimedia (%s), envío solo el texto", e)
             sent.append(await client.send_message(chat_id, text, parse_mode=ParseMode.HTML, **options))
     finally:
         for item in sent:
@@ -140,7 +141,31 @@ async def _answer(client, message, state):
         _sending -= 1
     if len(_own) > 300:
         _own.clear()
+    return sent
+
+
+def _options(reply_to, thread):
+    options = {}
+    if reply_to:
+        options["reply_parameters"] = ReplyParameters(message_id=reply_to)
+    if thread:
+        options["message_thread_id"] = thread
+    return options
+
+
+async def _answer(client, message, state):
+    """Responde a quien te busca con la razón y la multimedia guardadas."""
+    options = _options(message.id, getattr(message, "message_thread_id", None))
+    await _deliver(client, message.chat.id, state["kind"], state["file_id"], _reply_text(state), options)
     afk.bump()
+
+
+async def _announce(client, chat_id, user, state, reply_to=None, thread=None):
+    """Avisa en el chat que ya no estás AFK: cuánto tiempo fue y, si la tenías, tu razón y tu multimedia."""
+    text = t("afk.back", user=_mention(user), ago=_ago(time.time() - state["since"]))
+    if state["reason"]:
+        text += "\n" + t("afk.back_reason", reason=html.escape(state["reason"]))
+    await _deliver(client, chat_id, state["kind"], state["file_id"], text + AFK_MARK, _options(reply_to, thread))
 
 
 @safe("AFK", reply=None)
@@ -174,22 +199,21 @@ async def _on_incoming(client, message):
 
 @safe("AFK", reply=None)
 async def _on_outgoing(client, message):
-    """Si escribes algo (que no sea un comando), sales del modo AFK y te avisa en Mensajes guardados."""
+    """Si escribes algo en cualquier chat, sales del modo AFK y lo anuncia ahí (tiempo, razón y multimedia)."""
     if _sending or afk.state() is None or message.service:
         return
     if (message.chat.id, message.id) in _own:
         return
     text = message.text or message.caption or ""
-    if text.startswith(PREFIX) or AFK_MARK in text:
+    command = text.split(maxsplit=1)[0].lower() if text.strip() else ""
+    if AFK_MARK in text or command in (PREFIX + "afk", PREFIX + "unafk"):
         return
-    me = await _my_id(client)
-    if message.chat.id == me:
-        return  # tus Mensajes guardados no cuentan
     state = afk.stop()
     if state is None:
         return
-    await client.send_message(
-        me, t("afk.auto_off", ago=_ago(time.time() - state["since"]), count=state["replies"])
+    await _announce(
+        client, message.chat.id, await _me(client), state,
+        reply_to=message.id, thread=getattr(message, "message_thread_id", None),
     )
 
 

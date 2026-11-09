@@ -32,8 +32,18 @@ Si guardaste una foto, video o GIF, va con ese texto como pie. Los stickers y la
 
 ## Cuándo se desactiva
 
+- Cuando tú escribes **cualquier mensaje en cualquier chat** (grupos, privados o tus Mensajes guardados). Solo no cuentan los comandos `afk` y `unafk`, ni las respuestas del propio AFK.
 - Con `unafk`.
-- **Solo** cuando tú escribes un mensaje normal en cualquier chat. Los comandos (los que empiezan con tu prefijo) y tus Mensajes guardados no cuentan, ni tampoco las respuestas del propio AFK. Al salir así, te llega un aviso a Mensajes guardados con cuánto tiempo estuviste ausente y cuántas veces respondió.
+
+En los dos casos se avisa **en ese mismo chat** (respondiendo a tu mensaje, o en lugar del comando `unafk`):
+
+```
+✅ Tu nombre ya no está AFK.
+Estuvo ausente 2 h 5 min.
+Razón: comiendo
+```
+
+Si habías guardado una foto, video o GIF, va con ese texto como pie; un sticker o un video corto se envían primero y el texto justo después. Sin razón, la línea de razón no aparece.
 
 ## Notas
 
