@@ -2,6 +2,8 @@
 
 import html
 
+from pyrogram.types import LinkPreviewOptions
+
 from kitdev.config import PREFIX
 from kitdev.core import loader
 from kitdev.core.decorators import HELP, PLUGINS, cmd
@@ -44,7 +46,7 @@ async def help_cmd(client, message):
     if len(message.command) > 1:
         name = _find(message.command[1])
         if name:
-            await message.edit_text(plugin_text(name))
+            await message.edit_text(plugin_text(name), link_preview_options=LinkPreviewOptions(is_disabled=True))
         else:
             names = ", ".join(f"<code>{html.escape(n)}</code>" for n in sorted(PLUGINS))
             await message.edit_text(

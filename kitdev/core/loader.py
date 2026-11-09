@@ -102,7 +102,9 @@ def help_note(name, kind, prefix):
     return text
 
 
-CREDIT = "© @kitDev_userbot"  # firma del proyecto: canal oficial https://t.me/kitDev_userbot
+CREDIT = "© @kitDev_userbot"  # firma del proyecto
+CREDIT_URL = "https://t.me/kitDev_userbot"  # canal oficial
+CREDIT_HTML = f'<blockquote>© <a href="{CREDIT_URL}">@kitDev_userbot</a></blockquote>'  # firma en cita, con enlace
 
 
 def help_credit(name, kind):
@@ -114,13 +116,13 @@ def help_credit(name, kind):
     import html
 
     if kind == "plugin":
-        return html.escape(CREDIT)
+        return CREDIT_HTML
     credit = getattr(sys.modules.get(f"{ADDON_PREFIX}{name}"), "ADDON_CREDIT", None)
     if isinstance(credit, str) and credit.strip():
-        return html.escape(credit.strip().splitlines()[0][:60])
+        return f"<blockquote>{html.escape(credit.strip().splitlines()[0][:60])}</blockquote>"
     from kitdev.core import state
 
     tracked = state.load().get("addons_channel", {}).get(name)
     if tracked and not tracked.get("removed"):
-        return html.escape(CREDIT)  # es un addon del canal oficial
+        return CREDIT_HTML  # es un addon del canal oficial
     return None
