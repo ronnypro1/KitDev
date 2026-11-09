@@ -11,7 +11,7 @@ Avisa automáticamente a quien te busque que no estás. Responde **tu propia cue
 | `afk` respondiendo a una foto, video, GIF, sticker o nota de video | Lo activa y esa multimedia se envía con cada respuesta (con o sin razón) |
 | `unafk` | Sale del modo AFK |
 
-Al activarlo, KitDev te dice exactamente qué guardó: la razón (o "sin razón") y la multimedia (o "ninguna"). Si respondes a algo que no es una foto, video, GIF ni sticker, te avisa que no lo usó.
+Al activarlo, el mensaje con tu comando cambia a una sola línea: `💤 Tu nombre ahora está AFK` (con tu nombre como mención). La razón y la multimedia se ven en las respuestas que envía. Si respondes a algo que no es foto, video, GIF, sticker ni nota de video, se ignora y queda sin multimedia.
 
 ## Cuándo responde
 
@@ -28,7 +28,7 @@ Razón: comiendo
 
 Si guardaste una foto, video o GIF, va con ese texto como pie. Los stickers y las notas de video no admiten pie, así que se envían primero y el texto va justo después. La respuesta es a su mensaje y respeta los temas de los grupos.
 
-**Una vez cada 10 minutos** por persona y chat, para no llenar el chat si te escriben varias veces. No responde a bots ni a otros userbots con AFK (así no se responden entre sí sin parar).
+**Como máximo una vez cada 30 segundos** por persona y chat, para no llenar el chat si te escriben varias veces seguidas (pasado ese tiempo, vuelve a responder, incluso a menciones nuevas). No responde a bots ni a otros userbots con AFK (así no se responden entre sí sin parar).
 
 ## Cuándo se desactiva
 
