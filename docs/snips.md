@@ -10,6 +10,8 @@ Un snip es un mensaje guardado con un nombre que puedes enviar al instante en cu
 | --- | --- |
 | `.snip nombre` respondiendo a un mensaje | Guarda ese mensaje |
 | `.snip nombre texto` | Guarda ese texto |
+| `.snip nombre` respondiendo a un álbum | Guarda **todos los archivos del álbum** en un solo snip |
+| `.snipadd nombre` respondiendo a un archivo o álbum | Suma archivos a un snip que ya existe |
 
 Se pueden guardar:
 
@@ -23,6 +25,17 @@ No se pueden guardar encuestas, ubicaciones ni contactos. KitDev te avisa.
 
 > [!NOTE]
 > En `.snip nombre texto`, el formato que aplicas con el menú de Telegram se conserva, pero el markdown escrito a mano (`**así**`) se guarda tal cual. Para un texto con formato, escríbelo en un mensaje, aplícale el formato y responde a ese mensaje con `.snip nombre`.
+
+## Varios archivos en un solo snip (álbum)
+
+Puedes guardar hasta **10 archivos** en un snip y se enviarán juntos, como un álbum:
+
+- **De golpe:** responde a un álbum de Telegram con `.snip nombre` y se guardan todos sus archivos, con su pie de foto.
+- **Poco a poco:** guarda el primer archivo con `.snip nombre` y ve sumando los demás con `.snipadd nombre`, respondiendo a cada uno. Si el snip era de texto, ese texto pasa a ser el pie del álbum.
+
+Telegram no deja mezclar cualquier cosa en un álbum: se pueden juntar **fotos y videos**, o **solo archivos**, o **solo audios**. Los stickers, GIFs, notas de voz y notas de video no van en álbumes; KitDev te avisa si intentas combinarlos. El pie de foto se muestra en el primer archivo.
+
+`.snips` los marca como `álbum de 4 archivos`. Para cambiar un álbum, vuelve a guardarlo con `.snip nombre`: reemplaza al anterior.
 
 ## Enviar un snip
 
