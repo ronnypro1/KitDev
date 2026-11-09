@@ -704,12 +704,12 @@
   "help.secret_tip": "🔒 <b>Secret messages:</b> <code>@{bot} @user message</code>",
   "cmd.afk": "AFK mode: {prefix}afk [reason]. Reply to a photo, video, GIF or sticker to use it in the answer",
   "cmd.unafk": "Leaves AFK mode",
-  "plugin.afk": "Away mode. <code>{prefix}afk reason</code> (or just <code>{prefix}afk</code>) answers, from your own account, whoever mentions you, replies to one of your messages or writes to you in private. If you reply to a photo, video, GIF or sticker when turning it on, that media is sent with every answer. You leave it when you send a message (commands don't count) or with <code>{prefix}unafk</code>. It answers at most once every 30 seconds per person and chat.",
+  "plugin.afk": "Away mode. <code>{prefix}afk reason</code> (or just <code>{prefix}afk</code>) answers, from your own account, whoever mentions you, replies to one of your messages or writes to you in private. If you reply to a photo, video, GIF or sticker when turning it on, that media is sent with every answer. You leave it when you send any message in any chat, or with <code>{prefix}unafk</code>, and the chat is told how long you were away (with your reason and media). It answers at most once every 30 seconds per person and chat.",
   "afk.on": "💤 {user} is now AFK",
   "afk.reply_reason": "💤 I've been AFK for {ago}.\n<b>Reason:</b> {reason}",
   "afk.reply_plain": "💤 I've been AFK for {ago}.",
   "afk.just_now": "a moment",
-  "afk.off": "✅ You're no longer AFK. You were away for {ago} and I answered {count} time(s).",
   "afk.off_not": "You weren't in AFK mode.",
-  "afk.auto_off": "✅ You left AFK mode because you sent a message. You were away for {ago} and I answered {count} time(s)."
+  "afk.back": "✅ {user} is no longer AFK.\nThey were away for {ago}.",
+  "afk.back_reason": "Reason: {reason}"
 }
