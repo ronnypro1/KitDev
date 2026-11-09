@@ -5,7 +5,13 @@ import re
 from pyrogram import filters
 from pyrogram.enums import ParseMode
 from pyrogram.handlers import MessageHandler
-from pyrogram.types import ReplyParameters
+from pyrogram.types import (
+    InputMediaAudio,
+    InputMediaDocument,
+    InputMediaPhoto,
+    InputMediaVideo,
+    ReplyParameters,
+)
 
 from kitdev.config import PREFIX
 from kitdev.core import snips
@@ -21,8 +27,41 @@ TRIGGER = r"^\$(?:snip\s+)?([\w-]{1,32})$"
 MEDIA = ("sticker", "animation", "photo", "video", "video_note", "voice", "audio", "document")
 LIST_LIMIT = 3800  # Telegram permite 4096 caracteres por mensaje
 
-def _label(kind):
-    return t(f"snips.kind.{kind}")
+ALBUM_MEDIA = {
+    "photo": InputMediaPhoto,
+    "video": InputMediaVideo,
+    "document": InputMediaDocument,
+    "audio": InputMediaAudio,
+}
+
+
+def _label(kind, count=1):
+    return t(f"snips.kind.{kind}", count=count)
+
+
+async def _album(client, message):
+    """Archivos de un álbum de Telegram como [{"kind", "file_id"}] y su pie de foto. None si no es un álbum."""
+    if not message.media_group_id:
+        return None
+    items, caption = [], ""
+    for part in await client.get_media_group(message.chat.id, message.id):
+        for kind in ALBUM_MEDIA:
+            media = getattr(part, kind, None)
+            if media:
+                items.append({"kind": kind, "file_id": media.file_id})
+                break
+        if not caption and part.caption:
+            caption = part.caption.html
+    return (items, caption) if items else None
+
+
+def _single_item(message):
+    """Un solo archivo apto para álbum: ([{"kind", "file_id"}], pie de foto). None si no sirve."""
+    for kind in ALBUM_MEDIA:
+        media = getattr(message, kind, None)
+        if media:
+            return [{"kind": kind, "file_id": media.file_id}], (message.caption.html if message.caption else "")
+    return None
 
 
 def _extract(message):
@@ -49,6 +88,16 @@ async def snip_cmd(client, message):
         return
     reply = message.reply_to_message
     if reply:
+        album = await _album(client, reply)
+        if album and len(album[0]) > 1:  # respondiste a un álbum: se guardan todos sus archivos
+            items, caption = album
+            if not snips.compatible(items):
+                await message.edit_text(t("snips.add_incompatible"))
+                return
+            is_new = snips.save(name, "album", caption, None, items)
+            key = "snips.saved" if is_new else "snips.updated"
+            await message.edit_text(t(key, name=name, kind=_label("album", len(items))))
+            return
         data = _extract(reply)
         if not data:
             await message.edit_text(t("snips.unsupported"))
@@ -64,6 +113,30 @@ async def snip_cmd(client, message):
     await message.edit_text(t(key, name=name, kind=_label(data[0])))
 
 
+@cmd("snipadd", f"Agrega archivos a un snip: responde a un archivo con {PREFIX}snipadd nombre")
+async def snipadd_cmd(client, message):
+    args = message.command[1:]
+    name = snips.clean_name(args[0]) if args else None
+    reply = message.reply_to_message
+    if not name or not reply:
+        await message.edit_text(t("snips.add_usage", prefix=PREFIX))
+        return
+    found = await _album(client, reply) or _single_item(reply)
+    if not found:
+        await message.edit_text(t("snips.add_unsupported"))
+        return
+    items, caption = found
+    status, total = snips.add_items(name, items, caption)
+    if status == "ok":
+        await message.edit_text(t("snips.added", name=name, count=total))
+    elif status == "missing":
+        await message.edit_text(t("snips.not_found", name=name))
+    elif status == "too_many":
+        await message.edit_text(t("snips.add_too_many", max=snips.MAX_ALBUM))
+    else:
+        await message.edit_text(t("snips.add_incompatible"))
+
+
 @cmd("snips", "Lista los snips guardados")
 async def snips_cmd(client, message):
     items = snips.all_snips()
@@ -72,8 +145,8 @@ async def snips_cmd(client, message):
         return
     lines = [t("snips.list_title", count=len(items))]
     size = len(lines[0])
-    for shown, (name, kind) in enumerate(items):
-        line = f"• `${name}` · {_label(kind)}"
+    for shown, (name, kind, count) in enumerate(items):
+        line = f"• `${name}` · {_label(kind, count)}"
         if size + len(line) > LIST_LIMIT:
             lines.append(t("snips.more", count=len(items) - shown))
             break
@@ -109,6 +182,12 @@ async def send_snip(client, message):
         await client.send_message(
             message.chat.id, snip["text"], parse_mode=ParseMode.HTML, **options
         )
+    elif snip["kind"] == "album":
+        media = []
+        for index, item in enumerate(snip["items"]):
+            extra = {"caption": snip["text"], "parse_mode": ParseMode.HTML} if index == 0 and snip["text"] else {}
+            media.append(ALBUM_MEDIA[item["kind"]](item["file_id"], **extra))
+        await client.send_media_group(message.chat.id, media, **options)
     else:
         await client.send_cached_media(
             message.chat.id,

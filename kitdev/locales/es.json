@@ -157,7 +157,7 @@
   "cmd.snip": "Guarda un snip: responde a un mensaje con {prefix}snip nombre, o escribe {prefix}snip nombre texto",
   "cmd.snips": "Lista los snips guardados",
   "cmd.delsnip": "Elimina un snip: {prefix}delsnip nombre",
-  "snips.usage": "**Uso:**\n• Responde a un mensaje con `{prefix}snip nombre`\n• O escribe `{prefix}snip nombre texto`\n\nDespués envíalo con `$nombre`.",
+  "snips.usage": "**Uso:**\n• Responde a un mensaje con `{prefix}snip nombre`\n• O escribe `{prefix}snip nombre texto`\n• Responde a un álbum (varios archivos) y se guardan todos\n• Suma archivos con `{prefix}snipadd nombre`\n\nDespués envíalo con `$nombre`.",
   "snips.bad_name": "Nombre no válido. Usa letras, números, `_` o `-` (máximo 32).",
   "snips.unsupported": "Ese tipo de mensaje no se puede guardar.",
   "snips.saved": "✅ Snip `{name}` guardado ({kind}).\nEnvíalo con `${name}`.",
@@ -693,5 +693,12 @@
   "whisper.del_btn": "🗑 Borrar",
   "whisper.not_for_you": "Este mensaje no es para ti.",
   "whisper.gone": "Este mensaje ya no existe o venció.",
-  "whisper.deleted": "🗑 Mensaje secreto borrado."
+  "whisper.deleted": "🗑 Mensaje secreto borrado.",
+  "snips.kind.album": "álbum de {count} archivos",
+  "snips.added": "✅ Agregado al snip `{name}`: ahora es un álbum de {count} archivos.\nEnvíalo con `${name}`.",
+  "snips.add_usage": "**Uso:** responde a un archivo (o a un álbum) con `{prefix}snipadd nombre` para agregarlo a un snip que ya existe.",
+  "snips.add_unsupported": "Solo se pueden agregar fotos, videos, archivos y audios.",
+  "snips.add_incompatible": "Esos archivos no se pueden juntar en un álbum. Telegram permite fotos y videos juntos, o solo archivos, o solo audios (stickers, GIFs y notas de voz no van en álbumes).",
+  "snips.add_too_many": "Un álbum admite como máximo {max} archivos.",
+  "cmd.snipadd": "Agrega archivos a un snip: responde a un archivo con {prefix}snipadd nombre"
 }

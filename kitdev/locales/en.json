@@ -157,7 +157,7 @@
   "cmd.snip": "Save a snip: reply to a message with {prefix}snip name, or type {prefix}snip name text",
   "cmd.snips": "List your saved snips",
   "cmd.delsnip": "Delete a snip: {prefix}delsnip name",
-  "snips.usage": "**Usage:**\n• Reply to a message with `{prefix}snip name`\n• Or type `{prefix}snip name text`\n\nThen send it with `$name`.",
+  "snips.usage": "**Usage:**\n• Reply to a message with `{prefix}snip name`\n• Or type `{prefix}snip name text`\n• Reply to an album (several files) and all of them are saved\n• Add files with `{prefix}snipadd name`\n\nThen send it with `$name`.",
   "snips.bad_name": "Invalid name. Use letters, numbers, `_` or `-` (32 characters max).",
   "snips.unsupported": "That kind of message can't be saved.",
   "snips.saved": "✅ Snip `{name}` saved ({kind}).\nSend it with `${name}`.",
@@ -693,5 +693,12 @@
   "whisper.del_btn": "🗑 Delete",
   "whisper.not_for_you": "This message is not for you.",
   "whisper.gone": "This message no longer exists or has expired.",
-  "whisper.deleted": "🗑 Secret message deleted."
+  "whisper.deleted": "🗑 Secret message deleted.",
+  "snips.kind.album": "album of {count} files",
+  "snips.added": "✅ Added to snip `{name}`: it is now an album of {count} files.\nSend it with `${name}`.",
+  "snips.add_usage": "**Usage:** reply to a file (or an album) with `{prefix}snipadd name` to add it to an existing snip.",
+  "snips.add_unsupported": "Only photos, videos, files and audios can be added.",
+  "snips.add_incompatible": "Those files can't be put together in an album. Telegram allows photos and videos together, or only files, or only audios (stickers, GIFs and voice notes can't go in albums).",
+  "snips.add_too_many": "An album can have at most {max} files.",
+  "cmd.snipadd": "Add files to a snip: reply to a file with {prefix}snipadd name"
 }
