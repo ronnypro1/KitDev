@@ -683,5 +683,15 @@
   "eph.toggle_btn": "🙈 Efímero: {state}",
   "eph.status": "🙈 <b>Mensajes efímeros</b>\n\nEn grupos, el menú de ayuda y las confirmaciones (como la de <code>gban</code>) se envían solo para ti: nadie más los ve. Funciona únicamente en grupos donde el asistente es <b>administrador</b>; en los demás chats se envía el mensaje normal.\n\nEstado: {state}",
   "eph.on": "Mensajes efímeros activados",
-  "eph.off": "Mensajes efímeros desactivados"
+  "eph.off": "Mensajes efímeros desactivados",
+  "whisper.title": "🔒 Mensaje secreto para {target}",
+  "whisper.desc": "Toca para enviar. Solo {target} podrá leerlo.",
+  "whisper.too_long": "⚠️ El mensaje secreto admite máximo {max} caracteres (llevas {count}).",
+  "whisper.message": "🔒 <b>Mensaje secreto</b> para {target}\nSolo esa persona puede leerlo: que pulse el botón.",
+  "whisper.read": "🔓 {target} ya lo leyó.",
+  "whisper.view_btn": "👁 Ver mensaje",
+  "whisper.del_btn": "🗑 Borrar",
+  "whisper.not_for_you": "Este mensaje no es para ti.",
+  "whisper.gone": "Este mensaje ya no existe o venció.",
+  "whisper.deleted": "🗑 Mensaje secreto borrado."
 }
