@@ -17,6 +17,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [Emojis premium](emojis-premium.md) | Emojis personalizados con respaldo normal |
 | [Modo dev](modo-dev.md) | Clave, base de datos y comandos de administración |
 | [Backup y mudanza](backup.md) | `.backup` y `.restore` para mudarte de VPS o Termux sin perder tus datos |
+| [Modo AFK](afk.md) | `.afk` y `.unafk`: responde por ti cuando te mencionan, te responden o te escriben, con razón y multimedia |
 | [Mensajes secretos](mensajes-secretos.md) | Mensajes que solo lee el destinatario, con el modo inline del asistente |
 | [Stickers](stickers.md) | `.kang`, `.tiny`, `.toimg`, `.mypacks` con botones, `.stickerinfo` y más |
 | [Addons](addons.md) | Instalar addons con `.install` o desde el canal oficial, y los addons `.type`, `.q` y `.ftyping`… |
