@@ -29,7 +29,7 @@ from pyrogram.types import (
 
 from kitdev import plugins as plugins_package
 from kitdev.config import API_HASH, API_ID, PREFIX
-from kitdev.core import loader, pmpermit, settings, state, stickerpacks
+from kitdev.core import loader, pmpermit, settings, state, stickerpacks, whisper
 from kitdev.core.assistant import (
     enable_inline,
     get_assistant,
@@ -597,6 +597,10 @@ async def _on_inline(client, inline_query):
     if inline_query.query.strip().startswith(CONFIRM_QUERY + " "):
         await _answer_confirm(inline_query)
         return
+    secret = whisper.parse(inline_query.query)
+    if secret:
+        await _answer_whisper(inline_query, *secret)
+        return
     allowed = (
         inline_query.from_user.id == _owner_id
         and inline_query.query.strip() == "help"
@@ -637,6 +641,89 @@ async def _answer_menu(inline_query, kind, file_id, text, markup, retried=False)
                 e = retry_error
         report(e, "menú con foto", notify=False)
         await inline_query.answer([], cache_time=0)
+
+
+# ---------- mensajes secretos ----------
+
+
+def _target_html(target):
+    if target.startswith("@"):
+        return html.escape(target)
+    return f'<a href="tg://user?id={target}">{target}</a>'
+
+
+def _whisper_markup(token):
+    return InlineKeyboardMarkup(
+        [[_button(t("whisper.view_btn"), f"wh:view:{token}", BLUE), _button(t("whisper.del_btn"), f"wh:del:{token}", RED)]]
+    )
+
+
+async def _answer_whisper(inline_query, target, text):
+    if inline_query.from_user.id != _owner_id:
+        await inline_query.answer([], cache_time=0)
+        return
+    plain = html.escape(target)
+    if len(text) > whisper.MAX_TEXT:
+        warning = t("whisper.too_long", max=whisper.MAX_TEXT, count=len(text))
+        result = InlineQueryResultArticle(
+            title=warning,
+            id="whisper-long",
+            input_message_content=InputTextMessageContent(warning, parse_mode=enums.ParseMode.HTML),
+        )
+        await inline_query.answer([result], cache_time=0, is_personal=True)
+        return
+    token = whisper.create(target, text)
+    body, markup = t("whisper.message", target=_target_html(target)), _whisper_markup(token)
+    title, description = t("whisper.title", target=plain), t("whisper.desc", target=plain)
+    if HELP_RICH and _rich_ok:
+        try:
+            rich, below = _rich(body, markup)
+            result = InlineQueryResultArticle(
+                title=title,
+                id=token,
+                description=description,
+                input_message_content=InputRichMessageContent(rich),
+                reply_markup=below,
+            )
+            await inline_query.answer([result], cache_time=0, is_personal=True)
+            return
+        except Exception as e:
+            log.warning("El mensaje secreto rico falló, se usa texto normal: %s", e)
+    result = InlineQueryResultArticle(
+        title=title,
+        id=token,
+        description=description,
+        input_message_content=InputTextMessageContent(body, parse_mode=enums.ParseMode.HTML),
+        reply_markup=markup,
+    )
+    await inline_query.answer([result], cache_time=0, is_personal=True)
+
+
+@safe("mensaje secreto", reply="alert")
+async def _on_whisper(client, callback_query):
+    _, action, token = callback_query.data.split(":", 2)
+    row = whisper.get(token)
+    if not row:
+        await callback_query.answer(t("whisper.gone"), show_alert=True)
+        return
+    target, text, read_at = row
+    user = callback_query.from_user
+    is_owner = user.id == _owner_id
+    if action == "del":
+        if not is_owner:
+            await callback_query.answer(t("help.not_yours"), show_alert=True)
+            return
+        whisper.delete(token)
+        await callback_query.answer()
+        await _edit_any(callback_query, t("whisper.deleted"), None)
+        return
+    if not (is_owner or whisper.allowed(target, user)):
+        await callback_query.answer(t("whisper.not_for_you"), show_alert=True)
+        return
+    await callback_query.answer(text, show_alert=True)  # la ventana emergente: solo la ve quien pulsó
+    if not is_owner and whisper.mark_read(token):
+        body = t("whisper.message", target=_target_html(target)) + "\n" + t("whisper.read", target=_target_html(target))
+        await _edit_any(callback_query, body, _whisper_markup(token))
 
 
 # ---------- confirmaciones con botones ----------
@@ -856,6 +943,7 @@ async def start_bot(client):
     bot.add_handler(InlineQueryHandler(_on_inline))
     bot.add_handler(CallbackQueryHandler(_on_help, filters.regex(r"^help:")))
     bot.add_handler(CallbackQueryHandler(_on_confirm, filters.regex(r"^ok:")))
+    bot.add_handler(CallbackQueryHandler(_on_whisper, filters.regex(r"^wh:")))
     register_welcome(bot, client, _owner_id, username)
     pmpermit.register(bot, client, _owner_id, username)
     stickerpacks.register(bot, client, _owner_id, username)
