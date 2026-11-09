@@ -700,5 +700,6 @@
   "snips.add_unsupported": "Solo se pueden agregar fotos, videos, archivos y audios.",
   "snips.add_incompatible": "Esos archivos no se pueden juntar en un álbum. Telegram permite fotos y videos juntos, o solo archivos, o solo audios (stickers, GIFs y notas de voz no van en álbumes).",
   "snips.add_too_many": "Un álbum admite como máximo {max} archivos.",
-  "cmd.snipadd": "Agrega archivos a un snip: responde a un archivo con {prefix}snipadd nombre"
+  "cmd.snipadd": "Agrega archivos a un snip: responde a un archivo con {prefix}snipadd nombre",
+  "help.secret_tip": "🔒 <b>Mensajes secretos:</b> <code>@{bot} @usuario mensaje</code>"
 }

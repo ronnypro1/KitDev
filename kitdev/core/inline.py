@@ -98,6 +98,8 @@ def _home():
         f"Addons ~ {len(_names('addon'))}",
         t("help.commands_line", count=len(HELP)),
     ]
+    if _bot_username:
+        lines += ["", t("help.secret_tip", bot=_bot_username)]
     if loader.FAILED:
         lines += ["", t("help.errors_line", count=len(loader.FAILED))]
     last = []
