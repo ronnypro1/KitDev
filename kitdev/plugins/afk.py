@@ -20,7 +20,7 @@ from kitdev.core.i18n import t
 log = logging.getLogger("kitdev")
 
 MAX_REASON = 300
-COOLDOWN = 600  # segundos antes de volver a responderle a la misma persona en el mismo chat
+COOLDOWN = 30  # segundos antes de volver a responderle a la misma persona en el mismo chat
 AFK_IN_PRIVATE = True  # también responde a los mensajes privados (no solo menciones y respuestas)
 AFK_MARK = "\u2063"  # marca invisible: evita que dos userbots AFK se respondan entre sí sin parar
 MEDIA_KINDS = ("photo", "video", "animation", "sticker", "video_note")  # lo que se puede usar al responder
@@ -85,23 +85,14 @@ async def afk_cmd(client, message):
     parts = (message.text or "").split(maxsplit=1)
     reason = parts[1].strip()[:MAX_REASON] if len(parts) > 1 else ""
     kind = file_id = None
-    ignored = False
     if message.reply_to_message:
         found = _media(message.reply_to_message)
         if found:
             kind, file_id = found
-        else:
-            ignored = True
     afk.start(reason, kind, file_id)
-    lines = [
-        t("afk.on"),
-        t("afk.on_reason", reason=html.escape(reason)) if reason else t("afk.on_no_reason"),
-        t("afk.on_media", media=t(f"afk.media.{kind}")) if kind else t("afk.on_no_media"),
-    ]
-    if ignored:
-        lines.append(t("afk.media_ignored"))
-    lines += ["", t("afk.on_hint", prefix=PREFIX)]
-    await message.edit_text("\n".join(lines))
+    user = message.from_user
+    name = " ".join(filter(None, [user.first_name, user.last_name])).strip() or str(user.id)
+    await message.edit_text(t("afk.on", user=f'<a href="tg://user?id={user.id}">{html.escape(name)}</a>'))
 
 
 @cmd("unafk", "Sale del modo AFK")
