@@ -153,7 +153,7 @@
   "help.photo_fail": "No pude recuperar la foto del menú. Abre {prefix}help de nuevo.",
   "help.not_yours": "Este menú no es tuyo.",
   "help.closed": "✖ Menú cerrado",
-  "plugin.snips": "Guarda mensajes (texto, fotos, videos, GIFs, stickers…) con un nombre y envíalos al instante escribiendo <code>$nombre</code>.",
+  "plugin.snips": "Guarda mensajes (texto, fotos, videos, GIFs, stickers…) con un nombre y envíalos al instante escribiendo <code>$nombre</code>. También puedes guardar varios archivos (hasta 10) como álbum en un solo snip.",
   "cmd.snip": "Guarda un snip: responde a un mensaje con {prefix}snip nombre, o escribe {prefix}snip nombre texto",
   "cmd.snips": "Lista los snips guardados",
   "cmd.delsnip": "Elimina un snip: {prefix}delsnip nombre",

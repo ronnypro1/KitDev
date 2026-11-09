@@ -153,7 +153,7 @@
   "help.photo_fail": "I couldn't get the menu photo. Open {prefix}help again.",
   "help.not_yours": "This menu isn't yours.",
   "help.closed": "✖ Menu closed",
-  "plugin.snips": "Save messages (text, photos, videos, GIFs, stickers…) under a name and send them instantly by typing <code>$name</code>.",
+  "plugin.snips": "Save messages (text, photos, videos, GIFs, stickers…) under a name and send them instantly by typing <code>$name</code>. You can also save several files (up to 10) as an album in a single snip.",
   "cmd.snip": "Save a snip: reply to a message with {prefix}snip name, or type {prefix}snip name text",
   "cmd.snips": "List your saved snips",
   "cmd.delsnip": "Delete a snip: {prefix}delsnip name",
