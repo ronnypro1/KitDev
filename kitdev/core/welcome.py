@@ -688,22 +688,27 @@ async def _pm(callback_query, action):
 
 
 async def _send_pmp_preview(message, user):
-    limit = settings.get("pmp_limit")
-    text = pmpermit.render(
-        settings.get("pmp_text") or pmpermit.default_text(),
-        user.first_name, user.id, 1, limit, await _owner_name(),
-    )
+    template = settings.get("pmp_text") or pmpermit.default_text()
+    owner = await _owner_name()
     markup = pmpermit.preview_keyboard()
     media = settings.get("pmp_media")
-    if media and Path(media["path"]).exists():
-        senders = {
-            "photo": message.reply_photo,
-            "video": message.reply_video,
-            "animation": message.reply_animation,
-        }
-        await senders[media["type"]](media["path"], caption=text[:1000], reply_markup=markup)
-        return
-    await message.reply_text(text, reply_markup=markup)
+    # Con emojis premium se intenta primero como están; si Telegram los rechaza, con los emojis normales
+    for custom in ([None, False] if pmpermit.uses_custom(template) else [False]):
+        text = pmpermit.render(template, user.first_name, user.id, 1, settings.get("pmp_limit"), owner, custom=custom)
+        try:
+            if media and Path(media["path"]).exists():
+                senders = {
+                    "photo": message.reply_photo,
+                    "video": message.reply_video,
+                    "animation": message.reply_animation,
+                }
+                await senders[media["type"]](media["path"], caption=pmpermit._cut(text, 1000), reply_markup=markup)
+            else:
+                await message.reply_text(text, reply_markup=markup)
+            return
+        except Exception:
+            if custom is False:
+                raise
 
 
 async def _pmp(callback_query, action):
