@@ -9,7 +9,7 @@ Una cuenta de usuario no puede enviar botones en Telegram, solo un bot puede. Po
 - **Se crea solo:** el userbot habla con [@BotFather](https://t.me/BotFather) desde tu cuenta, con el nombre `KitDev Assistant` y un username aleatorio como `kitdev_a1b2c3_bot`.
 - **Foto:** al crearlo se le pone una imagen al azar de `assets/avatars/`. Puedes cambiarla cuando quieras con `.botfoto`, o eligiendo tú la foto desde su chat privado (ver más abajo).
 - **Logs:** el bot publica en el grupo **KitDev Logs** los avisos de inicio y de parada.
-- **Menú `.help`:** el userbot le pide el menú al bot mediante el modo inline, que se activa solo con BotFather. El menú aparece como "vía @tu_bot", con una foto y botones para cambiar de página. **En grupos, si el bot asistente es administrador del grupo, el menú es efímero:** solo lo ves tú (Bot API 10.3), el resto no lo ve y el botón **Cerrar** lo hace desaparecer. Si el bot no es admin del grupo (o estás en un chat privado), se envía el menú normal. Su foto, video o GIF se cambia en Ajustes → **Help** (si no eliges, se usa una imagen al azar de `assets/avatars`). Con `.help nombre` (por ejemplo `.help info`) se ven en texto los comandos de un plugin y sus descripciones; también vale el nombre de un comando.
+- **Menú `.help`:** el userbot le pide el menú al bot mediante el modo inline, que se activa solo con BotFather. El menú aparece como "vía @tu_bot", con una foto y botones para cambiar de página. **Si activas los mensajes efímeros** (Ajustes → **Help** → **Efímero**; viene desactivado), en grupos donde el bot asistente es administrador el menú lo ves solo tú (Bot API 10.3) y el botón **Cerrar** lo hace desaparecer. Si el bot no es admin del grupo (o estás en un chat privado), se envía el menú normal. Su foto, video o GIF se cambia en Ajustes → **Help** (si no eliges, se usa una imagen al azar de `assets/avatars`). Con `.help nombre` (por ejemplo `.help info`) se ven en texto los comandos de un plugin y sus descripciones; también vale el nombre de un comando.
 - **Menú `/start`:** en su chat privado tienes un menú con tus ajustes (ver la siguiente sección). Solo tú lo ves.
 - **PM Bot:** si otra persona le escribe, el bot puede reenviarte sus mensajes. Mira la guía de [PM Bot](pm-bot.md).
 - **Moderación de grupos:** puede usar los mismos comandos de [administración](administracion.md) en los grupos donde sea admin.
@@ -50,6 +50,10 @@ Se usa en la variable `{time}` de [`.alive`](#alive). Por defecto es UTC.
 - Si no encuentra la ciudad, prueba con una grande cercana. La lista completa está en [Wikipedia](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
 
 La hora sale con el formato `31/10/2026 14:05`. En Windows hace falta el paquete `tzdata`, que viene en `requirements.txt`.
+
+## AFK
+
+En **Ajustes → 💤 AFK** eliges cuántos segundos como mínimo pasan entre una respuesta del [modo AFK](afk.md) y la siguiente a la misma persona en el mismo chat. El mínimo es 10 s (valor de fábrica), sin máximo, y queda bajo tu discreción.
 
 ## Alive
 

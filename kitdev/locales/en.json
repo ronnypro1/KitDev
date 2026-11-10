@@ -704,12 +704,21 @@
   "help.secret_tip": "🔒 <b>Secret messages:</b> <code>@{bot} @user message</code>",
   "cmd.afk": "AFK mode: {prefix}afk [reason]. Reply to a photo, video, GIF or sticker to use it in the answer",
   "cmd.unafk": "Leaves AFK mode",
-  "plugin.afk": "Away mode. <code>{prefix}afk reason</code> (or just <code>{prefix}afk</code>) answers, from your own account, whoever mentions you, replies to one of your messages or writes to you in private. If you reply to a photo, video, GIF or sticker when turning it on, that media is sent with every answer. You leave it when you send any message in any chat, or with <code>{prefix}unafk</code>, and the chat is told how long you were away (with your reason and media). It answers at most once every 30 seconds per person and chat.",
+  "plugin.afk": "Away mode. <code>{prefix}afk reason</code> (or just <code>{prefix}afk</code>) answers, from your own account, whoever mentions you, replies to one of your messages or writes to you in private. If you reply to a photo, video, GIF or sticker when turning it on, that media is sent with every answer. You leave it when you send any message in any chat, or with <code>{prefix}unafk</code>, and the chat is told how long you were away (with your reason and media). It answers the same person and chat at most once every few seconds (10 by default; change it in the assistant's Settings → AFK).",
   "afk.on": "💤 {user} is now AFK",
   "afk.reply_reason": "💤 I've been AFK for {ago}.\n<b>Reason:</b> {reason}",
   "afk.reply_plain": "💤 I've been AFK for {ago}.",
   "afk.just_now": "a moment",
   "afk.off_not": "You weren't in AFK mode.",
   "afk.back": "✅ {user} is no longer AFK.\nThey were away for {ago}.",
-  "afk.back_reason": "Reason: {reason}"
+  "afk.back_reason": "Reason: {reason}",
+  "settings.afk": "💤 AFK",
+  "afk.settings": "💤 <b>AFK</b>\n\nMinimum time between answers to the same person in the same chat: <b>{seconds} s</b>.\n\nThe minimum allowed is {min} s and there is no maximum. It's up to you: with very short times the AFK can flood the chat with messages and Telegram may limit you; with long times, whoever writes to you several times only gets one answer.",
+  "afk.time_btn": "⏱ Change time ({seconds} s)",
+  "afk.reset_btn": "Reset ({seconds} s)",
+  "afk.time_prompt": "⏱ Send me the seconds between answers (whole number, minimum {min}, no maximum).\n\nCurrent: {seconds} s. It's up to you.",
+  "afk.err_number": "Send only a whole number of seconds, for example 30.",
+  "afk.err_min": "The minimum is {min} seconds. Send a number equal or higher.",
+  "afk.saved": "✅ Done. The AFK will answer the same person at most once every {seconds} s.",
+  "afk.reset_done": "Reset to {seconds} s"
 }

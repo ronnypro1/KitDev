@@ -20,7 +20,6 @@ from kitdev.core.i18n import t
 log = logging.getLogger("kitdev")
 
 MAX_REASON = 300
-COOLDOWN = 30  # segundos antes de volver a responderle a la misma persona en el mismo chat
 AFK_IN_PRIVATE = True  # también responde a los mensajes privados (no solo menciones y respuestas)
 AFK_MARK = "\u2063"  # marca invisible: evita que dos userbots AFK se respondan entre sí sin parar
 MEDIA_KINDS = ("photo", "video", "animation", "sticker", "video_note")  # lo que se puede usar al responder
@@ -185,11 +184,12 @@ async def _on_incoming(client, message):
         return
     key = (message.chat.id, user.id)
     now = time.time()
-    if now - _last_reply.get(key, 0) < COOLDOWN:
+    wait = afk.cooldown()
+    if now - _last_reply.get(key, 0) < wait:
         return
     _last_reply[key] = now
     if len(_last_reply) > 500:
-        for old in [k for k, ts in _last_reply.items() if now - ts > COOLDOWN]:
+        for old in [k for k, ts in _last_reply.items() if now - ts > wait]:
             _last_reply.pop(old, None)
     try:
         await _answer(client, message, state)
