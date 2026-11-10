@@ -407,7 +407,7 @@
   "pmp.limit_hint": "Usa ➖ y ➕ para cambiar los avisos ({low} a {high})",
   "pmp.media_title": "Media de PM Permit",
   "pmp.text_reset": "Mensaje restablecido",
-  "pmp.text_prompt": "✏️ <b>Mensaje de PM Permit</b>\n\nEnvíame el mensaje que verá quien te escriba sin estar aceptado. Admite el formato de Telegram y emojis premium: con Telegram Premium se envían como emoji premium y, si Telegram no los acepta en ese mensaje o la cuenta no tiene Premium, salen como el emoji normal.\n\n<b>Variables:</b> <code>{mention}</code> (mención de la persona), <code>{me}</code> (tu nombre), <code>{warns}</code> (aviso actual), <code>{limit}</code> (avisos máximos) y <code>{left}</code> (avisos que le quedan).\n\nTexto por defecto:\n<pre>{example}</pre>\n\nTienes 5 minutos.",
+  "pmp.text_prompt": "✏️ <b>Mensaje de PM Permit</b>\n\nEnvíame el mensaje que verá quien te escriba sin estar aceptado. Admite el formato de Telegram. Los emojis premium solo se ven si el aviso lo envía tu cuenta (Ajustes → PM Permit → Envío) y tienes Telegram Premium; por inline salen como el emoji normal.\n\n<b>Variables:</b> <code>{mention}</code> (mención de la persona), <code>{me}</code> (tu nombre), <code>{warns}</code> (aviso actual), <code>{limit}</code> (avisos máximos) y <code>{left}</code> (avisos que le quedan).\n\nTexto por defecto:\n<pre>{example}</pre>\n\nTienes 5 minutos.",
   "pmp.default_text": "👋 Hola {mention}, soy el asistente de {me}.\n\n{me} aún no ha aceptado tus mensajes. Espera su respuesta y no envíes más mensajes.\n\n⚠️ <b>Aviso {warns}/{limit}</b>: si sigues escribiendo sin ser aceptado, serás bloqueado.",
   "pmp.accept_btn": "✅ Aceptar",
   "pmp.reject_btn": "❌ Rechazar",
@@ -748,5 +748,14 @@
   "pmp.expire_reset_btn": "Restablecer (7 días)",
   "pmp.expire_reset_toast": "Restablecido a 7 días",
   "pmp.expire_err": "Envía solo un número entero de días (0 la desactiva).",
-  "pmp.expire_saved": "✅ Listo. Caducidad: {value}."
+  "pmp.expire_saved": "✅ Listo. Caducidad: {value}.",
+  "pmp.mode_btn": "📤 Envío: {mode}",
+  "pmp.mode_short_inline": "inline (botones)",
+  "pmp.mode_short_userbot": "tu cuenta (premium)",
+  "pmp.mode_status": "📤 <b>Cómo se envía el aviso:</b> {mode}\n{detail}",
+  "pmp.mode_detail_inline": "Lo envía el asistente por inline, con los botones Aceptar, Rechazar y Bloquear. Telegram no admite emojis premium en mensajes inline: salen como el emoji normal.",
+  "pmp.mode_detail_userbot": "Lo envía tu propia cuenta: los emojis premium se ven (con Telegram Premium), pero un userbot no puede enviar botones. Aceptas o rechazas con los comandos aprobar y desaprobar.",
+  "pmp.mode_no_premium": "⚠️ Tu cuenta no tiene Telegram Premium: en este modo los emojis también saldrán normales.",
+  "pmp.mode_toast_inline": "Envío por inline, con botones",
+  "pmp.mode_toast_userbot": "Envío con tu cuenta, sin botones"
 }

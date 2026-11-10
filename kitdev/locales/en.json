@@ -407,7 +407,7 @@
   "pmp.limit_hint": "Use ➖ and ➕ to change the warnings ({low} to {high})",
   "pmp.media_title": "PM Permit media",
   "pmp.text_reset": "Message reset",
-  "pmp.text_prompt": "✏️ <b>PM Permit message</b>\n\nSend me the message people will see when they write to you without being approved. Telegram formatting and premium emojis are supported: with Telegram Premium they are sent as premium emojis and, if Telegram doesn't accept them in that message or the account has no Premium, they show as the normal emoji.\n\n<b>Variables:</b> <code>{mention}</code> (mention of the person), <code>{me}</code> (your name), <code>{warns}</code> (current warning), <code>{limit}</code> (maximum warnings) and <code>{left}</code> (warnings left).\n\nDefault text:\n<pre>{example}</pre>\n\nYou have 5 minutes.",
+  "pmp.text_prompt": "✏️ <b>PM Permit message</b>\n\nSend me the message people will see when they write to you without being approved. Telegram formatting is supported. Premium emojis only show if your own account sends the notice (Settings → PM Permit → Sending) and you have Telegram Premium; sent inline they show as the normal emoji.\n\n<b>Variables:</b> <code>{mention}</code> (mention of the person), <code>{me}</code> (your name), <code>{warns}</code> (current warning), <code>{limit}</code> (maximum warnings) and <code>{left}</code> (warnings left).\n\nDefault text:\n<pre>{example}</pre>\n\nYou have 5 minutes.",
   "pmp.default_text": "👋 Hi {mention}, I'm {me}'s assistant.\n\n{me} hasn't approved your messages yet. Please wait for a reply and don't send more messages.\n\n⚠️ <b>Warning {warns}/{limit}</b>: if you keep writing without being approved, you will be blocked.",
   "pmp.accept_btn": "✅ Accept",
   "pmp.reject_btn": "❌ Reject",
@@ -748,5 +748,14 @@
   "pmp.expire_reset_btn": "Reset (7 days)",
   "pmp.expire_reset_toast": "Reset to 7 days",
   "pmp.expire_err": "Send only a whole number of days (0 turns it off).",
-  "pmp.expire_saved": "✅ Done. Expiry: {value}."
+  "pmp.expire_saved": "✅ Done. Expiry: {value}.",
+  "pmp.mode_btn": "📤 Sending: {mode}",
+  "pmp.mode_short_inline": "inline (buttons)",
+  "pmp.mode_short_userbot": "your account (premium)",
+  "pmp.mode_status": "📤 <b>How the notice is sent:</b> {mode}\n{detail}",
+  "pmp.mode_detail_inline": "The assistant sends it inline, with the Accept, Reject and Block buttons. Telegram doesn't allow premium emojis in inline messages: they show as the normal emoji.",
+  "pmp.mode_detail_userbot": "Your own account sends it: premium emojis show (with Telegram Premium), but a userbot can't send buttons. You accept or reject with the approve and disapprove commands.",
+  "pmp.mode_no_premium": "⚠️ Your account doesn't have Telegram Premium: in this mode emojis will also show as normal.",
+  "pmp.mode_toast_inline": "Sending inline, with buttons",
+  "pmp.mode_toast_userbot": "Sending with your account, no buttons"
 }

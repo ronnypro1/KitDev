@@ -11,7 +11,7 @@ from pyrogram.handlers import MessageHandler
 from pyrogram.types import ReplyParameters
 
 from kitdev.config import PREFIX
-from kitdev.core import afk
+from kitdev.core import afk, autosend
 from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS, cmd
 from kitdev.core.errors import safe
@@ -137,6 +137,7 @@ async def _deliver(client, chat_id, kind, file_id, text, options):
     finally:
         for item in sent:
             _own.add((chat_id, item.id))
+            autosend.mark(chat_id, item.id)  # PM Permit tampoco debe contarlo como algo que escribiste tú
         _sending -= 1
     if len(_own) > 300:
         _own.clear()
@@ -202,8 +203,8 @@ async def _on_outgoing(client, message):
     """Si escribes algo en cualquier chat, sales del modo AFK y lo anuncia ahí (tiempo, razón y multimedia)."""
     if _sending or afk.state() is None or message.service:
         return
-    if (message.chat.id, message.id) in _own:
-        return
+    if (message.chat.id, message.id) in _own or autosend.is_auto(message.chat.id, message.id):
+        return  # respuesta del propio AFK o aviso de PM Permit
     text = message.text or message.caption or ""
     command = text.split(maxsplit=1)[0].lower() if text.strip() else ""
     if AFK_MARK in text or command in (PREFIX + "afk", PREFIX + "unafk"):

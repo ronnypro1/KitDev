@@ -9,7 +9,7 @@ from pyrogram import filters
 from pyrogram.handlers import MessageHandler
 
 from kitdev.config import PREFIX
-from kitdev.core import pmpermit, settings
+from kitdev.core import autosend, emoji, pmpermit, settings
 from kitdev.core.assistant import get_assistant
 from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS, cmd
@@ -33,6 +33,30 @@ _sent_at = {}  # chat -> momento en que PM Permit envió algo ahí
 async def _owner_name(client):
     me = await client.get_me()
     return " ".join(filter(None, [me.first_name, me.last_name])).strip()[:40]
+
+
+async def _send_direct(client, chat_id, user_id, info, warns, limit):
+    """Envía el aviso con tu propia cuenta (con la media configurada, si hay). Devuelve el id o None.
+
+    Con Premium el texto lleva los emojis premium; si Telegram lo rechaza, se reintenta con los normales.
+    """
+    template = settings.get("pmp_text") or pmpermit.default_text()
+    media = pmpermit._media()
+    for custom in ([None, False] if pmpermit.uses_custom(template) else [False]):
+        text = pmpermit.render(template, info["first_name"], user_id, warns, limit, info["owner_name"], custom=custom)
+        try:
+            if media:
+                send = {"photo": client.send_photo, "video": client.send_video, "animation": client.send_animation}[media["type"]]
+                sent = await send(chat_id, media["path"], caption=pmpermit._cut(text, 1000))
+            else:
+                sent = await client.send_message(chat_id, text)
+            autosend.mark(chat_id, sent.id)
+            return sent.id
+        except Exception as e:
+            if custom is False:
+                report(e, "aviso de PM Permit con tu cuenta", notify=False)
+                return None
+    return None
 
 
 async def _warn(client, message, user):
@@ -60,11 +84,17 @@ async def _warn(client, message, user):
     pmpermit.PENDING[user.id] = info
     old = _notice_id.pop(user.id, None)
     _sent_at[message.chat.id] = time.time()
+    autosend.window(message.chat.id)
+    direct = pmpermit.mode() == "userbot"
     try:
-        sent = await send_pm_permit(client, message.chat.id, user.id)
+        if direct:  # lo envía tu cuenta: emojis premium, pero sin botones
+            sent = await _send_direct(client, message.chat.id, user.id, info, warns, limit)
+        else:
+            sent = await send_pm_permit(client, message.chat.id, user.id)
     finally:
         pmpermit.PENDING.pop(user.id, None)
         _sent_at[message.chat.id] = time.time()
+        autosend.window(message.chat.id)
     if sent and old:
         try:
             await client.delete_messages(message.chat.id, old)  # el aviso anterior sale sobrando
@@ -72,13 +102,13 @@ async def _warn(client, message, user):
             report(e, "borrar el aviso anterior de PM Permit", notify=False)
     if sent and sent is not True:
         _notice_id[user.id] = sent
-    if not sent:
-        # Sin bot o sin inline: el mismo texto, sin botones
+    if not sent and not direct:
+        # Sin bot o sin inline: el mismo texto, sin botones (lo envía tu cuenta, así que puede llevar emojis premium)
         text = pmpermit.render(
             settings.get("pmp_text") or pmpermit.default_text(),
-            info["first_name"], user.id, warns, limit, info["owner_name"],
+            info["first_name"], user.id, warns, limit, info["owner_name"], custom=emoji.is_premium(),
         )
-        await client.send_message(message.chat.id, text)
+        autosend.mark(message.chat.id, (await client.send_message(message.chat.id, text)).id)
 
 
 @safe("PM Permit", reply=None)
@@ -107,6 +137,8 @@ async def _on_outgoing(client, message):
     """Si escribes tú primero a alguien, se le acepta solo."""
     if message.via_bot or not settings.get("pmp_enabled"):
         return  # los mensajes del propio PM Permit salen "vía bot": no cuentan
+    if message.chat and autosend.is_auto(message.chat.id, message.id):
+        return  # lo envió KitDev solo (aviso de PM Permit o respuesta del AFK)
     if message.chat and (
         message.id in _notice_id.values()
         or time.time() - _sent_at.get(message.chat.id, 0) < SELF_SEND
