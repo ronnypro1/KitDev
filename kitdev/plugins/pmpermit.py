@@ -271,22 +271,22 @@ async def _disapprove_all(client, message):
         await message.edit_text(t("pmp.all_need_yes", prefix=PREFIX, cmd=message.command[0]))
 
 
-@cmd("approve", f"Acepta a alguien (PM Permit): {PREFIX}approve [@usuario|ID]")
+@cmd("approve", "Acepta a alguien (PM Permit): [@usuario|ID]")
 async def approve(client, message):
     await _approve(client, message)
 
 
-@cmd("aprobar", f"Acepta a alguien (PM Permit): {PREFIX}aprobar [@usuario|ID]")
+@cmd("aprobar", "Acepta a alguien (PM Permit): [@usuario|ID]")
 async def aprobar(client, message):
     await _approve(client, message)
 
 
-@cmd("disapprove", f"Quita la aceptación de alguien (PM Permit): {PREFIX}disapprove [@usuario|ID]")
+@cmd("disapprove", "Quita la aceptación de alguien (PM Permit): [@usuario|ID]")
 async def disapprove(client, message):
     await _disapprove(client, message)
 
 
-@cmd("desaprobar", f"Quita la aceptación de alguien (PM Permit): {PREFIX}desaprobar [@usuario|ID]")
+@cmd("desaprobar", "Quita la aceptación de alguien (PM Permit): [@usuario|ID]")
 async def desaprobar(client, message):
     await _disapprove(client, message)
 

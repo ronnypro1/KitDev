@@ -162,12 +162,12 @@ def _detail(kind, name, sent=False):
     credit = loader.help_credit(name, kind)
     if credit:
         used += len(credit) + 3  # se deja sitio para la firma del addon al final
-    items = [f"<code>{PREFIX}{html.escape(short)}</code>" for short, _ in commands]
+    groups = loader.command_groups(kind, commands, PREFIX)  # alias con la misma descripción, juntos
+    codes = [[f"<code>{PREFIX}{html.escape(c)}</code>" for c in names] for names, _ in groups]
+    items = [" ".join(group) for group in codes]
     described = 0
-    for index, (command, desc) in enumerate(commands):
-        if kind == "plugin":
-            desc = lookup(f"cmd.{command}", desc, prefix=PREFIX)
-        line = f"• <code>{PREFIX}{html.escape(command)}</code> — {html.escape(desc)}"
+    for index, (names, desc) in enumerate(groups):
+        line = f"• {' / '.join(codes[index])} — {html.escape(desc)}"
         # Se deja sitio para que los comandos que ya no caben con descripción salgan al menos con su nombre
         rest = " ".join(items[index + 1 :])
         reserve = len(rest) + 1 if rest else 0
