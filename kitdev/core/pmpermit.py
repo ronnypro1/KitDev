@@ -19,7 +19,7 @@ from pyrogram.types import (
 )
 from pyrogram import filters
 
-from kitdev.core import settings, state
+from kitdev.core import emoji, settings, state
 from kitdev.core.assistant import get_assistant, upload_media
 from kitdev.core.errors import report, safe
 from kitdev.core.i18n import t
@@ -63,6 +63,10 @@ def _db():
                 _conn.execute(f"ALTER TABLE pmp ADD COLUMN {column}")
             except sqlite3.OperationalError:
                 pass  # la columna ya existe
+        # Quienes ya estaban aceptados antes de existir la caducidad empiezan con el plazo completo desde ahora
+        _conn.execute(
+            "UPDATE pmp SET seen_at = ? WHERE status = 'approved' AND seen_at IS NULL", (int(time.time()),)
+        )
         _conn.commit()
     return _conn
 
@@ -228,7 +232,33 @@ def default_text():
     return t("pmp.default_text")
 
 
-def render(template, first_name, user_id, warns, limit, owner_name):
+_custom_blocked = False  # Telegram rechazó los emojis premium en este mensaje: se usan los normales hasta reiniciar
+
+
+def uses_custom(template=None):
+    """¿El mensaje de PM Permit lleva emojis premium que se van a enviar como tales?"""
+    template = template if template is not None else (settings.get("pmp_text") or default_text())
+    return emoji.is_premium() and not _custom_blocked and bool(CUSTOM_EMOJI.search(template))
+
+
+def block_custom():
+    """Deja de enviar emojis premium en PM Permit (Telegram no los aceptó): salen como emoji normal."""
+    global _custom_blocked
+    _custom_blocked = True
+    log.warning("Telegram no aceptó emojis premium en el mensaje de PM Permit: se usarán los emojis normales")
+
+
+def _cut(text, limit):
+    """Recorta el texto sin dejar una etiqueta HTML a medias."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    if cut.rfind("<") > cut.rfind(">"):
+        cut = cut[: cut.rfind("<")]
+    return cut
+
+
+def render(template, first_name, user_id, warns, limit, owner_name, custom=None):
     guest = html.escape(first_name or t("friend"))
     values = {
         "me": html.escape(owner_name or t("owner_fallback")),
@@ -237,7 +267,9 @@ def render(template, first_name, user_id, warns, limit, owner_name):
         "limit": str(limit),
         "left": str(max(limit - warns, 0)),
     }
-    text = CUSTOM_EMOJI.sub(r"\1", template)  # el bot no envía emojis premium
+    # Los emojis premium se envían como tales si la cuenta tiene Premium; si no, queda el emoji normal
+    use_custom = (emoji.is_premium() and not _custom_blocked) if custom is None else custom
+    text = template if use_custom else CUSTOM_EMOJI.sub(r"\1", template)
     for key, value in values.items():
         text = text.replace("{" + key + "}", value)
     return text
@@ -299,7 +331,7 @@ async def build_result(user_id):
     if media and token:
         try:
             file_id = await _file_id(token, media)
-            caption = text if len(text) <= CAPTION_LIMIT else text[:CAPTION_LIMIT]
+            caption = _cut(text, CAPTION_LIMIT)
             kind = media["type"]
             if kind == "photo":
                 return InlineQueryResultCachedPhoto(

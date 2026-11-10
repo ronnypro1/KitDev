@@ -407,7 +407,7 @@
   "pmp.limit_hint": "Usa ➖ y ➕ para cambiar los avisos ({low} a {high})",
   "pmp.media_title": "Media de PM Permit",
   "pmp.text_reset": "Mensaje restablecido",
-  "pmp.text_prompt": "✏️ <b>Mensaje de PM Permit</b>\n\nEnvíame el mensaje que verá quien te escriba sin estar aceptado. Admite el formato de Telegram.\n\n<b>Variables:</b> <code>{mention}</code> (mención de la persona), <code>{me}</code> (tu nombre), <code>{warns}</code> (aviso actual), <code>{limit}</code> (avisos máximos) y <code>{left}</code> (avisos que le quedan).\n\nTexto por defecto:\n<pre>{example}</pre>\n\nTienes 5 minutos.",
+  "pmp.text_prompt": "✏️ <b>Mensaje de PM Permit</b>\n\nEnvíame el mensaje que verá quien te escriba sin estar aceptado. Admite el formato de Telegram y emojis premium: con Telegram Premium se envían como emoji premium y, si Telegram no los acepta en ese mensaje o la cuenta no tiene Premium, salen como el emoji normal.\n\n<b>Variables:</b> <code>{mention}</code> (mención de la persona), <code>{me}</code> (tu nombre), <code>{warns}</code> (aviso actual), <code>{limit}</code> (avisos máximos) y <code>{left}</code> (avisos que le quedan).\n\nTexto por defecto:\n<pre>{example}</pre>\n\nTienes 5 minutos.",
   "pmp.default_text": "👋 Hola {mention}, soy el asistente de {me}.\n\n{me} aún no ha aceptado tus mensajes. Espera su respuesta y no envíes más mensajes.\n\n⚠️ <b>Aviso {warns}/{limit}</b>: si sigues escribiendo sin ser aceptado, serás bloqueado.",
   "pmp.accept_btn": "✅ Aceptar",
   "pmp.reject_btn": "❌ Rechazar",

@@ -23,8 +23,10 @@ Se configura en el asistente: `/start` → **Ajustes** → **PM Permit** (al lad
 
 - **Activar / Desactivar**
 - **Mensaje**: texto propio, con formato de Telegram. Variables: `{mention}`, `{me}`, `{warns}`, `{limit}`, `{left}`.
+  **Emojis premium:** si tu cuenta tiene Telegram Premium puedes ponerlos en el texto y se envían como emoji premium (también en la vista previa). Si no tienes Premium, o Telegram no los acepta en ese mensaje, la persona ve el emoji normal que lleva dentro: nunca se pierde. Si Telegram rechaza el envío, KitDev lo reintenta con los emojis normales y no vuelve a usar los premium hasta reiniciar. Los botones (✅ Aceptar, ❌ Rechazar, 🚫 Bloquear) llevan siempre emojis normales: según la documentación de Telegram, los emojis premium en botones no están disponibles en los mensajes inline.
 - **Media**: foto, video o GIF que acompaña al mensaje.
 - **Avisos** (➖ / ➕): de 1 a 10.
+- **Caducidad:** días que una persona aceptada puede pasar sin escribirte antes de perder la aceptación (ver abajo).
 - **Vista previa**: el mensaje con sus botones (en la vista previa no hacen nada).
 
 ## Comandos
@@ -33,10 +35,28 @@ Se configura en el asistente: `/start` → **Ajustes** → **PM Permit** (al lad
 | --- | --- |
 | `.approve` / `.aprobar` | Acepta a la persona |
 | `.disapprove` / `.desaprobar` | Le quita la aceptación y los avisos vuelven a empezar |
+| `.approved` / `.aprobados` | Lista a las personas aceptadas |
+| `.alldisapprove` / `.alldesaprobar` | Quita la aceptación a **todas** (pide confirmación con botones; con `-y` no pregunta) |
 
-Indica a la persona respondiendo a su mensaje, con su ID o `@usuario` (`.aprobar 123456`), o usando el comando en su chat privado.
+Indica a la persona respondiendo a su mensaje, con su **ID o `@usuario` desde cualquier chat** (no hace falta estar en su privado: `.aprobar 123456`, `.desaprobar @usuario`), o usando el comando en su chat privado. Con un ID no hace falta conocer a la persona: se guarda igual. Al terminar, el mensaje dice a quién aceptaste o desaprobaste (nombre, ID y @usuario).
+
+### Lista de aceptados
+
+`.aprobados` muestra una **tabla** con el **nombre**, el **ID** (en monoespaciado, para copiarlo) y el **@usuario** si tiene. La tabla es un mensaje rico enviado por el asistente. Si son más de **30** personas, en vez de la tabla se envía un archivo **`aprobados.txt`** con la lista (`nombre | ID | username`). Sin asistente, se muestra como lista de texto.
+
+Es información de tus contactos: mejor úsala en tus Mensajes guardados o en un privado, no en un grupo.
+
+### Quitar la aceptación a todas
+
+`.alldesaprobar` pregunta antes con botones **Sí, quitar a todas** (verde) y **Cancelar** (rojo). Si confirmas, todas pasan a no aceptadas, vuelven a recibir los avisos y, aunque les escribas, no se aceptan solas: hay que usar `.aprobar` (igual que con `.desaprobar`). Sin el asistente no hay botones: agrega `-y` (`.alldesaprobar -y`).
 
 Si **tú** escribes primero a alguien, se le acepta solo. Se ignoran bots, mensajes guardados y la cuenta oficial de Telegram.
+
+## Caducidad de la aceptación
+
+Una persona aceptada **pierde la aceptación si pasa 7 días sin escribirte** (por defecto). Cuenta cada mensaje que ella te envía al privado; que tú le escribas no reinicia el tiempo. Pasado el plazo, la próxima vez que escriba vuelve a recibir los avisos de PM Permit, y al desaparecer de la lista `.aprobados`. Si luego tú le escribes primero, se le acepta sola otra vez.
+
+Se configura en el asistente: `/start` → **Ajustes** → **PM Permit** → **⏳ Caducidad**. Envías los días como número entero: **0** la desactiva (las aceptaciones no caducan) y no hay máximo. **Restablecer** vuelve a 7 días. El tiempo se mide aunque PM Permit esté apagado. Quienes ya estaban aceptados al actualizar empiezan con el plazo completo desde ese momento.
 
 ## Reenviar tus privados
 

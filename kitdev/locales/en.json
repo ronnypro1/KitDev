@@ -407,7 +407,7 @@
   "pmp.limit_hint": "Use ➖ and ➕ to change the warnings ({low} to {high})",
   "pmp.media_title": "PM Permit media",
   "pmp.text_reset": "Message reset",
-  "pmp.text_prompt": "✏️ <b>PM Permit message</b>\n\nSend me the message people will see when they write to you without being approved. Telegram formatting is supported.\n\n<b>Variables:</b> <code>{mention}</code> (mention of the person), <code>{me}</code> (your name), <code>{warns}</code> (current warning), <code>{limit}</code> (maximum warnings) and <code>{left}</code> (warnings left).\n\nDefault text:\n<pre>{example}</pre>\n\nYou have 5 minutes.",
+  "pmp.text_prompt": "✏️ <b>PM Permit message</b>\n\nSend me the message people will see when they write to you without being approved. Telegram formatting and premium emojis are supported: with Telegram Premium they are sent as premium emojis and, if Telegram doesn't accept them in that message or the account has no Premium, they show as the normal emoji.\n\n<b>Variables:</b> <code>{mention}</code> (mention of the person), <code>{me}</code> (your name), <code>{warns}</code> (current warning), <code>{limit}</code> (maximum warnings) and <code>{left}</code> (warnings left).\n\nDefault text:\n<pre>{example}</pre>\n\nYou have 5 minutes.",
   "pmp.default_text": "👋 Hi {mention}, I'm {me}'s assistant.\n\n{me} hasn't approved your messages yet. Please wait for a reply and don't send more messages.\n\n⚠️ <b>Warning {warns}/{limit}</b>: if you keep writing without being approved, you will be blocked.",
   "pmp.accept_btn": "✅ Accept",
   "pmp.reject_btn": "❌ Reject",
