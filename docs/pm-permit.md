@@ -23,9 +23,10 @@ Se configura en el asistente: `/start` → **Ajustes** → **PM Permit** (al lad
 
 - **Activar / Desactivar**
 - **Mensaje**: texto propio, con formato de Telegram. Variables: `{mention}`, `{me}`, `{warns}`, `{limit}`, `{left}`.
-  **Emojis premium:** si tu cuenta tiene Telegram Premium puedes ponerlos en el texto y se envían como emoji premium (también en la vista previa). Si no tienes Premium, o Telegram no los acepta en ese mensaje, la persona ve el emoji normal que lleva dentro: nunca se pierde. Si Telegram rechaza el envío, KitDev lo reintenta con los emojis normales y no vuelve a usar los premium hasta reiniciar. Los botones (✅ Aceptar, ❌ Rechazar, 🚫 Bloquear) llevan siempre emojis normales: según la documentación de Telegram, los emojis premium en botones no están disponibles en los mensajes inline.
+  **Emojis premium:** solo se ven si el aviso lo envía tu cuenta (opción **Envío**, abajo). Por inline salen como emoji normal.
 - **Media**: foto, video o GIF que acompaña al mensaje.
 - **Avisos** (➖ / ➕): de 1 a 10.
+- **Envío:** cómo se manda el aviso (ver «Cómo se envía el aviso»).
 - **Caducidad:** días que una persona aceptada puede pasar sin escribirte antes de perder la aceptación (ver abajo).
 - **Vista previa**: el mensaje con sus botones (en la vista previa no hacen nada).
 
@@ -51,6 +52,21 @@ Es información de tus contactos: mejor úsala en tus Mensajes guardados o en un
 `.alldesaprobar` pregunta antes con botones **Sí, quitar a todas** (verde) y **Cancelar** (rojo). Si confirmas, todas pasan a no aceptadas, vuelven a recibir los avisos y, aunque les escribas, no se aceptan solas: hay que usar `.aprobar` (igual que con `.desaprobar`). Sin el asistente no hay botones: agrega `-y` (`.alldesaprobar -y`).
 
 Si **tú** escribes primero a alguien, se le acepta solo. Se ignoran bots, mensajes guardados y la cuenta oficial de Telegram.
+
+## Cómo se envía el aviso
+
+En **Ajustes → PM Permit → 📤 Envío** eliges entre dos formas; el botón alterna entre ellas:
+
+| | **Inline** (por defecto) | **Tu cuenta** |
+| --- | --- | --- |
+| Quién lo envía | El asistente, "vía @bot" | Tu propia cuenta |
+| Botones Aceptar / Rechazar / Bloquear | Sí | **No** (un userbot no puede enviar botones) |
+| Emojis premium del texto | **No**: salen como el emoji normal | **Sí**, si tu cuenta tiene Telegram Premium |
+| Foto, video o GIF del aviso | Sí | Sí |
+
+Por qué: según la documentación de Telegram, los emojis premium no se admiten en mensajes inline, y solo el asistente puede enviar botones. Con **Tu cuenta**, las personas se aceptan o rechazan con los comandos `.aprobar` y `.desaprobar` (el aviso, la cuenta de avisos y el bloqueo al llegar al límite funcionan igual). La vista previa del asistente se muestra tal como la verá la persona: con botones en inline y sin ellos en Tu cuenta.
+
+Si tu cuenta no tiene Premium, el modo **Tu cuenta** también envía emojis normales (el menú te lo avisa). Los avisos que KitDev envía solos no cuentan como algo que escribiste tú: no aceptan a la persona automáticamente ni te sacan del [modo AFK](afk.md).
 
 ## Caducidad de la aceptación
 

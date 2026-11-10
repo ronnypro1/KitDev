@@ -232,20 +232,22 @@ def default_text():
     return t("pmp.default_text")
 
 
-_custom_blocked = False  # Telegram rechazó los emojis premium en este mensaje: se usan los normales hasta reiniciar
+MODES = ("inline", "userbot")
+
+
+def mode():
+    """Cómo se envía el aviso: "inline" (asistente, con botones) o "userbot" (tu cuenta, sin botones)."""
+    value = settings.get("pmp_mode")
+    return value if value in MODES else "inline"
 
 
 def uses_custom(template=None):
-    """¿El mensaje de PM Permit lleva emojis premium que se van a enviar como tales?"""
+    """¿Se van a enviar emojis premium? Solo si el aviso lo envía tu cuenta, tiene Premium y el texto los lleva.
+
+    Por inline Telegram no admite emojis premium (salen como el emoji normal), así que no se envían.
+    """
     template = template if template is not None else (settings.get("pmp_text") or default_text())
-    return emoji.is_premium() and not _custom_blocked and bool(CUSTOM_EMOJI.search(template))
-
-
-def block_custom():
-    """Deja de enviar emojis premium en PM Permit (Telegram no los aceptó): salen como emoji normal."""
-    global _custom_blocked
-    _custom_blocked = True
-    log.warning("Telegram no aceptó emojis premium en el mensaje de PM Permit: se usarán los emojis normales")
+    return mode() == "userbot" and emoji.is_premium() and bool(CUSTOM_EMOJI.search(template))
 
 
 def _cut(text, limit):
@@ -268,7 +270,7 @@ def render(template, first_name, user_id, warns, limit, owner_name, custom=None)
         "left": str(max(limit - warns, 0)),
     }
     # Los emojis premium se envían como tales si la cuenta tiene Premium; si no, queda el emoji normal
-    use_custom = (emoji.is_premium() and not _custom_blocked) if custom is None else custom
+    use_custom = (mode() == "userbot" and emoji.is_premium()) if custom is None else custom
     text = template if use_custom else CUSTOM_EMOJI.sub(r"\1", template)
     for key, value in values.items():
         text = text.replace("{" + key + "}", value)

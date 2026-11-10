@@ -158,6 +158,7 @@ def _pmp_menu():
                 _btn(t("pmp.limit_btn", limit=limit), "set:pmp:limit"),
                 _btn("➕", "set:pmp:inc"),
             ],
+            [_btn(t("pmp.mode_btn", mode=_mode_label()), "set:pmp:mode")],
             [_btn(t("pmp.expire_btn", value=_expire_label()), "set:pmp:expire")],
             [_btn(t("pmf.toggle_btn", state=t("state.on") if settings.get("pmf_enabled") else t("state.off")), "set:pmp:fwd")],
             [_btn(t("pmf.dest_btn", where=_pmf_where(short=True)), "set:pmp:dest")],
@@ -165,6 +166,17 @@ def _pmp_menu():
             [_btn(t("back"), "set:home")],
         ]
     )
+
+
+def _mode_label():
+    return t(f"pmp.mode_short_{pmpermit.mode()}")
+
+
+def _mode_text():
+    text = t("pmp.mode_status", mode=_mode_label(), detail=t(f"pmp.mode_detail_{pmpermit.mode()}"))
+    if pmpermit.mode() == "userbot" and not emoji.is_premium():
+        text += "\n" + t("pmp.mode_no_premium")
+    return text
 
 
 def _expire_label():
@@ -240,7 +252,7 @@ def _pmp_text():
         where=_pmf_where(),
     )
     expire = t("pmp.expire_status", value=_expire_label())
-    return f"{status}\n\n{expire}\n\n{forward}"
+    return f"{status}\n\n{_mode_text()}\n\n{expire}\n\n{forward}"
 
 
 def _pmp_prompt():
@@ -690,7 +702,7 @@ async def _pm(callback_query, action):
 async def _send_pmp_preview(message, user):
     template = settings.get("pmp_text") or pmpermit.default_text()
     owner = await _owner_name()
-    markup = pmpermit.preview_keyboard()
+    markup = pmpermit.preview_keyboard() if pmpermit.mode() == "inline" else None  # tu cuenta no envía botones
     media = settings.get("pmp_media")
     # Con emojis premium se intenta primero como están; si Telegram los rechaza, con los emojis normales
     for custom in ([None, False] if pmpermit.uses_custom(template) else [False]):
@@ -751,6 +763,10 @@ async def _pmp(callback_query, action):
     elif action == "preview":
         await _send_pmp_preview(callback_query.message, callback_query.from_user)
         return t("preview_sent")
+    elif action == "mode":
+        new = "userbot" if pmpermit.mode() == "inline" else "inline"
+        settings.put("pmp_mode", new)
+        toast = t(f"pmp.mode_toast_{new}")
     elif action == "expire":
         _wait_for("pmp_expire")
         await _edit(

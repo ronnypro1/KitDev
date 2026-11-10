@@ -964,26 +964,20 @@ async def send_pm_permit(client, chat_id, user_id):
     token, username = await get_assistant(client)
     if not (_bot and token and username):
         return False
-    for attempt in (1, 2):
-        custom = pmpermit.uses_custom()
-        try:
-            results = await client.get_inline_bot_results(username, f"{pmpermit.QUERY} {user_id}")
-            if not results.results:
-                return False
-            sent = await client.send_inline_bot_result(
-                chat_id, results.query_id, results.results[0].id
-            )
-            for update in getattr(sent, "updates", None) or []:
-                if isinstance(update, raw.types.UpdateMessageID):
-                    return update.id
-            return True
-        except Exception as e:
-            if attempt == 1 and custom:
-                pmpermit.block_custom()  # puede ser por los emojis premium: se reintenta con los normales
-                continue
-            report(e, "mensaje de PM Permit", notify=False)
+    try:
+        results = await client.get_inline_bot_results(username, f"{pmpermit.QUERY} {user_id}")
+        if not results.results:
             return False
-    return False
+        sent = await client.send_inline_bot_result(
+            chat_id, results.query_id, results.results[0].id
+        )
+        for update in getattr(sent, "updates", None) or []:
+            if isinstance(update, raw.types.UpdateMessageID):
+                return update.id
+        return True
+    except Exception as e:
+        report(e, "mensaje de PM Permit", notify=False)
+        return False
 
 
 async def start_bot(client):
