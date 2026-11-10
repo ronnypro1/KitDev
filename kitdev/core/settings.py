@@ -30,6 +30,7 @@ DEFAULTS = {
     "pmp_media": None,  # {"type": "photo" | "video" | "animation", "path": "..."}
     "pmp_limit": 3,
     "ephemeral_enabled": False,  # menú y confirmaciones efímeros (solo los ves tú; el bot debe ser admin del grupo)
+    "pmp_expire_days": 7,  # días sin que te escriba una persona aceptada para quitarle la aceptación (0 = nunca)
     "afk_cooldown": 10,  # segundos mínimos entre respuestas del AFK a la misma persona y chat
     "pmf_enabled": False,  # reenviar los privados que te escriben
     "pmf_chat": None,  # None = grupo de logs; si no, el ID del grupo elegido

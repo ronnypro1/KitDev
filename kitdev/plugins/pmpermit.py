@@ -1,6 +1,8 @@
 # kitdev/plugins/pmpermit.py
 
 import asyncio
+import html
+import io
 import time
 
 from pyrogram import filters
@@ -13,7 +15,10 @@ from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS, cmd
 from kitdev.core.errors import report, safe
 from kitdev.core.i18n import t
+from kitdev.core import inline
 from kitdev.core.inline import send_pm_permit
+
+MAX_TABLE = 30  # con más personas que estas, la lista se envía como archivo .txt
 
 COOLDOWN = 3  # segundos: varios mensajes seguidos (álbum, ráfaga) cuentan como un solo aviso
 
@@ -79,11 +84,12 @@ async def _warn(client, message, user):
 @safe("PM Permit", reply=None)
 async def _on_incoming(client, message):
     user = message.from_user
-    if not settings.get("pmp_enabled") or user is None:
+    if user is None or user.is_bot or user.is_self or getattr(user, "is_support", False):
         return
-    if user.is_bot or user.is_self or getattr(user, "is_support", False):
-        return
-    if pmpermit.get(user.id)[0] != "pending":
+    status = pmpermit.get(user.id)[0]  # aquí también se quita una aceptación caducada
+    if status == "approved":
+        pmpermit.touch(user)  # te escribió: su caducidad vuelve a empezar (aunque PM Permit esté apagado)
+    if not settings.get("pmp_enabled") or status != "pending":
         return  # aceptado (pasa) o rechazado (se ignora en silencio)
     lock = _locks.setdefault(user.id, asyncio.Lock())
     async with lock:
@@ -112,62 +118,197 @@ async def _on_outgoing(client, message):
     if (message.text or "").startswith(PREFIX) or pmpermit.is_manual(chat.id):
         return  # un comando no cuenta, ni si lo desaprobaste tú (solo .aprobar o el botón)
     if pmpermit.get(chat.id)[0] != "approved":
-        pmpermit.approve(chat.id)
+        pmpermit.approve(chat.id, *_info(chat))
+
+
+def _info(entity):
+    """(nombre, @usuario) de un usuario o de un chat privado."""
+    name = " ".join(filter(None, [getattr(entity, "first_name", None), getattr(entity, "last_name", None)])).strip()
+    return name or None, getattr(entity, "username", None)
+
+
+def _who(user_id, name, username=None):
+    """La persona para mostrar en un mensaje: nombre y ID (en monoespaciado)."""
+    shown = f"{html.escape(name)} (<code>{user_id}</code>)" if name else f"<code>{user_id}</code>"
+    return shown + (f" @{html.escape(username)}" if username else "")
 
 
 async def _target(client, message):
-    """Persona a la que se refiere el comando: ID o @usuario, a quien respondes o el chat privado."""
+    """Persona a la que se refiere el comando: (id, nombre, @usuario) o None.
+
+    Sirve cualquier ID o @usuario, escrito en cualquier chat (no hace falta estar en su privado), a quien
+    respondes, o el chat privado donde lo escribes. Con un ID no hace falta conocer a la persona.
+    """
     if len(message.command) > 1:
         ref = message.command[1].lstrip("@")
+        if ref.lstrip("-").isdigit():
+            user_id = int(ref)
+            try:
+                return (user_id, *_info(await client.get_users(user_id)))
+            except Exception:
+                return user_id, None, None  # persona que esta sesión aún no ha visto: basta con el ID
         try:
-            return (await client.get_users(int(ref) if ref.lstrip("-").isdigit() else ref)).id
+            user = await client.get_users(ref)
         except Exception:
             return None
+        return (user.id, *_info(user))
     if message.reply_to_message and message.reply_to_message.from_user:
-        return message.reply_to_message.from_user.id
+        user = message.reply_to_message.from_user
+        return (user.id, *_info(user))
     if message.chat.type.value == "private":
-        return message.chat.id
+        return (message.chat.id, *_info(message.chat))
     return None
 
 
 async def _approve(client, message):
-    user_id = await _target(client, message)
-    if user_id is None:
+    target = await _target(client, message)
+    if target is None:
         await message.edit_text(t("pmp.cmd_usage"))
         return
-    pmpermit.approve(user_id)
-    await message.edit_text(t("pmp.cmd_approved"))
+    pmpermit.approve(*target)
+    await message.edit_text(t("pmp.cmd_approved_who", who=_who(*target)))
 
 
 async def _disapprove(client, message):
-    user_id = await _target(client, message)
-    if user_id is None:
+    target = await _target(client, message)
+    if target is None:
         await message.edit_text(t("pmp.cmd_usage"))
         return
+    user_id = target[0]
     pmpermit.reset(user_id)
     _notice_id.pop(user_id, None)
     _last.pop(user_id, None)
-    await message.edit_text(t("pmp.cmd_disapproved"))
+    await message.edit_text(t("pmp.cmd_disapproved_who", who=_who(*target)))
 
 
-@cmd("approve", "Acepta a alguien en tu privado (PM Permit)")
+async def _fill_missing(client, rows):
+    """Completa nombre y @usuario de quienes aún no los tienen (aceptados antes de guardarlos)."""
+    missing = [row[0] for row in rows if not row[1]]
+    for start in range(0, len(missing), 100):
+        chunk = missing[start : start + 100]
+        try:
+            users = await client.get_users(chunk)
+        except Exception:
+            users = []
+            for user_id in chunk[:30]:  # si el lote falla por una persona, se prueba de una en una
+                try:
+                    users.append(await client.get_users(user_id))
+                except Exception:
+                    pass
+        for user in users if isinstance(users, list) else [users]:
+            pmpermit.set_info(user.id, *_info(user))
+    return pmpermit.approved_rows() if missing else rows
+
+
+def _table_html(rows):
+    head = "".join(
+        f'<td align="left" valign="middle"><b>{t(key)}</b></td>' for key in ("pmp.col_name", "pmp.col_id", "pmp.col_user")
+    )
+    body = "".join(
+        f'<tr><td align="left" valign="middle">{html.escape(name) if name else "—"}</td>'
+        f'<td align="left" valign="middle"><code>{user_id}</code></td>'
+        f'<td align="left" valign="middle">{"@" + html.escape(username) if username else "—"}</td></tr>'
+        for user_id, name, username, _ in rows
+    )
+    return f'<p>{t("pmp.list_title", count=len(rows))}</p><table bordered compact><tr>{head}</tr>{body}</table>'
+
+
+def _plain_lines(rows):
+    return "\n".join(
+        f"• {html.escape(name) if name else '—'} · <code>{user_id}</code>"
+        + (f" · @{html.escape(username)}" if username else "")
+        for user_id, name, username, _ in rows
+    )
+
+
+async def _list(client, message):
+    rows = await _fill_missing(client, pmpermit.approved_rows())
+    if not rows:
+        await message.edit_text(t("pmp.list_empty"))
+        return
+    thread = getattr(message, "message_thread_id", None)
+    if len(rows) > MAX_TABLE:  # demasiadas para un mensaje: archivo de texto
+        lines = [f"{t('pmp.col_name')} | {t('pmp.col_id')} | {t('pmp.col_user')}"]
+        lines += [f"{name or '—'} | {user_id} | {'@' + username if username else '—'}" for user_id, name, username, _ in rows]
+        buffer = io.BytesIO("\n".join(lines).encode("utf-8"))
+        extra = {"message_thread_id": thread} if thread else {}
+        await client.send_document(
+            message.chat.id, buffer, file_name="aprobados.txt", caption=t("pmp.list_file_caption", count=len(rows)), **extra
+        )
+        await message.delete()
+        return
+    if await inline.send_rich_html(client, message, _table_html(rows)):
+        return  # tabla rica enviada por el asistente
+    await message.edit_text(t("pmp.list_title", count=len(rows)) + "\n\n" + _plain_lines(rows))  # sin asistente
+
+
+async def _disapprove_all(client, message):
+    count = len(pmpermit.approved_rows())
+    if not count:
+        await message.edit_text(t("pmp.list_empty"))
+        return
+
+    async def run(update):
+        removed = pmpermit.disapprove_all()
+        _notice_id.clear()
+        _last.clear()
+        return t("pmp.all_done", count=removed)
+
+    if "-y" in message.command[1:]:  # sin preguntar
+        await message.edit_text(await run(None))
+        return
+    asked = await inline.ask_confirm(
+        client,
+        message,
+        t("pmp.all_confirm", count=count),
+        run,
+        yes_label=t("pmp.all_yes_btn"),
+        no_label=t("pmp.all_no_btn"),
+        cancelled_text=t("pmp.all_cancelled"),
+        working_text=t("pmp.all_working"),
+    )
+    if not asked:
+        await message.edit_text(t("pmp.all_need_yes", prefix=PREFIX, cmd=message.command[0]))
+
+
+@cmd("approve", f"Acepta a alguien (PM Permit): {PREFIX}approve [@usuario|ID]")
 async def approve(client, message):
     await _approve(client, message)
 
 
-@cmd("aprobar", "Acepta a alguien en tu privado (PM Permit)")
+@cmd("aprobar", f"Acepta a alguien (PM Permit): {PREFIX}aprobar [@usuario|ID]")
 async def aprobar(client, message):
     await _approve(client, message)
 
 
-@cmd("disapprove", "Quita la aceptación de alguien (PM Permit)")
+@cmd("disapprove", f"Quita la aceptación de alguien (PM Permit): {PREFIX}disapprove [@usuario|ID]")
 async def disapprove(client, message):
     await _disapprove(client, message)
 
 
-@cmd("desaprobar", "Quita la aceptación de alguien (PM Permit)")
+@cmd("desaprobar", f"Quita la aceptación de alguien (PM Permit): {PREFIX}desaprobar [@usuario|ID]")
 async def desaprobar(client, message):
     await _disapprove(client, message)
+
+
+@cmd("approved", "Lista a las personas aceptadas (tabla; archivo .txt si son muchas)")
+async def approved(client, message):
+    await _list(client, message)
+
+
+@cmd("aprobados", "Lista a las personas aceptadas (tabla; archivo .txt si son muchas)")
+async def aprobados(client, message):
+    await _list(client, message)
+
+
+@cmd("alldisapprove", "Quita la aceptación a todas las personas (pide confirmación)")
+async def alldisapprove(client, message):
+    await _disapprove_all(client, message)
+
+
+@cmd("alldesaprobar", "Quita la aceptación a todas las personas (pide confirmación)")
+async def alldesaprobar(client, message):
+    await _disapprove_all(client, message)
 
 
 for _func, _filter in (

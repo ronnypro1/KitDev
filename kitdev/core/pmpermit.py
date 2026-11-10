@@ -53,27 +53,59 @@ def _db():
             "warns INTEGER NOT NULL DEFAULT 0, "
             "updated_at INTEGER NOT NULL)"
         )
-        try:
-            _conn.execute("ALTER TABLE pmp ADD COLUMN manual INTEGER NOT NULL DEFAULT 0")
-        except sqlite3.OperationalError:
-            pass  # la columna ya existe
+        for column in (
+            "manual INTEGER NOT NULL DEFAULT 0",
+            "name TEXT",  # nombre, @usuario y última vez que escribió: para la lista y la caducidad
+            "username TEXT",
+            "seen_at INTEGER",
+        ):
+            try:
+                _conn.execute(f"ALTER TABLE pmp ADD COLUMN {column}")
+            except sqlite3.OperationalError:
+                pass  # la columna ya existe
         _conn.commit()
     return _conn
 
 
+def expire_days():
+    """Días sin escribirte tras los que una persona aceptada deja de estarlo (0 = nunca caduca)."""
+    try:
+        return max(0, int(settings.get("pmp_expire_days")))
+    except (TypeError, ValueError):
+        return 7
+
+
+def _cutoff():
+    days = expire_days()
+    return int(time.time()) - days * 86400 if days else None
+
+
 def get(user_id):
-    """Devuelve (estado, avisos enviados) de un usuario."""
-    row = _db().execute(
-        "SELECT status, warns FROM pmp WHERE user_id = ?", (user_id,)
+    """Devuelve (estado, avisos enviados) de un usuario. Una aceptación caducada se quita aquí mismo."""
+    db = _db()
+    row = db.execute(
+        "SELECT status, warns, COALESCE(seen_at, updated_at) FROM pmp WHERE user_id = ?", (user_id,)
     ).fetchone()
-    return row if row else ("pending", 0)
+    if not row:
+        return ("pending", 0)
+    status, warns, seen = row
+    cutoff = _cutoff()
+    if status == "approved" and cutoff is not None and seen < cutoff:
+        db.execute(
+            "UPDATE pmp SET status = 'pending', warns = 0, manual = 0, updated_at = ? WHERE user_id = ?",
+            (int(time.time()), user_id),
+        )
+        db.commit()
+        return ("pending", 0)
+    return (status, warns)
 
 
 def _set(user_id, status, warns, manual=0):
     db = _db()
     db.execute(
-        "INSERT OR REPLACE INTO pmp (user_id, status, warns, updated_at, manual) "
-        "VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO pmp (user_id, status, warns, updated_at, manual) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(user_id) DO UPDATE SET status = excluded.status, warns = excluded.warns, "
+        "updated_at = excluded.updated_at, manual = excluded.manual",  # no toca nombre ni @usuario
         (user_id, status, warns, int(time.time()), manual),
     )
     db.commit()
@@ -89,8 +121,80 @@ def is_approved(user_id):
     return get(user_id)[0] == "approved"
 
 
-def approve(user_id):
+def approve(user_id, name=None, username=None):
+    """Acepta a alguien. Si se conocen, se guardan su nombre y @usuario (para la lista)."""
     _set(user_id, "approved", 0)
+    db = _db()
+    db.execute("UPDATE pmp SET seen_at = ? WHERE user_id = ?", (int(time.time()), user_id))
+    if name or username:
+        db.execute(
+            "UPDATE pmp SET name = COALESCE(?, name), username = ? WHERE user_id = ?",
+            (name or None, username or None, user_id),
+        )
+    db.commit()
+
+
+_touched = {}
+
+
+def touch(user):
+    """Anota que una persona aceptada te escribió (reinicia su caducidad) y refresca su nombre y @usuario."""
+    now = time.time()
+    if now - _touched.get(user.id, 0) < 600:
+        return
+    _touched[user.id] = now
+    name = " ".join(filter(None, [user.first_name, user.last_name])).strip()
+    db = _db()
+    db.execute(
+        "UPDATE pmp SET seen_at = ?, name = COALESCE(?, name), username = ? WHERE user_id = ? AND status = 'approved'",
+        (int(now), name or None, user.username, user.id),
+    )
+    db.commit()
+
+
+def purge_expired():
+    """Quita la aceptación a quienes pasaron el tiempo sin escribirte. Devuelve cuántas quitó."""
+    cutoff = _cutoff()
+    if cutoff is None:
+        return 0
+    db = _db()
+    removed = db.execute(
+        "UPDATE pmp SET status = 'pending', warns = 0, manual = 0, updated_at = ? "
+        "WHERE status = 'approved' AND COALESCE(seen_at, updated_at) < ?",
+        (int(time.time()), cutoff),
+    ).rowcount
+    db.commit()
+    return removed
+
+
+def approved_rows():
+    """[(id, nombre, @usuario, última vez que escribió)] de las personas aceptadas, por nombre."""
+    purge_expired()
+    return _db().execute(
+        "SELECT user_id, name, username, COALESCE(seen_at, updated_at) FROM pmp "
+        "WHERE status = 'approved' ORDER BY LOWER(COALESCE(name, '')), user_id"
+    ).fetchall()
+
+
+def set_info(user_id, name, username):
+    db = _db()
+    db.execute(
+        "UPDATE pmp SET name = COALESCE(?, name), username = COALESCE(?, username) WHERE user_id = ?",
+        (name or None, username or None, user_id),
+    )
+    db.commit()
+
+
+def disapprove_all():
+    """Quita la aceptación a todas las personas aceptadas (como .desaprobar a cada una). Devuelve cuántas."""
+    purge_expired()
+    db = _db()
+    count = db.execute(
+        "UPDATE pmp SET status = 'pending', warns = 0, manual = 1, updated_at = ? WHERE status = 'approved'",
+        (int(time.time()),),
+    ).rowcount
+    db.commit()
+    return count
 
 
 def reject(user_id):
@@ -256,6 +360,7 @@ async def _on_button(client, callback_query):
         await callback_query.answer(t("pmp.preview_toast"), show_alert=True)
     elif action == "ok":
         approve(user_id)
+        await _remember(userbot, user_id)  # para que salga con nombre en la lista
         await _edit(callback_query, t("pmp.accepted"), has_media)
         await callback_query.answer(t("pmp.accepted_toast"))
     elif action == "no":
@@ -268,6 +373,16 @@ async def _on_button(client, callback_query):
         await callback_query.answer(t("pmp.blocked_toast"))
     else:
         await callback_query.answer()
+
+
+async def _remember(userbot, user_id):
+    """Guarda el nombre y @usuario de quien aceptas con el botón (si se pueden conocer)."""
+    try:
+        user = await userbot.get_users(user_id)
+    except Exception:
+        return
+    name = " ".join(filter(None, [user.first_name, user.last_name])).strip()
+    set_info(user_id, name or None, user.username)
 
 
 async def block(userbot, user_id, reason):
