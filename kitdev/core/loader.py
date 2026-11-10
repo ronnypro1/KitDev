@@ -75,6 +75,26 @@ def unload_addon(name):
 MAX_NOTE = 700  # la explicación debe caber en el pie de foto del menú de ayuda
 
 
+def command_groups(kind, commands, prefix):
+    """Agrupa los comandos que tienen exactamente la misma descripción: [([comandos], descripción)].
+
+    Así los alias (por ejemplo .approve y .aprobar) salen juntos y la descripción no se repite.
+    Los plugins incluidos traen la descripción traducida (cmd.<comando>).
+    """
+    groups, index = [], {}
+    for command, desc in commands:
+        if kind == "plugin":
+            from kitdev.core.i18n import lookup
+
+            desc = lookup(f"cmd.{command}", desc, prefix=prefix)
+        if desc in index:
+            groups[index[desc]][0].append(command)
+        else:
+            index[desc] = len(groups)
+            groups.append(([command], desc))
+    return groups
+
+
 def help_note(name, kind, prefix):
     """Explicación que sale bajo el título en la ayuda.
 

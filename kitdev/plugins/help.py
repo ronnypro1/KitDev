@@ -31,10 +31,9 @@ def plugin_text(name):
     note = loader.help_note(name, info["kind"], PREFIX)
     if note:
         lines += [note, ""]
-    for command, desc in commands:
-        if info["kind"] == "plugin":
-            desc = lookup(f"cmd.{command}", desc, prefix=PREFIX)
-        lines.append(f"• <code>{PREFIX}{html.escape(command)}</code> — {html.escape(desc)}")
+    for names, desc in loader.command_groups(info["kind"], commands, PREFIX):
+        shown = " / ".join(f"<code>{PREFIX}{html.escape(c)}</code>" for c in names)
+        lines.append(f"• {shown} — {html.escape(desc)}")
     credit = loader.help_credit(name, info["kind"])
     if credit:
         lines += ["", credit]
