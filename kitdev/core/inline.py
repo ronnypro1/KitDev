@@ -55,6 +55,8 @@ HELP_RICH = True  # False = vuelve a foto + pie de foto de siempre
 HELP_BOTONES_EN_MENSAJE = True  # True = botones dentro del mensaje rico; False = teclado debajo
 HELP_ANCHO_FILA = 30  # ancho objetivo de cada fila de botones (se rellena con espacios Braille invisibles)
 CONFIRM_QUERY = "confirm"
+RICH_QUERY = "rich"  # "rich <código>": el asistente entrega un mensaje rico (por ejemplo, una tabla) armado por un comando
+_rich_pending = {}  # código -> {"html", "at"}
 CONFIRM_TTL = 300  # segundos que una confirmación pendiente sigue vigente
 GROUP_TYPES = (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP, enums.ChatType.FORUM)
 _confirms = {}  # código -> confirmación pendiente
@@ -238,6 +240,11 @@ def _to_rich_html(text):
             filas.clear()
 
     for linea in (text or "").strip("\n").split("\n"):
+        if linea.startswith("<blockquote>") and linea.endswith("</blockquote>"):
+            cerrar_tabla()
+            cerrar_parrafo()
+            partes.append(f"<blockquote><p>{linea[12:-13]}</p></blockquote>")  # la cita es un bloque propio
+            continue
         m_cmd, m_dato = _RE_FILA_CMD.match(linea), _RE_FILA_DATO.match(linea)
         nuevo = "cmd" if m_cmd else "dato" if m_dato else None
         if nuevo:
@@ -599,6 +606,9 @@ async def _on_inline(client, inline_query):
     if inline_query.query.strip().startswith(CONFIRM_QUERY + " "):
         await _answer_confirm(inline_query)
         return
+    if inline_query.query.strip().startswith(RICH_QUERY + " "):
+        await _answer_rich(inline_query)
+        return
     secret = whisper.parse(inline_query.query)
     if secret:
         await _answer_whisper(inline_query, *secret)
@@ -726,6 +736,55 @@ async def _on_whisper(client, callback_query):
     if not is_owner and whisper.mark_read(token):
         body = t("whisper.message", target=_target_html(target)) + "\n" + t("whisper.read", target=_target_html(target))
         await _edit_any(callback_query, body, _whisper_markup(token))
+
+
+# ---------- mensajes ricos armados por comandos (tablas, listas) ----------
+
+
+async def send_rich_html(client, message, html_text):
+    """Envía en el chat de `message` un mensaje rico (HTML de mensaje rico) a través del asistente.
+
+    Devuelve True si se envió (y borra el comando) o False si no se pudo: sin asistente, sin mensajes ricos
+    o rechazado por Telegram; quien llama debe responder con texto normal.
+    """
+    token, username = await get_assistant(client)
+    if not (_bot and token and username and HELP_RICH and _rich_ok):
+        return False
+    limit = time.time() - CONFIRM_TTL
+    for old in [c for c, entry in _rich_pending.items() if entry["at"] < limit]:
+        _rich_pending.pop(old, None)
+    code = secrets.token_hex(4)
+    _rich_pending[code] = {"html": html_text, "at": time.time()}
+    try:
+        results = await client.get_inline_bot_results(username, f"{RICH_QUERY} {code}")
+        if not results.results:
+            return False
+        await client.send_inline_bot_result(message.chat.id, results.query_id, results.results[0].id)
+        await message.delete()
+        return True
+    except Exception as e:
+        log.warning("No pude enviar el mensaje rico: %s", e)
+        return False
+    finally:
+        _rich_pending.pop(code, None)
+
+
+async def _answer_rich(inline_query):
+    parts = inline_query.query.strip().split(maxsplit=1)
+    entry = _rich_pending.get(parts[1]) if len(parts) == 2 else None
+    if inline_query.from_user.id != _owner_id or not entry:
+        await inline_query.answer([], cache_time=0)
+        return
+    try:
+        result = InlineQueryResultArticle(
+            title="KitDev",
+            id="rich",
+            input_message_content=InputRichMessageContent(InputRichMessage(html=entry["html"])),
+        )
+        await inline_query.answer([result], cache_time=0, is_personal=True)
+    except Exception as e:
+        log.warning("Telegram rechazó el mensaje rico: %s", e)
+        await inline_query.answer([], cache_time=0)
 
 
 # ---------- confirmaciones con botones ----------

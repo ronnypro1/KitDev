@@ -158,12 +158,18 @@ def _pmp_menu():
                 _btn(t("pmp.limit_btn", limit=limit), "set:pmp:limit"),
                 _btn("➕", "set:pmp:inc"),
             ],
+            [_btn(t("pmp.expire_btn", value=_expire_label()), "set:pmp:expire")],
             [_btn(t("pmf.toggle_btn", state=t("state.on") if settings.get("pmf_enabled") else t("state.off")), "set:pmp:fwd")],
             [_btn(t("pmf.dest_btn", where=_pmf_where(short=True)), "set:pmp:dest")],
             [_btn(t("preview"), "set:pmp:preview")],
             [_btn(t("back"), "set:home")],
         ]
     )
+
+
+def _expire_label():
+    days = pmpermit.expire_days()
+    return t("pmp.expire_days", days=days) if days else t("pmp.expire_off")
 
 
 def _pmf_where(short=False):
@@ -233,7 +239,8 @@ def _pmp_text():
         state=t("state.on") if settings.get("pmf_enabled") else t("state.off"),
         where=_pmf_where(),
     )
-    return f"{status}\n\n{forward}"
+    expire = t("pmp.expire_status", value=_expire_label())
+    return f"{status}\n\n{expire}\n\n{forward}"
 
 
 def _pmp_prompt():
@@ -594,6 +601,19 @@ async def _save_afk_cooldown(message):
     )
 
 
+async def _save_pmp_expire(message):
+    text = (message.text or "").strip()
+    if not re.fullmatch(r"\d{1,6}", text):
+        await message.reply_text(t("pmp.expire_err"))  # sigue esperando otro valor
+        return
+    settings.put("pmp_expire_days", int(text))
+    _reset_wait()
+    await message.reply_text(
+        t("pmp.expire_saved", value=_expire_label()),
+        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:pmp")]]),
+    )
+
+
 async def _check_pmf(bot, chat):
     """Comprueba el destino del reenvío (el elegido o el grupo de logs). Devuelve el aviso de error o None."""
     userbot = _ctx["userbot"]
@@ -726,6 +746,17 @@ async def _pmp(callback_query, action):
     elif action == "preview":
         await _send_pmp_preview(callback_query.message, callback_query.from_user)
         return t("preview_sent")
+    elif action == "expire":
+        _wait_for("pmp_expire")
+        await _edit(
+            callback_query,
+            t("pmp.expire_prompt", value=_expire_label()),
+            _prompt_keyboard("set:pmp", "set:pmp:expire_reset", t("pmp.expire_reset_btn")),
+        )
+        return None
+    elif action == "expire_reset":
+        settings.reset("pmp_expire_days")
+        toast = t("pmp.expire_reset_toast")
     elif action == "fwd":
         if settings.get("pmf_enabled"):
             settings.put("pmf_enabled", False)
@@ -1254,6 +1285,8 @@ async def _on_private(client, message):
         await _save_pmf_chat(client, message)
     elif mode == "afk_cooldown":
         await _save_afk_cooldown(message)
+    elif mode == "pmp_expire":
+        await _save_pmp_expire(message)
     elif mode and mode.startswith("emoji:"):
         await _save_emoji(message, mode.split(":", 1)[1])
     elif mode in TEXT_BACK:
