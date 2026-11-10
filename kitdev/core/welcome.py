@@ -15,7 +15,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.config import PREFIX
-from kitdev.core import adminbot, antispam, broadcast, emoji, i18n, pmforward, pmpermit, settings, tz, users
+from kitdev.core import adminbot, afk, antispam, broadcast, emoji, i18n, pmforward, pmpermit, settings, tz, users
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import explain_user, report, retry_flood, safe
@@ -121,6 +121,7 @@ def _settings_menu():
             [_btn(t("settings.pm"), "set:pm"), _btn(t("settings.pmpermit"), "set:pmp")],
             [_btn(t("settings.alive"), "set:alive"), _btn(t("settings.admin"), "set:admin")],
             [_btn(t("settings.help"), "set:help"), _btn(t("settings.emojis"), "set:emoji")],
+            [_btn(t("settings.afk"), "set:afk")],
             [_btn(t("back"), "menu:home")],
         ]
     )
@@ -542,6 +543,54 @@ async def _save_timezone(message):
     await message.reply_text(
         t("tz.saved", zone=zone, now=tz.local_time()),
         reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "tz:home")]]),
+    )
+
+
+def _afk_text():
+    return t("afk.settings", seconds=afk.cooldown(), min=afk.MIN_COOLDOWN)
+
+
+def _afk_menu():
+    return InlineKeyboardMarkup(
+        [
+            [_btn(t("afk.time_btn", seconds=afk.cooldown()), "set:afk:time")],
+            [_btn(t("afk.reset_btn", seconds=afk.MIN_COOLDOWN), "set:afk:reset")],
+            [_btn(t("back"), "set:home")],
+        ]
+    )
+
+
+async def _afk(callback_query, action):
+    toast = None
+    if action == "time":
+        _wait_for("afk_cooldown")
+        await _edit(
+            callback_query,
+            t("afk.time_prompt", seconds=afk.cooldown(), min=afk.MIN_COOLDOWN),
+            _prompt_keyboard("set:afk", "set:afk:reset", t("afk.reset_btn", seconds=afk.MIN_COOLDOWN)),
+        )
+        return None
+    if action == "reset":
+        settings.reset("afk_cooldown")
+        toast = t("afk.reset_done", seconds=afk.MIN_COOLDOWN)
+    await _edit(callback_query, _afk_text(), _afk_menu())
+    return toast
+
+
+async def _save_afk_cooldown(message):
+    text = (message.text or "").strip()
+    if not re.fullmatch(r"\d{1,12}", text):
+        await message.reply_text(t("afk.err_number"))  # sigue esperando otro valor
+        return
+    seconds = int(text)
+    if seconds < afk.MIN_COOLDOWN:
+        await message.reply_text(t("afk.err_min", min=afk.MIN_COOLDOWN))
+        return
+    settings.put("afk_cooldown", seconds)
+    _reset_wait()
+    await message.reply_text(
+        t("afk.saved", seconds=seconds),
+        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:afk")]]),
     )
 
 
@@ -1005,6 +1054,8 @@ async def _on_settings(client, callback_query):
         toast = await _pmp(callback_query, action)
     elif section == "help":
         toast = await _help(callback_query, action)
+    elif section == "afk":
+        toast = await _afk(callback_query, action)
     elif section == "emoji":
         toast = await _emoji(callback_query, action)
     elif section == "alive":
@@ -1201,6 +1252,8 @@ async def _on_private(client, message):
         await _save_timezone(message)
     elif mode == "pmf_chat":
         await _save_pmf_chat(client, message)
+    elif mode == "afk_cooldown":
+        await _save_afk_cooldown(message)
     elif mode and mode.startswith("emoji:"):
         await _save_emoji(message, mode.split(":", 1)[1])
     elif mode in TEXT_BACK:

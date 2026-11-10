@@ -9,7 +9,10 @@ Hay una sola fila mientras estás AFK: desde cuándo, la razón, la multimedia q
 import sqlite3
 import time
 
+from kitdev.core import settings
 from kitdev.core.users import DB_FILE
+
+MIN_COOLDOWN = 10  # segundos: el valor más bajo que se puede elegir (y el de fábrica); no hay máximo
 
 _conn = None
 _state = None
@@ -33,6 +36,14 @@ def _db():
         )
         _conn.commit()
     return _conn
+
+
+def cooldown():
+    """Segundos mínimos entre respuestas a la misma persona y chat (ajustable en el asistente)."""
+    try:
+        return max(MIN_COOLDOWN, int(settings.get("afk_cooldown")))
+    except (TypeError, ValueError):
+        return MIN_COOLDOWN
 
 
 def _row(row):

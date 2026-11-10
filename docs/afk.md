@@ -28,7 +28,7 @@ Razón: comiendo
 
 Si guardaste una foto, video o GIF, va con ese texto como pie. Los stickers y las notas de video no admiten pie, así que se envían primero y el texto va justo después. La respuesta es a su mensaje y respeta los temas de los grupos.
 
-**Como máximo una vez cada 30 segundos** por persona y chat, para no llenar el chat si te escriben varias veces seguidas (pasado ese tiempo, vuelve a responder, incluso a menciones nuevas). No responde a bots ni a otros userbots con AFK (así no se responden entre sí sin parar).
+**Como máximo una vez cada 10 segundos** por persona y chat (por defecto), para no llenar el chat si te escriben varias veces seguidas. Pasado ese tiempo, vuelve a responder, incluso a menciones nuevas. El tiempo se cambia en el asistente (ver abajo). No responde a bots ni a otros userbots con AFK (así no se responden entre sí sin parar).
 
 ## Cuándo se desactiva
 
@@ -44,6 +44,10 @@ Razón: comiendo
 ```
 
 Si habías guardado una foto, video o GIF, va con ese texto como pie; un sticker o un video corto se envían primero y el texto justo después. Sin razón, la línea de razón no aparece.
+
+## Cambiar el tiempo entre respuestas
+
+En el asistente: `/start` → **Ajustes** → **💤 AFK** → **Cambiar tiempo**, y envías los segundos. El mínimo es **10** (también el valor de fábrica) y **no hay máximo**. **Queda bajo tu discreción:** con tiempos muy cortos el AFK puede llenar el chat de mensajes y Telegram podría limitarte; con tiempos largos, quien te escriba varias veces solo recibe una respuesta. **Restablecer** vuelve a 10 s.
 
 ## Notas
 
