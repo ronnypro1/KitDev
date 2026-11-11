@@ -699,7 +699,7 @@
   "help.secret_tip": "🔒 <b>Mensajes secretos:</b> <code>@{bot} @usuario mensaje</code>",
   "cmd.afk": "Modo AFK: {prefix}afk [razón]. Responde a una foto, video, GIF o sticker para usarlo al responder",
   "cmd.unafk": "Sale del modo AFK",
-  "plugin.afk": "Modo ausente. <code>{prefix}afk razón</code> (o solo <code>{prefix}afk</code>) responde, desde tu propia cuenta, a quien te mencione, responda a un mensaje tuyo o te escriba al privado. Si al activarlo respondes a una foto, video, GIF o sticker, esa multimedia se envía con cada respuesta. Sales cuando escribes un mensaje en cualquier chat (los comandos y lo que le escribes al asistente no cuentan) o con <code>{prefix}unafk</code>, y se avisa ahí cuánto estuviste ausente (con tu razón y multimedia). Responde a la misma persona y chat como máximo una vez cada pocos segundos (10 por defecto; se cambia en Ajustes → AFK del asistente).",
+  "plugin.afk": "Modo ausente. <code>{prefix}afk razón</code> (o solo <code>{prefix}afk</code>) responde, desde tu propia cuenta, a quien te mencione, responda a un mensaje tuyo o te escriba al privado. Si al activarlo respondes a una foto, video, GIF o sticker, esa multimedia se envía con cada respuesta. Sales cuando escribes un mensaje en cualquier chat (los comandos, lo que le escribes al asistente y los mensajes con <code>#afk</code> no cuentan) o con <code>{prefix}unafk</code>, y se avisa ahí cuánto estuviste ausente (con tu razón y multimedia). Responde a la misma persona y chat como máximo una vez cada pocos segundos (10 por defecto; se cambia en Ajustes → AFK del asistente).",
   "afk.on": "💤 {user} ahora está AFK",
   "afk.reply_reason": "💤 Estoy AFK desde hace {ago}.\n<b>Razón:</b> {reason}",
   "afk.reply_plain": "💤 Estoy AFK desde hace {ago}.",

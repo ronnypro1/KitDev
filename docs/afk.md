@@ -33,6 +33,7 @@ Si guardaste una foto, video o GIF, va con ese texto como pie. Los stickers y la
 ## Cuándo se desactiva
 
 - Cuando tú escribes un **mensaje en cualquier chat** (grupos, privados o tus Mensajes guardados). **No cuentan:** los comandos (cualquier mensaje que empiece con tu prefijo, como `.ping` o `.snips`), lo que le escribes al **asistente** (por ejemplo, para configurar textos o números en los ajustes) ni las respuestas del propio AFK. Los snips (`$nombre`) sí cuentan, porque son mensajes que se envían al chat.
+- **Para escribir sin salir del AFK**, pon **`#afk`** en cualquier parte del mensaje (en el texto o en el pie de una foto): ese mensaje no te saca del modo. Por ejemplo: `Ahora no puedo, luego te escribo #afk`. Sirve en cualquier chat, también con un snip (`$nombre #afk`). El hashtag se queda visible en el mensaje; solo cuenta `#afk` como palabra completa (`#afk2` o `#afkfan` no sirven).
 - Con `unafk`.
 
 En los dos casos se avisa **en ese mismo chat** (respondiendo a tu mensaje, o en lugar del comando `unafk`):
