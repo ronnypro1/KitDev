@@ -28,6 +28,7 @@ MEDIA_KINDS = ("photo", "video", "animation", "sticker", "video_note")  # lo que
 CHAT_TYPES = (ChatType.PRIVATE, ChatType.GROUP, ChatType.SUPERGROUP, ChatType.FORUM)
 GROUP_NUM = 9  # grupos de manejadores propios: no estorban a los demás plugins
 
+_TAG = re.compile(r"(?<!\w)#afk(?!\w)", re.I)  # "#afk" en un mensaje: no te saca del modo AFK
 _COMMAND = re.compile(rf"^{re.escape(PREFIX)}\w")  # ".ping", ".afk razón"... pero no "..." ni un "." suelto
 
 _last_reply = {}  # (chat, usuario) -> momento de la última respuesta
@@ -210,8 +211,8 @@ async def _on_outgoing(client, message):
     if (message.chat.id, message.id) in _own or autosend.is_auto(message.chat.id, message.id):
         return  # respuesta del propio AFK o aviso de PM Permit
     text = message.text or message.caption or ""
-    if AFK_MARK in text or _COMMAND.match(text):
-        return  # un comando (cualquiera) no cuenta como escribir
+    if AFK_MARK in text or _COMMAND.match(text) or _TAG.search(text):
+        return  # un comando, o un mensaje con #afk, no cuenta como escribir
     token, _ = await get_assistant(client)
     if token and message.chat.id == int(token.split(":")[0]):
         return  # lo que le escribes al asistente (ajustes, textos, números) tampoco

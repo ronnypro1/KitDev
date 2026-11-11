@@ -5,6 +5,7 @@ import html
 import re
 from datetime import datetime, timedelta
 
+from pyrogram import raw
 from pyrogram.enums import ChatMemberStatus, ChatType
 from pyrogram.errors import (
     AdminRankEmojiNotAllowed,
@@ -21,7 +22,7 @@ from pyrogram.errors import (
 from pyrogram.types import ChatPermissions, ChatPrivileges
 
 from kitdev.config import PREFIX
-from kitdev.core import settings, warns
+from kitdev.core import inline, settings, warns
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 
@@ -33,6 +34,7 @@ TIME = re.compile(r"^(\d+)([smhdw])$", re.I)
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 MODES = ("ban", "kick", "mute")
 MAX_PURGE = 1000
+MAX_ROUNDS = 100  # vueltas máximas al borrar todo lo de una persona (Telegram lo hace por tandas)
 MAX_REASON = 200
 MAX_TITLE = 16  # límite de Telegram para el título de un admin
 MAX_SHOWN = 10
@@ -111,9 +113,9 @@ async def _in_supergroup(message):
     return False
 
 
-async def _resolve(client, message):
+async def _resolve(client, message, args=None):
     """Persona objetivo: la del mensaje al que respondes, o @usuario / ID. Devuelve (usuario, resto)."""
-    args = message.command[1:]
+    args = message.command[1:] if args is None else args
     reply = message.reply_to_message
     if reply and reply.from_user:
         return reply.from_user, args
@@ -564,6 +566,90 @@ async def purge(client, message):
     await message.edit_text(t("admin.purged", count=deleted))
     await asyncio.sleep(3)
     await message.delete()
+
+
+async def _delete_all_from(client, chat_id, user_id):
+    """«Eliminar todo de este usuario» de Telegram. Devuelve cuántos mensajes se borraron.
+
+    Telegram lo hace por tandas: mientras responda con un offset positivo hay que repetir la llamada.
+    """
+    peer = await client.resolve_peer(chat_id)
+    participant = await client.resolve_peer(user_id)
+    total = 0
+    for _ in range(MAX_ROUNDS):
+        r = await client.invoke(
+            raw.functions.channels.DeleteParticipantHistory(channel=peer, participant=participant)
+        )
+        total += r.pts_count or 0
+        if not r.offset:
+            break
+        await asyncio.sleep(1)
+    return total
+
+
+async def _purge_all(client, chat_id, user):
+    """Borra todo lo de la persona en el grupo. Devuelve el texto final."""
+    mention = _mention(user)
+    try:
+        count = await _delete_all_from(client, chat_id, user.id)
+    except (ChatAdminRequired, RightForbidden, MessageDeleteForbidden):
+        return t("admin.need_admin")
+    key = "admin.purgeuser_done" if count else "admin.purgeuser_none"
+    return t(key, count=count, user=mention)
+
+
+async def _can_delete(client, chat_id):
+    """False solo si se sabe que tu cuenta no puede borrar mensajes ahí; ante la duda, True."""
+    try:
+        me = await client.get_chat_member(chat_id, "me")
+    except RPCError:
+        return True
+    if me.status == ChatMemberStatus.OWNER:
+        return True
+    return me.status == ChatMemberStatus.ADMINISTRATOR and bool(
+        me.privileges and me.privileges.can_delete_messages
+    )
+
+
+@cmd("purgeuser", f"Borra todos los mensajes de una persona en el grupo (pide confirmación): {PREFIX}purgeuser [@usuario|ID]")
+async def purgeuser(client, message):
+    if not await _in_supergroup(message):
+        return
+    args = [a for a in message.command[1:] if a.lower() != "all"]  # "all" es opcional
+    skip_confirm = "-y" in args  # con -y se borra sin preguntar
+    if skip_confirm:
+        args.remove("-y")
+    user, _ = await _resolve(client, message, args)
+    if user is None:
+        return
+    if user.is_self:
+        await message.edit_text(t("admin.not_self"))
+        return
+    chat_id = message.chat.id
+    if not await _can_delete(client, chat_id):
+        await message.edit_text(t("admin.purgeuser_no_right", right=t("right.can_delete_messages")))
+        return
+    mention = _mention(user)
+
+    async def run(update):
+        return await _purge_all(client, chat_id, user)
+
+    if not skip_confirm:
+        asked = await inline.ask_confirm(
+            client,
+            message,
+            t("admin.purgeuser_confirm", user=mention, id=user.id, chat=html.escape(message.chat.title or "")),
+            run,
+            yes_label=t("admin.purgeuser_yes_btn"),
+            no_label=t("admin.purgeuser_no_btn"),
+            cancelled_text=t("admin.purgeuser_cancelled", user=mention),
+            working_text=t("admin.purgeuser_working", user=mention),
+        )
+        if not asked:
+            await message.edit_text(t("admin.purgeuser_need_yes", prefix=_prefix(message), cmd=message.command[0]))
+        return
+    await message.edit_text(t("admin.purgeuser_working", user=mention))
+    await message.edit_text(await run(None))
 
 
 @cmd("del", "Borra el mensaje al que respondes")
