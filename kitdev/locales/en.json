@@ -699,7 +699,7 @@
   "help.secret_tip": "🔒 <b>Secret messages:</b> <code>@{bot} @user message</code>",
   "cmd.afk": "AFK mode: {prefix}afk [reason]. Reply to a photo, video, GIF or sticker to use it in the answer",
   "cmd.unafk": "Leaves AFK mode",
-  "plugin.afk": "Away mode. <code>{prefix}afk reason</code> (or just <code>{prefix}afk</code>) answers, from your own account, whoever mentions you, replies to one of your messages or writes to you in private. If you reply to a photo, video, GIF or sticker when turning it on, that media is sent with every answer. You leave it when you send any message in any chat, or with <code>{prefix}unafk</code>, and the chat is told how long you were away (with your reason and media). It answers the same person and chat at most once every few seconds (10 by default; change it in the assistant's Settings → AFK).",
+  "plugin.afk": "Away mode. <code>{prefix}afk reason</code> (or just <code>{prefix}afk</code>) answers, from your own account, whoever mentions you, replies to one of your messages or writes to you in private. If you reply to a photo, video, GIF or sticker when turning it on, that media is sent with every answer. You leave it when you send a message in any chat (commands and what you write to the assistant don't count) or with <code>{prefix}unafk</code>, and the chat is told how long you were away (with your reason and media). It answers the same person and chat at most once every few seconds (10 by default; change it in the assistant's Settings → AFK).",
   "afk.on": "💤 {user} is now AFK",
   "afk.reply_reason": "💤 I've been AFK for {ago}.\n<b>Reason:</b> {reason}",
   "afk.reply_plain": "💤 I've been AFK for {ago}.",

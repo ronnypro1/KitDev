@@ -32,7 +32,7 @@ Si guardaste una foto, video o GIF, va con ese texto como pie. Los stickers y la
 
 ## Cuándo se desactiva
 
-- Cuando tú escribes **cualquier mensaje en cualquier chat** (grupos, privados o tus Mensajes guardados). Solo no cuentan los comandos `afk` y `unafk`, ni las respuestas del propio AFK.
+- Cuando tú escribes un **mensaje en cualquier chat** (grupos, privados o tus Mensajes guardados). **No cuentan:** los comandos (cualquier mensaje que empiece con tu prefijo, como `.ping` o `.snips`), lo que le escribes al **asistente** (por ejemplo, para configurar textos o números en los ajustes) ni las respuestas del propio AFK. Los snips (`$nombre`) sí cuentan, porque son mensajes que se envían al chat.
 - Con `unafk`.
 
 En los dos casos se avisa **en ese mismo chat** (respondiendo a tu mensaje, o en lugar del comando `unafk`):
