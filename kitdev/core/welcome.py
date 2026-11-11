@@ -10,12 +10,26 @@ import urllib.error
 from pathlib import Path
 
 from pyrogram import filters
+from pyrogram.errors import RPCError
 from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.config import PREFIX
-from kitdev.core import adminbot, afk, antispam, broadcast, emoji, i18n, pmforward, pmpermit, settings, tz, users
+from kitdev.core import (
+    adminbot,
+    afk,
+    antispam,
+    broadcast,
+    contacts,
+    emoji,
+    i18n,
+    pmforward,
+    pmpermit,
+    settings,
+    tz,
+    users,
+)
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
 from kitdev.core.errors import explain_user, report, retry_flood, safe
@@ -38,6 +52,10 @@ CUSTOM_EMOJI = re.compile(r'<emoji id="\d+">(.*?)</emoji>', re.S)
 
 # máximo de zonas que se ofrecen como botones al buscar por ciudad
 MAX_ZONE_BUTTONS = 10
+
+# máximo de botones con enlace bajo la bienvenida (uno por fila)
+MAX_START_BUTTONS = 10
+MAX_BUTTON_TEXT = 40
 
 # zonas rápidas del menú Zona horaria (se puede escribir cualquier otra)
 TIMEZONES = (
@@ -137,6 +155,7 @@ def _pm_menu():
                 _btn(t("pm.welcome_btn"), "set:pm:welcome"),
                 _btn(t("pm.media_btn"), "set:pm:media"),
             ],
+            [_btn(t("btns.menu_btn"), "set:btns")],
             [_btn(t("pm.texts_btn"), "set:texts")],
             [_btn(t("pm.antispam_btn"), "set:spam"), _btn(t("preview"), "set:pm:preview")],
             [_btn(t("back"), "set:home")],
@@ -405,9 +424,31 @@ async def _render_welcome(user):
     return await _fill(settings.get("welcome_text") or _default_welcome(), user)
 
 
+def _start_markup():
+    """Botones con enlace de la bienvenida; None si no hay ninguno configurado."""
+    rows = [
+        [InlineKeyboardButton(b["text"], url=b["url"])]
+        for b in settings.get("start_buttons")
+        if b.get("text") and b.get("url")
+    ]
+    return InlineKeyboardMarkup(rows) if rows else None
+
+
 async def _send_welcome(message, user):
     text = await _render_welcome(user)
     media = settings.get("welcome_media")
+    markup = _start_markup()
+
+    async def send(method, *args, **kwargs):
+        try:
+            return await method(*args, reply_markup=markup, **kwargs)
+        except RPCError as e:
+            if markup is None:
+                raise
+            # Un botón que Telegram rechaza no debe dejar sin bienvenida a nadie
+            log.warning("Botones de inicio rechazados, se envía sin ellos: %s", e)
+            return await method(*args, **kwargs)
+
     if media and Path(media["path"]).exists():
         senders = {
             "photo": message.reply_photo,
@@ -416,10 +457,10 @@ async def _send_welcome(message, user):
         }
         sender = senders[media["type"]]
         if len(text) <= 1000:
-            await sender(media["path"], caption=text)
+            await send(sender, media["path"], caption=text)
             return
         await sender(media["path"])
-    await message.reply_text(text)
+    await send(message.reply_text, text)
 
 
 # ---------- /start y menú principal ----------
@@ -431,6 +472,7 @@ async def _on_start(client, message):
         user = message.from_user
         if user and not users.is_banned(user.id):
             users.add(user)
+            await contacts.capture(client, user, "bot")
             await _send_welcome(message, user)
         return
     _reset_wait()
@@ -611,6 +653,107 @@ async def _save_afk_cooldown(message):
         t("afk.saved", seconds=seconds),
         reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:afk")]]),
     )
+
+
+def _btns_list():
+    return settings.get("start_buttons")
+
+
+def _btns_text():
+    buttons = _btns_list()
+    if not buttons:
+        return t("btns.status_none", max=MAX_START_BUTTONS)
+    lines = "\n".join(
+        f"{i}. {html.escape(b['text'])} → <code>{html.escape(b['url'])}</code>" for i, b in enumerate(buttons, 1)
+    )
+    return t("btns.status", count=len(buttons), max=MAX_START_BUTTONS, list=lines)
+
+
+def _btns_menu():
+    buttons = _btns_list()
+    rows = [[_btn(t("btns.del_btn", text=b["text"][:28]), f"set:btns:del:{i}")] for i, b in enumerate(buttons)]
+    if len(buttons) < MAX_START_BUTTONS:
+        rows.append([_btn(t("btns.add_btn"), "set:btns:add")])
+    if buttons:
+        rows.append([_btn(t("btns.clear_btn"), "set:btns:clear"), _btn(t("preview"), "set:pm:preview")])
+    rows.append([_btn(t("back"), "set:pm")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _norm_url(raw):
+    """Enlace válido para un botón, o None. Acepta https://, http://, tg://, t.me/... y @usuario."""
+    raw = raw.strip()
+    if re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}", raw):
+        return "https://t.me/" + raw[1:]
+    if re.match(r"(?:t|telegram)\.me/\S+$", raw, re.I):
+        return "https://" + raw
+    if re.fullmatch(r"https?://[^\s/]+\.[^\s/]+\S*", raw, re.I) or re.fullmatch(r"tg://\S+", raw, re.I):
+        return raw
+    return None
+
+
+def parse_buttons(text):
+    """Líneas «Texto | enlace» -> (botones válidos, líneas inválidas)."""
+    good, bad = [], []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        label, _, link = line.rpartition("|")
+        label, url = label.strip(), _norm_url(link)
+        if not label or len(label) > MAX_BUTTON_TEXT or not url:
+            bad.append(line)
+        else:
+            good.append({"text": label, "url": url})
+    return good, bad
+
+
+async def _btns(callback_query, action):
+    toast = None
+    buttons = list(_btns_list())
+    if action == "add":
+        if len(buttons) >= MAX_START_BUTTONS:
+            return t("btns.full", max=MAX_START_BUTTONS)
+        _wait_for("btns_add")
+        await _edit(
+            callback_query,
+            t("btns.prompt", max=MAX_START_BUTTONS, free=MAX_START_BUTTONS - len(buttons), limit=MAX_BUTTON_TEXT),
+            _prompt_keyboard("set:btns"),
+        )
+        return None
+    if action == "del":
+        parts = callback_query.data.split(":")
+        index = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else -1
+        if 0 <= index < len(buttons):
+            buttons.pop(index)
+            settings.put("start_buttons", buttons)
+            toast = t("btns.deleted")
+    elif action == "clear":
+        settings.put("start_buttons", [])
+        toast = t("btns.cleared")
+    await _edit(callback_query, _btns_text(), _btns_menu())
+    return toast
+
+
+async def _save_btns(message):
+    good, bad = parse_buttons(message.text)
+    if not good:
+        await message.reply_text(t("btns.err_format"))  # sigue esperando otro mensaje
+        return
+    buttons = list(_btns_list())
+    room = MAX_START_BUTTONS - len(buttons)
+    added, extra = good[:room], good[room:]
+    settings.put("start_buttons", buttons + added)
+    _reset_wait()
+    notes = []
+    if bad:
+        notes.append(t("btns.skipped_bad", lines="\n".join(f"• {html.escape(x)}" for x in bad)))
+    if extra:
+        notes.append(t("btns.skipped_full", count=len(extra), max=MAX_START_BUTTONS))
+    text = t("btns.saved", count=len(added))
+    if notes:
+        text += "\n\n" + "\n\n".join(notes)
+    await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:btns")]]))
 
 
 async def _save_pmp_expire(message):
@@ -1104,6 +1247,8 @@ async def _on_settings(client, callback_query):
         toast = await _pm(callback_query, action)
     elif section == "pmp":
         toast = await _pmp(callback_query, action)
+    elif section == "btns":
+        toast = await _btns(callback_query, action)
     elif section == "help":
         toast = await _help(callback_query, action)
     elif section == "afk":
@@ -1308,6 +1453,8 @@ async def _on_private(client, message):
         await _save_afk_cooldown(message)
     elif mode == "pmp_expire":
         await _save_pmp_expire(message)
+    elif mode == "btns_add":
+        await _save_btns(message)
     elif mode and mode.startswith("emoji:"):
         await _save_emoji(message, mode.split(":", 1)[1])
     elif mode in TEXT_BACK:

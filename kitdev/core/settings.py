@@ -35,6 +35,7 @@ DEFAULTS = {
     "afk_cooldown": 10,  # segundos mínimos entre respuestas del AFK a la misma persona y chat
     "pmf_enabled": False,  # reenviar los privados que te escriben
     "pmf_chat": None,  # None = grupo de logs; si no, el ID del grupo elegido
+    "start_buttons": [],  # botones con enlace bajo la bienvenida del asistente: [{"text": "...", "url": "..."}]
 }
 
 
