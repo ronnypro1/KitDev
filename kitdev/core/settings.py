@@ -36,6 +36,10 @@ DEFAULTS = {
     "pmf_enabled": False,  # reenviar los privados que te escriben
     "pmf_chat": None,  # None = grupo de logs; si no, el ID del grupo elegido
     "start_buttons": [],  # botones con enlace bajo la bienvenida del asistente: [{"text": "...", "url": "..."}]
+    "welcome_rich": False,  # bienvenida como mensaje rico (media dentro, tablas)
+    "welcome_compact": True,  # celdas compactas en las tablas del mensaje rico
+    "start_btn_rich": False,  # botones de inicio dentro del mensaje rico y con color; False = teclado inline debajo
+    "welcome_premium": True,  # emojis premium en la bienvenida (si Telegram no los acepta, se envía con los normales)
 }
 
 

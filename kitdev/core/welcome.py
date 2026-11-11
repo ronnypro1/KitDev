@@ -9,7 +9,7 @@ import time
 import urllib.error
 from pathlib import Path
 
-from pyrogram import filters
+from pyrogram import enums, filters
 from pyrogram.errors import RPCError
 from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -49,6 +49,8 @@ MEDIA_DIR = Path("data/media")
 MEDIA_TYPES = ("photo", "animation", "video")
 MEDIA_EXT = {"photo": ".jpg", "animation": ".mp4", "video": ".mp4"}
 CUSTOM_EMOJI = re.compile(r'<emoji id="\d+">(.*?)</emoji>', re.S)
+# Emoji premium en el HTML guardado: <emoji id="1">😀</emoji> o <tg-emoji emoji-id="1">😀</tg-emoji> (es el que genera Kurigram)
+PREMIUM_TAG = re.compile(r'<(tg-emoji|emoji)\s+(?:emoji-)?id="(\d+)">(.*?)</\1>', re.S)
 
 # máximo de zonas que se ofrecen como botones al buscar por ciudad
 MAX_ZONE_BUTTONS = 10
@@ -56,6 +58,11 @@ MAX_ZONE_BUTTONS = 10
 # máximo de botones con enlace bajo la bienvenida (uno por fila)
 MAX_START_BUTTONS = 10
 MAX_BUTTON_TEXT = 40
+
+# colores de los botones de inicio: palabra escrita -> nombre guardado -> estilo de Telegram
+BUTTON_COLORS = {"verde": "green", "green": "green", "rojo": "red", "red": "red", "azul": "blue", "blue": "blue"}
+BUTTON_STYLES = {"green": enums.ButtonStyle.SUCCESS, "red": enums.ButtonStyle.DANGER, "blue": enums.ButtonStyle.PRIMARY}
+BUTTON_DOTS = {"green": "🟢", "red": "🔴", "blue": "🔵"}
 
 # zonas rápidas del menú Zona horaria (se puede escribir cualquier otra)
 TIMEZONES = (
@@ -155,7 +162,7 @@ def _pm_menu():
                 _btn(t("pm.welcome_btn"), "set:pm:welcome"),
                 _btn(t("pm.media_btn"), "set:pm:media"),
             ],
-            [_btn(t("btns.menu_btn"), "set:btns")],
+            [_btn(t("btns.menu_btn"), "set:btns"), _btn(t("fmt.menu_btn"), "set:fmt")],
             [_btn(t("pm.texts_btn"), "set:texts")],
             [_btn(t("pm.antispam_btn"), "set:spam"), _btn(t("preview"), "set:pm:preview")],
             [_btn(t("back"), "set:home")],
@@ -402,7 +409,7 @@ async def _stats_text():
 # ---------- bienvenida ----------
 
 
-async def _fill(template, user, **extra):
+async def _fill(template, user, custom=False, **extra):
     """Rellena {me}, {mention} y las variables extra de un texto para quien escribe al bot."""
     guest = html.escape(user.first_name or t("friend"))
     mention = f'<a href="tg://user?id={user.id}">{guest}</a>'
@@ -411,8 +418,8 @@ async def _fill(template, user, **extra):
         text = text.replace("{" + key + "}", html.escape(value))
     text = text.replace("{me}", html.escape(await _owner_name()))
     text = text.replace("{mention}", mention)
-    # El bot no puede enviar emojis premium: se deja el emoji normal
-    return CUSTOM_EMOJI.sub(r"\1", text)
+    # Por defecto se deja el emoji normal; con custom=True el texto conserva sus emojis premium
+    return text if custom else CUSTOM_EMOJI.sub(r"\1", text)
 
 
 async def _notice(user, key):
@@ -420,24 +427,27 @@ async def _notice(user, key):
     return await _fill(settings.get(key) or t(f"notice.{key}"), user)
 
 
-async def _render_welcome(user):
-    return await _fill(settings.get("welcome_text") or _default_welcome(), user)
+async def _render_welcome(user, premium=False):
+    """Bienvenida lista para enviar: con emojis premium (`premium`) o con los emojis normales."""
+    text = await _fill(settings.get("welcome_text") or _default_welcome(), user, custom=True)
+    if premium:
+        return PREMIUM_TAG.sub(r'<tg-emoji emoji-id="\2">\3</tg-emoji>', text)
+    return PREMIUM_TAG.sub(r"\3", text)
 
 
 def _start_markup():
     """Botones con enlace de la bienvenida; None si no hay ninguno configurado."""
     rows = [
-        [InlineKeyboardButton(b["text"], url=b["url"])]
+        [InlineKeyboardButton(b["text"], url=b["url"], style=BUTTON_STYLES.get(b.get("color"), enums.ButtonStyle.DEFAULT))]
         for b in settings.get("start_buttons")
         if b.get("text") and b.get("url")
     ]
     return InlineKeyboardMarkup(rows) if rows else None
 
 
-async def _send_welcome(message, user):
-    text = await _render_welcome(user)
+async def _deliver_classic(message, text, markup):
+    """Bienvenida de siempre: texto, o media con el texto de pie, y el teclado inline debajo."""
     media = settings.get("welcome_media")
-    markup = _start_markup()
 
     async def send(method, *args, **kwargs):
         try:
@@ -461,6 +471,44 @@ async def _send_welcome(message, user):
             return
         await sender(media["path"])
     await send(message.reply_text, text)
+
+
+async def _deliver_rich(message, text, markup):
+    """Bienvenida como mensaje rico: media arriba, tablas y, si se eligió, los botones dentro del mensaje."""
+    from kitdev.core import inline  # import tardío: inline importa este módulo
+
+    media = settings.get("welcome_media")
+    pair = (media["type"], media["path"]) if media and Path(media["path"]).exists() else None
+    rich, below = inline.rich_message(
+        text,
+        markup,
+        pair,
+        inside=bool(settings.get("start_btn_rich")),
+        compact=bool(settings.get("welcome_compact")),
+    )
+    await message.reply_rich(rich, reply_markup=below)
+
+
+async def _send_welcome(message, user):
+    """Envía la bienvenida con el formato elegido; si Telegram lo rechaza, prueba uno más simple."""
+    markup = _start_markup()
+    rich = bool(settings.get("welcome_rich") or (markup and settings.get("start_btn_rich")))
+    premium = bool(settings.get("welcome_premium"))
+    attempts = [(rich, premium)]
+    if premium:
+        attempts.append((rich, False))  # sin emojis premium
+    if rich:
+        attempts.append((False, False))  # mensaje de siempre
+    error = None
+    for use_rich, use_premium in attempts:
+        text = await _render_welcome(user, use_premium)
+        try:
+            await (_deliver_rich if use_rich else _deliver_classic)(message, text, markup)
+            return
+        except RPCError as e:
+            error = e
+            log.warning("Bienvenida rechazada (rica=%s, premium=%s), se prueba un formato más simple: %s", use_rich, use_premium, e)
+    raise error
 
 
 # ---------- /start y menú principal ----------
@@ -655,6 +703,48 @@ async def _save_afk_cooldown(message):
     )
 
 
+def _fmt_state(value):
+    return t("state.on") if value else t("state.off")
+
+
+def _fmt_status():
+    text = t(
+        "fmt.status",
+        text=t("fmt.rich") if settings.get("welcome_rich") else t("fmt.normal"),
+        compact=_fmt_state(settings.get("welcome_compact")),
+        buttons=t("fmt.rich_buttons") if settings.get("start_btn_rich") else t("fmt.inline"),
+        premium=_fmt_state(settings.get("welcome_premium")),
+    )
+    if settings.get("welcome_premium") and not emoji.is_premium():
+        text += "\n\n" + t("fmt.no_premium")
+    return text
+
+
+def _fmt_menu():
+    rows = [
+        [_btn(t("fmt.text_btn", state=t("fmt.rich") if settings.get("welcome_rich") else t("fmt.normal")), "set:fmt:text")],
+        [_btn(t("fmt.compact_btn", state=_fmt_state(settings.get("welcome_compact"))), "set:fmt:compact")],
+        [_btn(t("fmt.buttons_btn", state=t("fmt.rich_buttons") if settings.get("start_btn_rich") else t("fmt.inline")), "set:fmt:buttons")],
+        [_btn(t("fmt.premium_btn", state=_fmt_state(settings.get("welcome_premium"))), "set:fmt:premium")],
+        [_btn(t("preview"), "set:pm:preview")],
+        [_btn(t("back"), "set:pm")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+FMT_KEYS = {"text": "welcome_rich", "compact": "welcome_compact", "buttons": "start_btn_rich", "premium": "welcome_premium"}
+
+
+async def _fmt(callback_query, action):
+    toast = None
+    key = FMT_KEYS.get(action)
+    if key:
+        settings.put(key, not settings.get(key))
+        toast = t("fmt.saved")
+    await _edit(callback_query, _fmt_status(), _fmt_menu())
+    return toast
+
+
 def _btns_list():
     return settings.get("start_buttons")
 
@@ -664,7 +754,8 @@ def _btns_text():
     if not buttons:
         return t("btns.status_none", max=MAX_START_BUTTONS)
     lines = "\n".join(
-        f"{i}. {html.escape(b['text'])} → <code>{html.escape(b['url'])}</code>" for i, b in enumerate(buttons, 1)
+        f"{i}. {BUTTON_DOTS.get(b.get('color'), '▫️')} {html.escape(b['text'])} → <code>{html.escape(b['url'])}</code>"
+        for i, b in enumerate(buttons, 1)
     )
     return t("btns.status", count=len(buttons), max=MAX_START_BUTTONS, list=lines)
 
@@ -693,18 +784,23 @@ def _norm_url(raw):
 
 
 def parse_buttons(text):
-    """Líneas «Texto | enlace» -> (botones válidos, líneas inválidas)."""
+    """Líneas «Texto | enlace» o «Texto | enlace | color» -> (botones válidos, líneas inválidas)."""
     good, bad = [], []
     for line in (text or "").splitlines():
         line = line.strip()
         if not line:
             continue
-        label, _, link = line.rpartition("|")
-        label, url = label.strip(), _norm_url(link)
+        parts = [p.strip() for p in line.split("|")]
+        color = BUTTON_COLORS[parts.pop().lower()] if len(parts) >= 3 and parts[-1].lower() in BUTTON_COLORS else None
+        label = " | ".join(parts[:-1])
+        url = _norm_url(parts[-1]) if len(parts) >= 2 else None
         if not label or len(label) > MAX_BUTTON_TEXT or not url:
             bad.append(line)
         else:
-            good.append({"text": label, "url": url})
+            button = {"text": label, "url": url}
+            if color:
+                button["color"] = color
+            good.append(button)
     return good, bad
 
 
@@ -1249,6 +1345,8 @@ async def _on_settings(client, callback_query):
         toast = await _pmp(callback_query, action)
     elif section == "btns":
         toast = await _btns(callback_query, action)
+    elif section == "fmt":
+        toast = await _fmt(callback_query, action)
     elif section == "help":
         toast = await _help(callback_query, action)
     elif section == "afk":
