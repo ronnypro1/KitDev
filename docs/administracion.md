@@ -30,6 +30,7 @@ Solo funcionan en grupos. Las advertencias se comparten: si adviertes con uno, e
 | `pin [silent]` | Fija el mensaje al que respondes. Con `silent`, sin avisar |
 | `unpin [all]` | Desfija el mensaje al que respondes, o todos con `all` |
 | `purge` | Borra los mensajes desde el que respondes hasta tu comando (máximo 1000) |
+| `purgeuser [@usuario] [-y]` | Borra **todos** los mensajes de esa persona en el grupo, como «Eliminar todo de este usuario». Pide confirmación con botones; con `-y` la omite. Solo con tu cuenta (`.`) y en supergrupos. Escribir `.purgeuser all` también vale: `all` es opcional |
 | `del` | Borra solo el mensaje al que respondes (y tu comando) |
 
 Los corchetes `[ ]` son opcionales.
