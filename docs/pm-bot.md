@@ -23,6 +23,7 @@ A quien está bloqueado no se le responde nada. Los textos que ve la persona sal
 | Recibir en | Dónde te llegan los mensajes: **el chat del bot** o **el grupo de logs** |
 | Mensaje de bienvenida | El texto que ve quien inicia el bot |
 | Media de bienvenida | Una foto, video o GIF que acompaña la bienvenida |
+| Botones de inicio | Botones con enlace bajo la bienvenida (ver más abajo) |
 | Textos | Los tres avisos que recibe quien escribe (ver más abajo) |
 | Antispam | Bloquea alfabetos (ver más abajo) |
 | Vista previa | Te envía la bienvenida tal como la verá la otra persona |
@@ -35,6 +36,23 @@ A quien está bloqueado no se le responde nada. Los textos que ve la persona sal
 | `{mention}` | Una mención de quien escribe |
 
 Para volver al texto por defecto usa **↩ Restablecer**.
+
+## Botones de inicio
+
+Con **Botones de inicio** eliges los botones con enlace que aparecen **debajo del mensaje de bienvenida** cuando alguien inicia el asistente. Si no hay ninguno configurado, no sale nada: solo la bienvenida.
+
+- **➕ Añadir botones:** envías un botón por línea con el formato `Texto | enlace`. Puedes mandar varios en un mismo mensaje.
+- El enlace puede ser `https://…`, `t.me/…`, `tg://…` o `@usuario`. El texto admite hasta 40 caracteres.
+- Máximo **10** botones, uno por fila. Las líneas que no se entienden se omiten y te las muestra.
+- Toca un botón de la lista para **quitarlo**, o usa **🧹 Quitar todos**. **👁 Vista previa** te envía la bienvenida como la verá la otra persona.
+- Si Telegram rechaza algún enlace al enviarlo, la bienvenida sale sin botones para que nadie se quede sin ella.
+
+Ejemplo:
+
+```
+Mi canal | https://t.me/micanal
+Soporte | @usuario
+```
 
 ## Textos
 
@@ -62,7 +80,7 @@ El antispam solo mira los mensajes de quien escribe al bot, no los grupos. Puede
 
 ## Dónde se guardan los datos
 
-Las personas que han escrito al bot (para el [broadcast](asistente.md#broadcast) y los bloqueos) se guardan en `data/kitdev.sqlite3`. Los ajustes, en `data/state.json`. Ninguno se sube a Git.
+Las personas que han escrito al bot (para el [broadcast](asistente.md#broadcast) y los bloqueos) se guardan en `data/kitdev.sqlite3`. Quien inicia el bot también queda en los [contactos guardados](contactos.md), con sus datos de perfil. Los ajustes, en `data/state.json`. Ninguno se sube a Git.
 
 > [!NOTE]
 > En el grupo de logs, `/ban` y `/unban` son los de este PM Bot. Por eso el [modo administrador](administracion.md#modo-administrador-del-bot-asistente) no funciona en ese grupo.
