@@ -2,6 +2,7 @@
 
 import html
 import logging
+import re
 import time
 
 from pyrogram import filters
@@ -12,6 +13,7 @@ from pyrogram.types import ReplyParameters
 
 from kitdev.config import PREFIX
 from kitdev.core import afk, autosend
+from kitdev.core.assistant import get_assistant
 from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS, cmd
 from kitdev.core.errors import safe
@@ -25,6 +27,8 @@ AFK_MARK = "\u2063"  # marca invisible: evita que dos userbots AFK se respondan 
 MEDIA_KINDS = ("photo", "video", "animation", "sticker", "video_note")  # lo que se puede usar al responder
 CHAT_TYPES = (ChatType.PRIVATE, ChatType.GROUP, ChatType.SUPERGROUP, ChatType.FORUM)
 GROUP_NUM = 9  # grupos de manejadores propios: no estorban a los demás plugins
+
+_COMMAND = re.compile(rf"^{re.escape(PREFIX)}\w")  # ".ping", ".afk razón"... pero no "..." ni un "." suelto
 
 _last_reply = {}  # (chat, usuario) -> momento de la última respuesta
 _own = set()  # (chat, id) de los mensajes que envía el propio AFK
@@ -206,9 +210,11 @@ async def _on_outgoing(client, message):
     if (message.chat.id, message.id) in _own or autosend.is_auto(message.chat.id, message.id):
         return  # respuesta del propio AFK o aviso de PM Permit
     text = message.text or message.caption or ""
-    command = text.split(maxsplit=1)[0].lower() if text.strip() else ""
-    if AFK_MARK in text or command in (PREFIX + "afk", PREFIX + "unafk"):
-        return
+    if AFK_MARK in text or _COMMAND.match(text):
+        return  # un comando (cualquiera) no cuenta como escribir
+    token, _ = await get_assistant(client)
+    if token and message.chat.id == int(token.split(":")[0]):
+        return  # lo que le escribes al asistente (ajustes, textos, números) tampoco
     state = afk.stop()
     if state is None:
         return
