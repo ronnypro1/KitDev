@@ -212,16 +212,16 @@ def _limit():
     return RICH_LIMIT if HELP_RICH and _rich_ok else CAPTION_LIMIT
 
 
-def _tabla_html(filas, alineacion):
+def _tabla_html(filas, alineacion, compact=True):
     izq, der = alineacion
     celdas = "".join(
         f'<tr><td align="{izq}" valign="middle">{a}</td><td align="{der}" valign="middle">{b}</td></tr>'
         for a, b in filas
     )
-    return f"<table bordered compact>{celdas}</table>"
+    return f"<table bordered{' compact' if compact else ''}>{celdas}</table>"
 
 
-def _to_rich_html(text):
+def _to_rich_html(text, compact=True):
     """HTML clásico de Telegram → HTML de mensaje rico.
 
     En el HTML rico un '\n' suelto no es salto de línea: cada bloque va en <p> y cada línea con <br>.
@@ -236,7 +236,7 @@ def _to_rich_html(text):
 
     def cerrar_tabla():
         if filas:
-            partes.append(_tabla_html(filas, ("left", "left") if modo == "cmd" else ("left", "right")))
+            partes.append(_tabla_html(filas, ("left", "left") if modo == "cmd" else ("left", "right"), compact))
             filas.clear()
 
     for linea in (text or "").strip("\n").split("\n"):
@@ -300,7 +300,7 @@ def _botones_html(markup):
     return "".join(filas), True
 
 
-def _rich(text, markup, media=None, inside=None):
+def _rich(text, markup, media=None, inside=None, compact=True):
     """(InputRichMessage, teclado_debajo): imagen/video arriba, texto con tablas y botones dentro del mensaje."""
     arriba, archivos = "", None
     if media and media[1]:
@@ -315,7 +315,7 @@ def _rich(text, markup, media=None, inside=None):
             arriba = f'<img src="tg://photo?id={_RICH_MEDIA_ID}"/>'
             item = InputMediaPhoto(file_id)
         archivos = [InputRichMessageMedia(id=_RICH_MEDIA_ID, media=item)]
-    cuerpo = arriba + _to_rich_html(text)
+    cuerpo = arriba + _to_rich_html(text, compact)
     debajo = markup
     if HELP_BOTONES_EN_MENSAJE if inside is None else inside:
         botones, ok = _botones_html(markup)
@@ -323,6 +323,11 @@ def _rich(text, markup, media=None, inside=None):
             cuerpo += botones
             debajo = None
     return InputRichMessage(html=cuerpo, media=archivos), debajo
+
+
+def rich_message(text, markup, media=None, inside=None, compact=True):
+    """Para otros módulos: (InputRichMessage, teclado_debajo). `media` = (tipo, archivo o file_id)."""
+    return _rich(text, markup, media, inside, compact)
 
 
 def _menu_result_rich(text, markup, media):

@@ -24,6 +24,7 @@ A quien está bloqueado no se le responde nada. Los textos que ve la persona sal
 | Mensaje de bienvenida | El texto que ve quien inicia el bot |
 | Media de bienvenida | Una foto, video o GIF que acompaña la bienvenida |
 | Botones de inicio | Botones con enlace bajo la bienvenida (ver más abajo) |
+| Formato | Texto normal o enriquecido, celdas compactas, botones inline o enriquecidos y emoji premium en la bienvenida (ver más abajo) |
 | Textos | Los tres avisos que recibe quien escribe (ver más abajo) |
 | Antispam | Bloquea alfabetos (ver más abajo) |
 | Vista previa | Te envía la bienvenida tal como la verá la otra persona |
@@ -43,6 +44,7 @@ Con **Botones de inicio** eliges los botones con enlace que aparecen **debajo de
 
 - **➕ Añadir botones:** envías un botón por línea con el formato `Texto | enlace`. Puedes mandar varios en un mismo mensaje.
 - El enlace puede ser `https://…`, `t.me/…`, `tg://…` o `@usuario`. El texto admite hasta 40 caracteres.
+- Para darle **color** a un botón, añade `verde`, `rojo` o `azul` al final de la línea: `Mi canal | https://t.me/micanal | verde`.
 - Máximo **10** botones, uno por fila. Las líneas que no se entienden se omiten y te las muestra.
 - Toca un botón de la lista para **quitarlo**, o usa **🧹 Quitar todos**. **👁 Vista previa** te envía la bienvenida como la verá la otra persona.
 - Si Telegram rechaza algún enlace al enviarlo, la bienvenida sale sin botones para que nadie se quede sin ella.
@@ -53,6 +55,21 @@ Ejemplo:
 Mi canal | https://t.me/micanal
 Soporte | @usuario
 ```
+
+## Formato de la bienvenida
+
+Con **✨ Formato** decides cómo se ve la bienvenida. Todo es opcional y se cambia con un toque:
+
+| Opción | Qué hace |
+| --- | --- |
+| **Texto: Normal / Enriquecido** | Normal es el mensaje de siempre. Enriquecido lo envía como mensaje rico: la media va dentro y las líneas `Etiqueta ~ valor` se muestran como tabla |
+| **Celdas compactas** | Hace más estrechas las tablas del texto enriquecido |
+| **Botones: Inline / Enriquecidos** | Inline son los botones de siempre, debajo del mensaje. Enriquecidos van dentro del mensaje y con color; piden el formato rico, así que al activarlos la bienvenida se envía como mensaje rico |
+| **Emoji premium** | Mantiene los emojis premium que pusiste en el texto. Telegram solo los muestra en mensajes del bot si **el dueño del bot tiene Premium** (Bot API 9.4); si no, salen como emojis normales |
+
+- Si Telegram rechaza algún formato, la bienvenida se envía con uno más simple: sin emojis premium, y si no, como mensaje normal con botones inline. Nadie se queda sin bienvenida.
+- La **Vista previa** te muestra cómo la verá la otra persona. La media se sigue cambiando en *Media de bienvenida*.
+- Esto solo cambia la bienvenida. Los avisos del PM Bot y el resto de los mensajes del asistente no cambian.
 
 ## Textos
 
