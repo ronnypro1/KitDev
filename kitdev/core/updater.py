@@ -147,9 +147,9 @@ async def install_requirements():
     return code == 0, (err.strip() or out.strip() or f"pip terminó con el código {code}")
 
 
-async def restart_process(client):
+async def restart_process(client, reason="actualizar"):
     """Detiene el userbot y vuelve a lanzar el proceso completo (como .restart)."""
-    log.info("Reiniciando tras actualizar")
+    log.info("Reiniciando tras %s", reason)
     await client.stop(block=False)
     os.execv(sys.executable, [sys.executable, "-m", "kitdev"])
 
