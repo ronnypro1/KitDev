@@ -187,6 +187,7 @@ La sesión llega a tus **Mensajes guardados**. Cópiala al `.env` y borra ese me
 | [PM Bot](docs/pm-bot.md) | Mensajes de otras personas al bot, bienvenida, textos y antispam |
 | [PM Permit](docs/pm-permit.md) | Filtro de mensajes privados: avisos, aceptar, rechazar y bloquear |
 | [Contactos guardados](docs/contactos.md) | Quién te escribe o inicia el asistente se guarda en la base de datos, con todo lo que Telegram permite |
+| [Despliegue y actualizaciones](docs/actualizaciones.md) | El mensaje de «KitDev se ha desplegado» y el botón para actualizar con git pull |
 | [Administración de grupos](docs/administracion.md) | Banear, silenciar, advertir y más, con tu cuenta o con el bot asistente |
 | [Snips](docs/snips.md) | Guardar mensajes y enviarlos con `$nombre` |
 | [Info](docs/info.md) | Información pública de un usuario con `.info` |

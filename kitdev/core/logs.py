@@ -59,10 +59,11 @@ async def get_log_chat(client):
     return chat.id
 
 
-async def send_log(client, text, document=None, html_text=False):
+async def send_log(client, text, document=None, html_text=False, reply_markup=None):
     """Envía un aviso al grupo de logs, con un archivo opcional.
 
     html_text=True indica que `text` ya viene en HTML y no hay que convertirlo.
+    reply_markup (dict de la Bot API) pone botones debajo: solo los puede enviar el bot asistente.
     """
     try:
         chat_id = await get_log_chat(client)
@@ -79,7 +80,7 @@ async def send_log(client, text, document=None, html_text=False):
                     filename, data = document
                     await bot_send_document(token, chat_id, filename, data, body)
                 else:
-                    await bot_send(token, chat_id, body)
+                    await bot_send(token, chat_id, body, reply_markup=reply_markup)
                 return
             except Exception as e:
                 if intento == 0:

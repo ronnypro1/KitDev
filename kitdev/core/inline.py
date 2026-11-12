@@ -29,7 +29,7 @@ from pyrogram.types import (
 
 from kitdev import plugins as plugins_package
 from kitdev.config import API_HASH, API_ID, PREFIX
-from kitdev.core import loader, pmpermit, settings, state, stickerpacks, whisper
+from kitdev.core import loader, pmpermit, settings, state, stickerpacks, updater, whisper
 from kitdev.core.assistant import (
     enable_inline,
     get_assistant,
@@ -1013,6 +1013,7 @@ async def start_bot(client):
     register_welcome(bot, client, _owner_id, username)
     pmpermit.register(bot, client, _owner_id, username)
     stickerpacks.register(bot, client, _owner_id, username)
+    updater.register(bot, client, _owner_id)
     try:
         await bot.start()
     except Exception as e:

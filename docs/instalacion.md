@@ -190,7 +190,7 @@ La consola muestra el logo de KitDev, una barra de progreso al cargar los plugin
 
 1. Crea el [bot asistente](asistente.md) con BotFather, le pone una foto y activa su modo inline.
 2. Crea un supergrupo privado llamado **KitDev Logs** y añade al bot.
-3. El bot envía ahí `✅ KitDev iniciado`. Al detenerlo envía `🛑 KitDev detenido`.
+3. Cuando la consola muestra «KitDev activo», el bot envía ahí el mensaje «¡KitDev se ha desplegado!» (mira [Despliegue y actualizaciones](actualizaciones.md)). Al detenerlo envía `🛑 KitDev detenido`.
 
 El ID del grupo, el token del bot y los valores que guardes con [`.setdb`](modo-dev.md) se guardan en `data/state.json`. Si borras el grupo de logs, KitDev crea uno nuevo en el siguiente arranque.
 
