@@ -6,7 +6,7 @@ Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot
 
 > 🚀 **¡KitDev se ha desplegado!**
 >
-> 👤 **Modo usuario:** tu nombre
+> 👤 **User:** tu nombre
 > 🤖 **Asistente:** @tu_bot
 > 💬 **Soporte:** @kitDev_userbot
 

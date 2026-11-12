@@ -42,6 +42,7 @@ from kitdev.core.decorators import HELP, PLUGINS
 from kitdev.core.errors import report, safe
 from kitdev.core.i18n import lookup, t
 from kitdev.core.logs import get_log_chat, send_log
+from kitdev.core.welcome import SETTINGS_PAYLOAD
 from kitdev.core.welcome import register as register_welcome
 
 log = logging.getLogger("kitdev")
@@ -106,7 +107,7 @@ def _home():
         lines += ["", t("help.errors_line", count=len(loader.FAILED))]
     last = []
     if _bot_username:
-        last.append(InlineKeyboardButton(t("menu.settings"), url=f"https://t.me/{_bot_username}"))
+        last.append(InlineKeyboardButton(t("menu.settings"), url=f"https://t.me/{_bot_username}?start={SETTINGS_PAYLOAD}"))
     last.append(_button(t("help.close_btn"), "help:close", RED))
     rows = [
         [_button("📦 Plugins", "help:list:plugin:0", GREEN), _button("🧩 Addons", "help:list:addon:0", GREEN)],

@@ -57,6 +57,9 @@ MAX_ZONE_BUTTONS = 10
 
 # máximo de botones con enlace bajo la bienvenida (uno por fila)
 MAX_START_BUTTONS = 10
+
+# /start con este texto (enlace t.me/bot?start=settings) abre directamente los ajustes del dueño
+SETTINGS_PAYLOAD = "settings"
 MAX_BUTTON_TEXT = 40
 
 # colores de los botones de inicio: palabra escrita -> nombre guardado -> estilo de Telegram
@@ -524,6 +527,9 @@ async def _on_start(client, message):
             await _send_welcome(message, user)
         return
     _reset_wait()
+    if message.command[1:2] == [SETTINGS_PAYLOAD]:
+        await message.reply_text(t("settings.title"), reply_markup=_settings_menu())
+        return
     await message.reply_text(t("welcome"), reply_markup=_menu())
 
 
