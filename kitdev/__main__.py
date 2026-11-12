@@ -2,6 +2,7 @@
 
 from pyrogram.errors import RPCError
 
+from kitdev.core import banner
 from kitdev.core.banner import Progress, show_banner
 from kitdev.core.checks import (
     explain_rpc_error,
@@ -26,6 +27,7 @@ def load_plugins():
             else:
                 loader.load_addon(item)
         progress.close(f"{len(entries)} plugins cargados")
+        banner.LOADED = len(entries)
     finally:
         progress.close()
     names = [item if kind == "plugin" else f"{item.stem} (addon)" for kind, item in entries]

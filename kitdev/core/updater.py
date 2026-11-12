@@ -13,15 +13,18 @@ import html
 import io
 import logging
 import os
+import platform
 import sys
 import time
 from pathlib import Path
 
+import pyrogram
 from pyrogram import enums, filters
 from pyrogram.handlers import CallbackQueryHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from kitdev.core import carbon, loader
+from kitdev import __version__
+from kitdev.core import banner, carbon, consolepic, loader
 from kitdev.core.assistant import get_assistant
 from kitdev.core.errors import safe
 from kitdev.core.i18n import t
@@ -34,7 +37,6 @@ GIT_TIMEOUT = 25  # segundos para buscar cambios
 PULL_TIMEOUT = 120
 PIP_TIMEOUT = 300
 MAX_COMMITS = 30  # commits que se leen del remoto
-SEPARATOR = "➖" * 10
 FIELD, RECORD = "\x1f", "\x1e"
 
 _ctx = {}
@@ -169,23 +171,29 @@ def _update_markup():
 
 
 async def announce(client):
-    """Mensaje de «KitDev se ha desplegado», con el botón de actualización si hay cambios."""
+    """Mensaje de «KitDev se ha desplegado»: foto de la consola con los datos debajo y, si hay cambios, el botón de actualizar."""
     from kitdev.core.client import _visible  # import tardío: client carga este módulo al arrancar
 
     me = await client.get_me()
     name = _visible(" ".join(filter(None, [me.first_name, me.last_name]))) or "?"
     token, bot_username = await get_assistant(client)
     bot_username = (bot_username or "").lstrip("@")
-    lines = [
-        t("deploy.title"),
-        SEPARATOR,
-        t("deploy.user", mention=f'<a href="tg://user?id={me.id}">{html.escape(name)}</a>'),
-    ]
+    lines = [t("deploy.user", mention=f'<a href="tg://user?id={me.id}">{html.escape(name)}</a>')]
     if bot_username:
         lines.append(t("deploy.assistant", bot=bot_username))
-    lines += [SEPARATOR, t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]), SEPARATOR]
+    lines.append(t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]))
+    caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>"
+    plugins = banner.LOADED or len(loader.plugin_names()) + len(list(loader.addon_files()))
+    photo = None
+    try:
+        png = await asyncio.to_thread(
+            consolepic.render_console, __version__, pyrogram.__version__, platform.python_version(), plugins
+        )
+        photo = ("kitdev-consola.png", png)
+    except Exception as e:  # sin imagen se envía solo el texto
+        log.warning("No se pudo dibujar la imagen de la consola: %s", e)
     markup = _update_markup() if token and bot_username and await check() else None
-    await send_log(client, "\n".join(lines), html_text=True, reply_markup=markup)
+    await send_log(client, caption, html_text=True, reply_markup=markup, photo=photo)
 
 
 # ---------- botones ----------

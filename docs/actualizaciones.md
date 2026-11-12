@@ -2,19 +2,15 @@
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
 
-Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot asistente envía este mensaje al grupo de logs:
+Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot asistente envía al grupo de logs **una foto de la consola** (el logo, las versiones y los plugins cargados) con este texto debajo:
 
-```
-¡KitDev se ha desplegado!
-➖➖➖➖➖➖➖➖➖➖
-Modo usuario: tu nombre
-Asistente: @tu_bot
-➖➖➖➖➖➖➖➖➖➖
-Soporte: @kitDev_userbot
-➖➖➖➖➖➖➖➖➖➖
-```
+> 🚀 **¡KitDev se ha desplegado!**
+>
+> 👤 **Modo usuario:** tu nombre
+> 🤖 **Asistente:** @tu_bot
+> 💬 **Soporte:** @kitDev_userbot
 
-El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda. Si el asistente no está disponible, el mensaje llega sin la línea del asistente y sin botones, enviado por tu cuenta.
+Todo va en un solo mensaje, y si hay actualizaciones, el botón queda debajo. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda. Si el asistente no está disponible, el mensaje se envía con tu cuenta, sin la línea del asistente y sin botones. Si no se puede dibujar la imagen, se envía solo el texto.
 
 ## Botón «Actualización disponible»
 

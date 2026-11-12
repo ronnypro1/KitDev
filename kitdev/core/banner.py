@@ -22,6 +22,7 @@ COLORS = (51, 45, 39, 33, 27, 21)  # degradado de cian a azul (colores de 256)
 RESET = "\033[0m"
 DIM = "\033[2m"
 BAR_WIDTH = 24
+LOADED = 0  # plugins cargados en este arranque (lo escribe __main__)
 
 
 def animated():

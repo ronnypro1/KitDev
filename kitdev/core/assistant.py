@@ -209,6 +209,35 @@ def _send_document_request(token, chat_id, filename, data, caption):
         return json.load(response)
 
 
+def _send_photo_request(token, chat_id, filename, data, caption, reply_markup):
+    boundary = secrets.token_hex(16)
+
+    def field(name, value):
+        return f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+
+    body = field("chat_id", chat_id)
+    if caption:
+        body += field("caption", caption) + field("parse_mode", "HTML")
+    if reply_markup:
+        body += field("reply_markup", json.dumps(reply_markup))
+    body += (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; '
+        f'filename="{filename}"\r\nContent-Type: image/png\r\n\r\n'
+    ).encode()
+    body += data + f"\r\n--{boundary}--\r\n".encode()
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendPhoto",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+
+async def bot_send_photo(token, chat_id, filename, data, caption=None, reply_markup=None):
+    await asyncio.to_thread(_send_photo_request, token, chat_id, filename, data, caption, reply_markup)
+
+
 async def bot_send_document(token, chat_id, filename, data, caption=None):
     await asyncio.to_thread(_send_document_request, token, chat_id, filename, data, caption)
 
