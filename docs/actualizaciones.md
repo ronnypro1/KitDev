@@ -2,7 +2,7 @@
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
 
-Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot asistente envía al grupo de logs **una foto de la consola** (el logo, las versiones y los plugins cargados) con este texto debajo:
+Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot asistente envía al grupo de logs **un GIF de la consola** (el logo, las versiones y los plugins cargados) con este texto debajo:
 
 > 🚀 **¡KitDev se ha desplegado!**
 >
@@ -10,7 +10,9 @@ Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot
 > 🤖 **Asistente:** @tu_bot
 > 💬 **Soporte:** @kitDev_userbot
 
-Todo va en un solo mensaje, y si hay actualizaciones, el botón queda debajo. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda. Si el asistente no está disponible, el mensaje se envía con tu cuenta, sin la línea del asistente y sin botones. Si no se puede dibujar la imagen, se envía solo el texto.
+En el GIF solo se mueve la barra de progreso: se llena y, ya llena, le pasa un destello de luz una y otra vez. Lo demás queda quieto. El GIF dura unos 15 segundos y se repite desde el principio, así que cada vuelta la barra vuelve a llenarse. Pesa unos 300 KB y se dibuja con Pillow, sin programas extra.
+
+Todo va en un solo mensaje, y si hay actualizaciones, el botón queda debajo. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda. Si el asistente no está disponible, el mensaje se envía con tu cuenta, sin la línea del asistente y sin botones. Si Telegram rechaza el GIF, o no se puede dibujar, se envía la misma imagen sin movimiento; y si tampoco, solo el texto.
 
 ## Botón «Actualización disponible»
 

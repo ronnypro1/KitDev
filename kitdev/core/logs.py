@@ -8,7 +8,14 @@ from kitdev.config import LOG_CHAT_ID
 from kitdev.core import state
 from kitdev.core.errors import report
 from pyrogram.enums import ParseMode
-from kitdev.core.assistant import add_bot_to_chat, bot_send, bot_send_document, bot_send_photo, get_assistant
+from kitdev.core.assistant import (
+    add_bot_to_chat,
+    bot_send,
+    bot_send_animation,
+    bot_send_document,
+    bot_send_photo,
+    get_assistant,
+)
 
 log = logging.getLogger("kitdev")
 
@@ -59,12 +66,24 @@ async def get_log_chat(client):
     return chat.id
 
 
-async def send_log(client, text, document=None, html_text=False, reply_markup=None, photo=None):
+async def _bot_deliver(token, chat_id, kind, media, document, body, reply_markup):
+    if kind == "animation":
+        await bot_send_animation(token, chat_id, *media, body, reply_markup=reply_markup)
+    elif kind == "photo":
+        await bot_send_photo(token, chat_id, *media, body, reply_markup=reply_markup)
+    elif document:
+        await bot_send_document(token, chat_id, *document, body)
+    else:
+        await bot_send(token, chat_id, body, reply_markup=reply_markup)
+
+
+async def send_log(client, text, document=None, html_text=False, reply_markup=None, photo=None, animation=None):
     """Envía un aviso al grupo de logs, con un archivo opcional.
 
     html_text=True indica que `text` ya viene en HTML y no hay que convertirlo.
     reply_markup (dict de la Bot API) pone botones debajo: solo los puede enviar el bot asistente.
-    photo=(nombre, bytes) envía una imagen con `text` de pie (como mucho 1024 caracteres).
+    animation=(nombre, bytes) envía un GIF y photo=(nombre, bytes) una imagen, con `text` de pie
+    (como mucho 1024 caracteres). Con las dos, si Telegram rechaza el GIF se prueba con la foto.
     """
     try:
         chat_id = await get_log_chat(client)
@@ -75,36 +94,35 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
     body = text if html_text else _to_html(text)
     token, username = await get_assistant(client)
     if token:
-        for intento in range(2):
-            try:
-                if photo:
-                    filename, data = photo
-                    await bot_send_photo(token, chat_id, filename, data, body, reply_markup=reply_markup)
-                elif document:
-                    filename, data = document
-                    await bot_send_document(token, chat_id, filename, data, body)
-                else:
-                    await bot_send(token, chat_id, body, reply_markup=reply_markup)
-                return
-            except Exception as e:
-                if intento == 0:
-                    await add_bot_to_chat(client, chat_id, username)
-                else:
-                    report(e, "envío de logs con el bot", notify=False)
+        chain = [(kind, media) for kind, media in (("animation", animation), ("photo", photo)) if media]
+        chain.append((None, None))  # último recurso: solo el texto (o el documento)
+        added = False
+        for n, (kind, media) in enumerate(chain):
+            last = n == len(chain) - 1
+            for intento in range(2):
+                try:
+                    await _bot_deliver(token, chat_id, kind, media, document, body, reply_markup)
+                    return
+                except Exception as e:
+                    if intento == 0 and not added:
+                        added = True
+                        await add_bot_to_chat(client, chat_id, username)
+                    elif last:
+                        report(e, "envío de logs con el bot", notify=False)
+                        break
+                    else:
+                        log.warning("El envío de %s falló, se prueba con algo más simple: %s", kind, e)
+                        break
 
     options = {"parse_mode": ParseMode.HTML} if html_text else {}
     try:
-        if photo:
-            filename, data = photo
-            buffer = io.BytesIO(data)
-            buffer.name = filename
-            await client.send_photo(chat_id, buffer, caption=text, **options)
-        elif document:
-            filename, data = document
-            buffer = io.BytesIO(data)
-            buffer.name = filename
-            await client.send_document(chat_id, buffer, caption=text, **options)
-        else:
-            await client.send_message(chat_id, text, **options)
+        for media, method in ((animation, "send_animation"), (photo, "send_photo"), (document, "send_document")):
+            if media:
+                filename, data = media
+                buffer = io.BytesIO(data)
+                buffer.name = filename
+                await getattr(client, method)(chat_id, buffer, caption=text, **options)
+                return
+        await client.send_message(chat_id, text, **options)
     except Exception as e:
         report(e, "envío de logs", notify=False)

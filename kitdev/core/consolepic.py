@@ -51,8 +51,8 @@ def _gradient(size):
     return image
 
 
-def render_console(version, kurigram, python, plugins):
-    """PNG (bytes) de la consola de KitDev ya activo."""
+def _scene(version, kurigram, python, plugins):
+    """Dibuja la consola sin el relleno de la barra. Devuelve (imagen, caja de la barra con coordenadas incluidas)."""
     font = _font()
     ascent, descent = font.getmetrics()
     line = ascent + descent  # alto de celda: así los bloques del logo se tocan entre sí
@@ -91,12 +91,93 @@ def render_console(version, kurigram, python, plugins):
     draw.text((x0, y), subtitle, font=font, fill=DIM)
     y += 2 * line
     draw.text((x0, y), progress, font=font, fill=BAR_BLUE)
-    draw.rectangle([x0 + cell, y, x0 + cell * (1 + BAR_WIDTH) - 1, y + line - 1], fill=BAR_BLUE)  # la barra llena
+    box = (int(x0 + cell), int(y), int(x0 + cell * (1 + BAR_WIDTH)) - 1, int(y + line) - 1)
     draw.text((x0 + len(progress) * cell, y), progress_text, font=font, fill=FG)
     y += line
     draw.text((x0, y), ready, font=font, fill=GREEN)
     draw.text((x0 + len(ready) * cell, y), ready_text, font=font, fill=FG)
 
+    return image, box
+
+
+def render_console(version, kurigram, python, plugins):
+    """PNG (bytes) de la consola de KitDev ya activo, con la barra llena."""
+    image, box = _scene(version, kurigram, python, plugins)
+    ImageDraw.Draw(image).rectangle(box, fill=BAR_BLUE)
     out = io.BytesIO()
     image.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+# ---------- GIF: la barra se llena y, ya llena, le corre un destello ----------
+
+TRACK = (14, 62, 88)  # fondo de la barra mientras se llena
+HIGHLIGHT = (205, 242, 255)  # color del destello
+SHADES = 10  # tonos entre el azul de la barra y el destello
+FILL_FRAMES = 28
+FILL_MS = 55
+HOLD_MS = 700  # pausa con la barra ya llena antes del primer destello
+SWEEP_FRAMES = 30
+SWEEP_MS = 45
+PAUSE_FRAMES = 8  # frames con la barra quieta entre un destello y el siguiente
+PAUSE_MS = 80
+SWEEPS = 7  # destellos por vuelta (el GIF se repite al terminar)
+BAND = 46  # semiancho del destello, en píxeles
+
+
+def _lerp(a, b, k):
+    return tuple(round(x + (y - x) * k) for x, y in zip(a, b))
+
+
+def render_console_gif(version, kurigram, python, plugins):
+    """GIF (bytes): solo la barra se mueve; el resto de la consola queda quieto."""
+    image, (bx0, by0, bx1, by1) = _scene(version, kurigram, python, plugins)
+    shades = [_lerp(BAR_BLUE, HIGHLIGHT, k / (SHADES - 1)) for k in range(SHADES)]
+    # Colores reservados en la paleta: la barra y los que la reducción a 256 colores apagaría (puntos, «activo»)
+    reserved = [TRACK, *shades, *DOTS, GREEN, FG, DIM]
+    free = 256 - len(reserved)
+    palette_image = image.quantize(colors=free, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    palette = (palette_image.getpalette() or [])[: 3 * free]
+    palette += [0] * (3 * free - len(palette))
+    for color in reserved:
+        palette += list(color)
+    palette_image.putpalette(palette)
+    base = image.quantize(palette=palette_image, dither=Image.Dither.FLOYDSTEINBERG)
+    track, shade = free, [free + 1 + k for k in range(SHADES)]  # posiciones de los colores de la barra
+    width = bx1 - bx0 + 1
+
+    def frame(columns):
+        """`columns`: lista con el índice de color de cada columna de la barra."""
+        f = base.copy()
+        draw = ImageDraw.Draw(f)
+        start = 0
+        for i in range(1, width + 1):
+            if i == width or columns[i] != columns[start]:
+                draw.rectangle([bx0 + start, by0, bx0 + i - 1, by1], fill=columns[start])
+                start = i
+        return f
+
+    frames, durations = [], []
+    for n in range(FILL_FRAMES):  # 1) se llena
+        k = (n + 1) / FILL_FRAMES
+        filled = round(width * (1 - (1 - k) ** 2))  # arranca rápido y frena al llegar
+        frames.append(frame([shade[0]] * filled + [track] * (width - filled)))
+        durations.append(FILL_MS)
+    full = [shade[0]] * width
+    frames.append(frame(full))  # 2) llena, quieta un momento
+    durations.append(HOLD_MS)
+    span = width + 2 * BAND
+    for _ in range(SWEEPS):  # 3) destellos de izquierda a derecha, con pausas
+        for n in range(SWEEP_FRAMES):
+            center = -BAND + span * (n + 1) / SWEEP_FRAMES
+            columns = []
+            for x in range(width):
+                d = abs(x - center) / BAND
+                columns.append(shade[round((1 - d) ** 1.6 * (SHADES - 1))] if d < 1 else shade[0])
+            frames.append(frame(columns))
+            durations.append(SWEEP_MS)
+        frames.append(frame(full))
+        durations.append(PAUSE_FRAMES * PAUSE_MS)
+    out = io.BytesIO()
+    frames[0].save(out, format="GIF", save_all=True, append_images=frames[1:], duration=durations, loop=0, optimize=False)
     return out.getvalue()
