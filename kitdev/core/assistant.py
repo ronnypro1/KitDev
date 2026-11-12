@@ -209,7 +209,7 @@ def _send_document_request(token, chat_id, filename, data, caption):
         return json.load(response)
 
 
-def _send_photo_request(token, chat_id, filename, data, caption, reply_markup):
+def _send_file_request(token, method, field_name, mime, chat_id, filename, data, caption, reply_markup):
     boundary = secrets.token_hex(16)
 
     def field(name, value):
@@ -221,12 +221,12 @@ def _send_photo_request(token, chat_id, filename, data, caption, reply_markup):
     if reply_markup:
         body += field("reply_markup", json.dumps(reply_markup))
     body += (
-        f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; '
-        f'filename="{filename}"\r\nContent-Type: image/png\r\n\r\n'
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{field_name}"; '
+        f'filename="{filename}"\r\nContent-Type: {mime}\r\n\r\n'
     ).encode()
     body += data + f"\r\n--{boundary}--\r\n".encode()
     request = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendPhoto",
+        f"https://api.telegram.org/bot{token}/{method}",
         data=body,
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
@@ -235,7 +235,16 @@ def _send_photo_request(token, chat_id, filename, data, caption, reply_markup):
 
 
 async def bot_send_photo(token, chat_id, filename, data, caption=None, reply_markup=None):
-    await asyncio.to_thread(_send_photo_request, token, chat_id, filename, data, caption, reply_markup)
+    await asyncio.to_thread(
+        _send_file_request, token, "sendPhoto", "photo", "image/png", chat_id, filename, data, caption, reply_markup
+    )
+
+
+async def bot_send_animation(token, chat_id, filename, data, caption=None, reply_markup=None):
+    """GIF (Telegram lo muestra como animación en bucle)."""
+    await asyncio.to_thread(
+        _send_file_request, token, "sendAnimation", "animation", "image/gif", chat_id, filename, data, caption, reply_markup
+    )
 
 
 async def bot_send_document(token, chat_id, filename, data, caption=None):

@@ -171,7 +171,7 @@ def _update_markup():
 
 
 async def announce(client):
-    """Mensaje de «KitDev se ha desplegado»: foto de la consola con los datos debajo y, si hay cambios, el botón de actualizar."""
+    """Mensaje de «KitDev se ha desplegado»: GIF de la consola con los datos debajo y, si hay cambios, el botón de actualizar."""
     from kitdev.core.client import _visible  # import tardío: client carga este módulo al arrancar
 
     me = await client.get_me()
@@ -184,16 +184,18 @@ async def announce(client):
     lines.append(t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]))
     caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>"
     plugins = banner.LOADED or len(loader.plugin_names()) + len(list(loader.addon_files()))
-    photo = None
+    args = (__version__, pyrogram.__version__, platform.python_version(), plugins)
+    animation = photo = None
+    try:  # GIF con la barra que se llena y brilla; si no se puede, la foto fija; si no, solo el texto
+        animation = ("kitdev-consola.gif", await asyncio.to_thread(consolepic.render_console_gif, *args))
+    except Exception as e:
+        log.warning("No se pudo dibujar el GIF de la consola: %s", e)
     try:
-        png = await asyncio.to_thread(
-            consolepic.render_console, __version__, pyrogram.__version__, platform.python_version(), plugins
-        )
-        photo = ("kitdev-consola.png", png)
-    except Exception as e:  # sin imagen se envía solo el texto
+        photo = ("kitdev-consola.png", await asyncio.to_thread(consolepic.render_console, *args))
+    except Exception as e:
         log.warning("No se pudo dibujar la imagen de la consola: %s", e)
     markup = _update_markup() if token and bot_username and await check() else None
-    await send_log(client, caption, html_text=True, reply_markup=markup, photo=photo)
+    await send_log(client, caption, html_text=True, reply_markup=markup, photo=photo, animation=animation)
 
 
 # ---------- botones ----------
