@@ -22,7 +22,7 @@
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/kurigram-org/kurigram"><img src="https://img.shields.io/badge/Kurigram-2.2.26-0088cc" alt="Kurigram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="Licencia AGPL v3"></a>
-  <img src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20Termux-lightgrey" alt="Plataformas">
+  <img src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20Termux%20%7C%20Docker-lightgrey" alt="Plataformas">
   <a href="https://t.me/kitDev_userbot"><img src="https://img.shields.io/badge/Telegram-canal-26A5E4?logo=telegram&logoColor=white" alt="Canal de Telegram"></a>
   <img src="https://img.shields.io/github/stars/ronnypro1/KitDev?logo=github" alt="Estrellas">
   <img src="https://img.shields.io/github/last-commit/ronnypro1/KitDev" alt="Último commit">
@@ -48,7 +48,7 @@
 - Backup y restauración para mudarte de VPS o Termux sin perder datos
 - Español e inglés, con menú `.help` con foto y botones
 - Sin Redis ni servicios externos: guarda tus datos en local
-- Funciona en Linux, Windows y Termux
+- Funciona en Linux, Windows, Termux y Docker
 - Solo responde a tu cuenta: los comandos y el menú son solo para ti
 
 ## Demo
@@ -80,7 +80,7 @@ python3 -m kitdev
 > [!CAUTION]
 > La `SESSION_STRING` da acceso total a tu cuenta. No la compartas, no la subas a GitHub y genérala solo en tu propio dispositivo, nunca en webs o bots de terceros.
 
-¿Usas Windows, Termux o un VPS? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html).
+¿Usas Windows, Termux o un VPS? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html). ¿Prefieres Docker? Sigue la [guía de Docker](https://darkangelbots.dev/kitdev/docs/docker.html).
 
 ## Documentación
 

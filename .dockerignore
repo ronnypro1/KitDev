@@ -1,0 +1,17 @@
+# .dockerignore
+
+.git
+.gitignore
+.env
+venv
+.venv
+__pycache__
+*.pyc
+*.session
+data
+docs
+README.md
+unknown_errors.txt
+Dockerfile
+docker-compose.yml
+.dockerignore

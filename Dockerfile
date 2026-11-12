@@ -1,0 +1,28 @@
+# Dockerfile
+
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# ffmpeg: stickers de video (.kang, .tiny)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY . .
+
+# Usuario sin privilegios; data/ se monta desde el host
+RUN useradd --create-home --uid 1000 kitdev \
+    && mkdir -p /app/data \
+    && chown -R kitdev:kitdev /app
+USER kitdev
+
+CMD ["python", "-m", "kitdev"]
