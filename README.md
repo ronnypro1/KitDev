@@ -5,17 +5,17 @@
 <h1 align="center">KitDev</h1>
 
 <p align="center">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=18&pause=1200&color=58A6FF&center=true&vCenter=true&width=520&lines=Userbot+de+Telegram+modular;Hecho+con+Kurigram;Bot+asistente+incluido;Sin+cosas+innecesarias" alt="KitDev">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=18&pause=1200&color=58A6FF&center=true&vCenter=true&width=520&lines=Userbot+de+Telegram+multifunci%C3%B3n;Hecho+con+Kurigram;Bot+asistente+incluido;Modular,+en+espa%C3%B1ol+e+ingl%C3%A9s" alt="KitDev">
 </p>
 
 <p align="center">
-  Userbot de Telegram modular y minimalista, hecho con
+  Userbot de Telegram avanzado y multifunción, hecho con
   <a href="https://github.com/kurigram-org/kurigram">Kurigram</a>.
 </p>
 
 <p align="center">
-  Sin Redis: un núcleo pequeño, un cargador automático de plugins, un bot asistente
-  que se crea solo y unos pocos comandos útiles, en español e inglés.
+  Con bot asistente, PM Permit, administración de grupos, stickers, addons
+  y mucho más, en español e inglés.
 </p>
 
 <p align="center">
