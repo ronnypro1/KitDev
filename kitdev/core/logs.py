@@ -8,7 +8,7 @@ from kitdev.config import LOG_CHAT_ID
 from kitdev.core import state
 from kitdev.core.errors import report
 from pyrogram.enums import ParseMode
-from kitdev.core.assistant import add_bot_to_chat, bot_send, bot_send_document, get_assistant
+from kitdev.core.assistant import add_bot_to_chat, bot_send, bot_send_document, bot_send_photo, get_assistant
 
 log = logging.getLogger("kitdev")
 
@@ -59,11 +59,12 @@ async def get_log_chat(client):
     return chat.id
 
 
-async def send_log(client, text, document=None, html_text=False, reply_markup=None):
+async def send_log(client, text, document=None, html_text=False, reply_markup=None, photo=None):
     """Envía un aviso al grupo de logs, con un archivo opcional.
 
     html_text=True indica que `text` ya viene en HTML y no hay que convertirlo.
     reply_markup (dict de la Bot API) pone botones debajo: solo los puede enviar el bot asistente.
+    photo=(nombre, bytes) envía una imagen con `text` de pie (como mucho 1024 caracteres).
     """
     try:
         chat_id = await get_log_chat(client)
@@ -76,7 +77,10 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
     if token:
         for intento in range(2):
             try:
-                if document:
+                if photo:
+                    filename, data = photo
+                    await bot_send_photo(token, chat_id, filename, data, body, reply_markup=reply_markup)
+                elif document:
                     filename, data = document
                     await bot_send_document(token, chat_id, filename, data, body)
                 else:
@@ -90,7 +94,12 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
 
     options = {"parse_mode": ParseMode.HTML} if html_text else {}
     try:
-        if document:
+        if photo:
+            filename, data = photo
+            buffer = io.BytesIO(data)
+            buffer.name = filename
+            await client.send_photo(chat_id, buffer, caption=text, **options)
+        elif document:
             filename, data = document
             buffer = io.BytesIO(data)
             buffer.name = filename
