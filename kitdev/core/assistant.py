@@ -36,8 +36,11 @@ async def _api(token, method, **params):
     return await asyncio.to_thread(_request, token, method, params)
 
 
-async def bot_send(token, chat_id, text):
-    await _api(token, "sendMessage", chat_id=chat_id, text=text, parse_mode="HTML")
+async def bot_send(token, chat_id, text, reply_markup=None):
+    params = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
+    if reply_markup:
+        params["reply_markup"] = json.dumps(reply_markup)
+    await _api(token, "sendMessage", **params)
 
 
 async def ask(client, text=None, photo=None, timeout=20):

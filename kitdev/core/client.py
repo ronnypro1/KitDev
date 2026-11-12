@@ -1,5 +1,6 @@
 # kitdev/core/client.py
 
+import asyncio
 import html
 import unicodedata
 
@@ -44,7 +45,6 @@ class KitClient(Client):
             "activados" if me.is_premium else "desactivados (la cuenta no tiene Premium)",
         )
         set_notifier(lambda text, document=None: send_log(self, text, document, html_text=True))
-        await send_log(self, f"✅ **KitDev v{__version__} iniciado**")
 
         from kitdev.core.loader import FAILED
 
@@ -67,6 +67,10 @@ class KitClient(Client):
         from kitdev.core.banner import show_ready
 
         await safe_call("aviso de arranque", show_ready())
+        # Ya activo: el mensaje de despliegue va aparte para que buscar actualizaciones no retrase nada
+        from kitdev.core.updater import announce
+
+        self._deploy_task = asyncio.create_task(safe_call("mensaje de despliegue", announce(self)))
         return self
 
     async def stop(self, *args, **kwargs):
