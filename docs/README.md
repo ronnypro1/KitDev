@@ -8,6 +8,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | --- | --- |
 | [Instalación](instalacion.md) | Requisitos, `API_ID` y `API_HASH`, sesión, `.env`, primer arranque y cómo actualizar |
 | [Segundo plano](segundo-plano.md) | Mantenerlo corriendo con screen, tmux o pm2 |
+| [Docker](docker.md) | Desplegar KitDev en un contenedor con Docker y Docker Compose |
 | [Bot asistente](asistente.md) | Cómo se crea, menú `/start`, idioma, zona horaria, `.alive`, estadísticas y broadcast |
 | [PM Bot](pm-bot.md) | Mensajes de otras personas al bot, bienvenida, textos y antispam |
 | [PM Permit](pm-permit.md) | Filtro de mensajes privados: avisos, aceptar, rechazar y bloquear |
