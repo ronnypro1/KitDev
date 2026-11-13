@@ -287,6 +287,10 @@ def _botones_html(markup):
             estilo = btn.style.name.lower() if btn.style != enums.ButtonStyle.DEFAULT else None
             attr = f' style="{estilo}"' if estilo else ""
             texto = html.escape(_rellenar(btn.text, HELP_ANCHO_FILA // len(fila)), quote=False)
+            icono = getattr(btn, "icon_custom_emoji_id", None)
+            if icono:  # emoji premium delante del texto (en el botón rico va dentro del texto)
+                alterno = html.escape(getattr(btn, "emoji_alt", None) or "⭐", quote=False)
+                texto = f'<tg-emoji emoji-id="{html.escape(str(icono), quote=True)}">{alterno}</tg-emoji> {texto}'
             if data:
                 botones.append(
                     f'<tg-button type="callback_data"{attr} data="{html.escape(data, quote=True)}">{texto}</tg-button>'
