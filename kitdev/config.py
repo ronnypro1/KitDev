@@ -23,6 +23,7 @@ API_ID = _int(API_ID_RAW)
 API_HASH = _get("API_HASH")
 SESSION_STRING = _get("SESSION_STRING")
 PREFIX = _get("PREFIX") or "."
+SUDO_PREFIX = _get("SUDO_PREFIX") or "!"  # prefijo de quien tiene sudo: así no se confunde con tus comandos
 BOT_TOKEN = _get("BOT_TOKEN")
 LOG_CHAT_ID_RAW = _get("LOG_CHAT_ID")
 LOG_CHAT_ID = _int(LOG_CHAT_ID_RAW)

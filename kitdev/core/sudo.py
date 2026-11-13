@@ -7,7 +7,8 @@ Hay dos niveles, guardados en la tabla `sudo` de data/kitdev.sqlite3:
 - `sudo`: solo los comandos de la lista ALLOWED (consultas y moderación). Nunca los addons.
 - `full` (fullsudo): todos los comandos, addons incluidos, y los ajustes del asistente.
 
-Solo tú puedes añadir o quitar sudos (OWNER_ONLY). Se identifica a la persona por su ID, nunca por
+Escriben los comandos con su propio prefijo (SUDO_PREFIX, por defecto "!"), distinto del tuyo. Solo tú
+puedes añadir o quitar sudos (OWNER_ONLY). Se identifica a la persona por su ID, nunca por
 su @usuario, que se puede cambiar. Un comando de sudo se ejecuta con tu cuenta, así que lleva tus
 permisos de admin en cada grupo: por eso la lista ALLOWED es corta.
 """
@@ -20,7 +21,7 @@ from pathlib import Path
 
 from pyrogram import filters
 
-from kitdev.config import PREFIX
+from kitdev.config import SUDO_PREFIX
 from kitdev.core import decorators
 
 log = logging.getLogger("kitdev")
@@ -167,7 +168,7 @@ class SudoMessage:
 async def _is_sudo_command(_, __, message):
     user = message.from_user
     text = message.text or message.caption
-    return bool(user and not user.is_bot and not message.outgoing and text and text.startswith(PREFIX) and level(user.id))
+    return bool(user and not user.is_bot and not message.outgoing and text and text.startswith(SUDO_PREFIX) and level(user.id))
 
 
 def command_filter():
@@ -178,14 +179,14 @@ async def _deny(message, name):
     from kitdev.core.i18n import t
 
     try:
-        await message.reply_text(t("sudo.denied", command=f"{PREFIX}{name}"))
+        await message.reply_text(t("sudo.denied", command=f"{SUDO_PREFIX}{name}"))
     except Exception as e:
         log.debug("No pude avisar de un comando no permitido: %s", e)
 
 
 async def on_message(client, message):
     """Ejecuta el comando de un sudo con tu cuenta. Corre antes que PM Permit, AFK y el resto."""
-    match = re.match(rf"{re.escape(PREFIX)}(\w+)", message.text or message.caption or "")
+    match = re.match(rf"{re.escape(SUDO_PREFIX)}(\w+)", message.text or message.caption or "")
     if not match:
         return
     name = match.group(1).lower()
@@ -198,7 +199,7 @@ async def on_message(client, message):
     if not allowed(user_level, name) or (user_level != FULL and not from_plugin):
         await _deny(message, name)
         message.stop_propagation()
-    if not await filters.command(name, prefixes=PREFIX)(client, message):
+    if not await filters.command(name, prefixes=SUDO_PREFIX)(client, message):
         return  # p. ej. ".ban@otrobot": no es para este userbot
     await func(client, SudoMessage(message, user_level))  # la función ya trae su propio manejo de errores
     message.stop_propagation()

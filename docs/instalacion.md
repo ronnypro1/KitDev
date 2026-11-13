@@ -160,6 +160,7 @@ DEV_KEY=
 | `API_HASH` | Sí | Hash de my.telegram.org (32 caracteres) |
 | `SESSION_STRING` | Sí | Sesión generada con `gen_session.py` |
 | `PREFIX` | No | Prefijo de los comandos (por defecto `.`) |
+| `SUDO_PREFIX` | No | Prefijo que usan las personas con [sudo](sudo.md) (por defecto `!`) |
 | `LOG_CHAT_ID` | No | ID de un grupo propio para los logs. Si lo dejas vacío, KitDev crea uno automáticamente |
 | `BOT_TOKEN` | No | Token de un bot propio. Si lo dejas vacío, KitDev crea el [bot asistente](asistente.md) solo |
 | `DEV_MODE` | No | `true` activa el [modo dev](modo-dev.md). Por defecto está apagado |
