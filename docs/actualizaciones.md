@@ -2,7 +2,7 @@
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
 
-Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot asistente envía al grupo de logs **un GIF de la consola** (el logo, las versiones y los plugins cargados) con este texto debajo:
+Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot asistente envía al grupo de logs **una animación de la consola** (el logo, las versiones y los plugins cargados) con este texto debajo:
 
 > 🚀 **¡KitDev se ha desplegado!**
 >
@@ -10,9 +10,20 @@ Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot
 > 🤖 **Asistente:** @tu_bot
 > 💬 **Soporte:** @kitDev_userbot
 
-En el GIF solo se mueve la barra de progreso: se llena y, ya llena, le pasa un destello de luz una y otra vez. Lo demás queda quieto. El GIF dura unos 15 segundos y se repite desde el principio, así que cada vuelta la barra vuelve a llenarse. Pesa unos 300 KB y se dibuja con Pillow, sin programas extra.
+En la animación solo se mueve la barra de progreso: se llena y, ya llena, le pasa un destello de luz una y otra vez. Lo demás queda quieto. Dura unos 17 segundos y se repite desde el principio, así que cada vuelta la barra vuelve a llenarse.
 
-Todo va en un solo mensaje, y si hay actualizaciones, el botón queda debajo. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda. Si el asistente no está disponible, el mensaje se envía con tu cuenta, sin la línea del asistente y sin botones. Si Telegram rechaza el GIF, o no se puede dibujar, se envía la misma imagen sin movimiento; y si tampoco, solo el texto.
+Todo va en un solo mensaje, y si hay actualizaciones, el botón queda debajo. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda.
+
+## Calidad de la animación
+
+- **Con `ffmpeg` instalado** se envía un **MP4** (H.264, sin sonido): todos los colores, nítido y de unos 200 KB. Telegram lo muestra como un GIF.
+- **Sin `ffmpeg`** se envía un **GIF** hecho con Pillow, también grande y sin tramado, de unos 400 KB.
+- Si Telegram rechaza la animación se prueba la siguiente; después la imagen fija; y si tampoco, solo el texto. Si el asistente no está disponible, el mensaje se envía con tu cuenta, sin la línea del asistente y sin botones.
+- El dibujo mide unos 1286 × 776 píxeles y muestra el logo, las versiones y los plugins cargados en ese arranque.
+
+## Caché
+
+La animación se guarda en `data/cache/` y **se reutiliza en cada arranque** mientras no cambie nada de lo que muestra: la versión de KitDev, la de Kurigram, la de Python o el número de plugins cargados. Si cambia alguno, se dibuja de nuevo y se borra lo anterior; también se regenera si el archivo guardado está dañado. Dibujar el MP4 tarda unos segundos, y por eso conviene la caché. `data/cache/` no entra en los [backups](backup.md).
 
 ## Botón «Actualización disponible»
 

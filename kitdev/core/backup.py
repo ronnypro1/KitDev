@@ -26,6 +26,7 @@ TMP = Path("restore-tmp")
 MAX_UNPACKED = 2 * 1024**3  # tope de tamaño descomprimido (protege de archivos bomba)
 MAX_OLD = 2  # cuántas carpetas data.old-* se conservan
 SKIP_SUFFIXES = (".tmp", ".bak", ".corrupt", "-wal", "-shm")
+SKIP_DIRS = ("cache",)  # data/cache se regenera sola: no hace falta guardarla
 MARKERS = ("data/state.json", "data/kitdev.sqlite3")  # uno de estos debe estar para ser un backup de KitDev
 
 
@@ -52,7 +53,7 @@ def create_backup():
     count = 0
     with tarfile.open(path, "w:gz") as tar, tempfile.TemporaryDirectory() as tmp:
         for item in sorted(DATA.rglob("*")) if DATA.is_dir() else []:
-            if not item.is_file() or item.name.endswith(SKIP_SUFFIXES):
+            if not item.is_file() or item.name.endswith(SKIP_SUFFIXES) or item.relative_to(DATA).parts[0] in SKIP_DIRS:
                 continue
             arcname = "data/" + item.relative_to(DATA).as_posix()
             source = item

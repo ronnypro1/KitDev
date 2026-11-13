@@ -82,9 +82,11 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
 
     html_text=True indica que `text` ya viene en HTML y no hay que convertirlo.
     reply_markup (dict de la Bot API) pone botones debajo: solo los puede enviar el bot asistente.
-    animation=(nombre, bytes) envía un GIF y photo=(nombre, bytes) una imagen, con `text` de pie
-    (como mucho 1024 caracteres). Con las dos, si Telegram rechaza el GIF se prueba con la foto.
+    animation=(nombre, bytes) envía un GIF o MP4 y photo=(nombre, bytes) una imagen, con `text` de pie
+    (como mucho 1024 caracteres). `animation` puede ser una lista (de mejor a peor): si Telegram rechaza
+    una se prueba la siguiente, después la foto y por último solo el texto.
     """
+    animations = animation if isinstance(animation, list) else ([animation] if animation else [])
     try:
         chat_id = await get_log_chat(client)
     except Exception as e:
@@ -94,7 +96,8 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
     body = text if html_text else _to_html(text)
     token, username = await get_assistant(client)
     if token:
-        chain = [(kind, media) for kind, media in (("animation", animation), ("photo", photo)) if media]
+        chain = [("animation", media) for media in animations]
+        chain += [("photo", photo)] if photo else []
         chain.append((None, None))  # último recurso: solo el texto (o el documento)
         added = False
         for n, (kind, media) in enumerate(chain):
@@ -116,7 +119,7 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
 
     options = {"parse_mode": ParseMode.HTML} if html_text else {}
     try:
-        for media, method in ((animation, "send_animation"), (photo, "send_photo"), (document, "send_document")):
+        for media, method in ((animations[0] if animations else None, "send_animation"), (photo, "send_photo"), (document, "send_document")):
             if media:
                 filename, data = media
                 buffer = io.BytesIO(data)

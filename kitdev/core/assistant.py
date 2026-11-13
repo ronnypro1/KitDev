@@ -241,9 +241,10 @@ async def bot_send_photo(token, chat_id, filename, data, caption=None, reply_mar
 
 
 async def bot_send_animation(token, chat_id, filename, data, caption=None, reply_markup=None):
-    """GIF (Telegram lo muestra como animación en bucle)."""
+    """GIF o MP4 sin sonido (Telegram lo muestra como animación en bucle)."""
+    mime = "video/mp4" if filename.lower().endswith(".mp4") else "image/gif"
     await asyncio.to_thread(
-        _send_file_request, token, "sendAnimation", "animation", "image/gif", chat_id, filename, data, caption, reply_markup
+        _send_file_request, token, "sendAnimation", "animation", mime, chat_id, filename, data, caption, reply_markup
     )
 
 
