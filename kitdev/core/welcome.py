@@ -66,6 +66,8 @@ MAX_BUTTON_TEXT = 40
 BUTTON_COLORS = {"verde": "green", "green": "green", "rojo": "red", "red": "red", "azul": "blue", "blue": "blue"}
 BUTTON_STYLES = {"green": enums.ButtonStyle.SUCCESS, "red": enums.ButtonStyle.DANGER, "blue": enums.ButtonStyle.PRIMARY}
 BUTTON_DOTS = {"green": "🟢", "red": "🔴", "blue": "🔵"}
+EMOJI_ID = re.compile(r"\d{10,}")  # los ID de emoji personalizado son números largos, p. ej. 5368324170671202286
+DEFAULT_EMOJI_ALT = "⭐"  # emoji normal que se ve donde no se puede mostrar el premium
 
 # zonas rápidas del menú Zona horaria (se puede escribir cualquier otra)
 TIMEZONES = (
@@ -438,25 +440,43 @@ async def _render_welcome(user, premium=False):
     return PREMIUM_TAG.sub(r"\3", text)
 
 
-def _start_markup():
-    """Botones con enlace de la bienvenida; None si no hay ninguno configurado."""
-    rows = [
-        [InlineKeyboardButton(b["text"], url=b["url"], style=BUTTON_STYLES.get(b.get("color"), enums.ButtonStyle.DEFAULT))]
-        for b in settings.get("start_buttons")
-        if b.get("text") and b.get("url")
-    ]
+def _start_markup(icons=None):
+    """Botones con enlace de la bienvenida; None si no hay ninguno configurado.
+
+    `icons` decide si llevan su emoji premium delante (por defecto, lo que diga el ajuste).
+    """
+    if icons is None:
+        icons = bool(settings.get("start_btn_premium"))
+    rows = []
+    for b in settings.get("start_buttons"):
+        if not (b.get("text") and b.get("url")):
+            continue
+        emoji_id = b.get("emoji") if icons else None
+        button = InlineKeyboardButton(
+            b["text"],
+            url=b["url"],
+            style=BUTTON_STYLES.get(b.get("color"), enums.ButtonStyle.DEFAULT),
+            icon_custom_emoji_id=str(emoji_id) if emoji_id else None,
+        )
+        if emoji_id:
+            button.emoji_alt = b.get("emoji_alt") or DEFAULT_EMOJI_ALT  # lo usa el botón dentro del mensaje rico
+        rows.append([button])
     return InlineKeyboardMarkup(rows) if rows else None
 
 
-async def _deliver_classic(message, text, markup):
-    """Bienvenida de siempre: texto, o media con el texto de pie, y el teclado inline debajo."""
+async def _deliver_classic(message, text, markup, keep_buttons=False):
+    """Bienvenida de siempre: texto, o media con el texto de pie, y el teclado inline debajo.
+
+    Si Telegram rechaza los botones se envía sin ellos, salvo con `keep_buttons` (entonces el error sube
+    para que quien llama pruebe los botones sin emoji premium en vez de perderlos).
+    """
     media = settings.get("welcome_media")
 
     async def send(method, *args, **kwargs):
         try:
             return await method(*args, reply_markup=markup, **kwargs)
         except RPCError as e:
-            if markup is None:
+            if markup is None or keep_buttons:
                 raise
             # Un botón que Telegram rechaza no debe dejar sin bienvenida a nadie
             log.warning("Botones de inicio rechazados, se envía sin ellos: %s", e)
@@ -494,23 +514,36 @@ async def _deliver_rich(message, text, markup):
 
 async def _send_welcome(message, user):
     """Envía la bienvenida con el formato elegido; si Telegram lo rechaza, prueba uno más simple."""
-    markup = _start_markup()
+    markup = _start_markup(icons=False)
     rich = bool(settings.get("welcome_rich") or (markup and settings.get("start_btn_rich")))
     premium = bool(settings.get("welcome_premium"))
-    attempts = [(rich, premium)]
+    icons = bool(settings.get("start_btn_premium")) and any(b.get("emoji") for b in settings.get("start_buttons"))
+    attempts = [(rich, premium, icons)]
+    if icons:
+        attempts.append((rich, premium, False))  # botones sin su emoji premium
     if premium:
-        attempts.append((rich, False))  # sin emojis premium
+        attempts.append((rich, False, False))  # texto sin emojis premium
     if rich:
-        attempts.append((False, False))  # mensaje de siempre
+        attempts.append((False, False, False))  # mensaje de siempre
     error = None
-    for use_rich, use_premium in attempts:
+    for use_rich, use_premium, use_icons in dict.fromkeys(attempts):
         text = await _render_welcome(user, use_premium)
+        buttons = _start_markup(icons=use_icons)
         try:
-            await (_deliver_rich if use_rich else _deliver_classic)(message, text, markup)
+            if use_rich:
+                await _deliver_rich(message, text, buttons)
+            else:
+                await _deliver_classic(message, text, buttons, keep_buttons=use_icons)
             return
         except RPCError as e:
             error = e
-            log.warning("Bienvenida rechazada (rica=%s, premium=%s), se prueba un formato más simple: %s", use_rich, use_premium, e)
+            log.warning(
+                "Bienvenida rechazada (rica=%s, premium=%s, iconos=%s), se prueba algo más simple: %s",
+                use_rich,
+                use_premium,
+                use_icons,
+                e,
+            )
     raise error
 
 
@@ -720,8 +753,9 @@ def _fmt_status():
         compact=_fmt_state(settings.get("welcome_compact")),
         buttons=t("fmt.rich_buttons") if settings.get("start_btn_rich") else t("fmt.inline"),
         premium=_fmt_state(settings.get("welcome_premium")),
+        btnemoji=_fmt_state(settings.get("start_btn_premium")),
     )
-    if settings.get("welcome_premium") and not emoji.is_premium():
+    if (settings.get("welcome_premium") or settings.get("start_btn_premium")) and not emoji.is_premium():
         text += "\n\n" + t("fmt.no_premium")
     return text
 
@@ -732,13 +766,20 @@ def _fmt_menu():
         [_btn(t("fmt.compact_btn", state=_fmt_state(settings.get("welcome_compact"))), "set:fmt:compact")],
         [_btn(t("fmt.buttons_btn", state=t("fmt.rich_buttons") if settings.get("start_btn_rich") else t("fmt.inline")), "set:fmt:buttons")],
         [_btn(t("fmt.premium_btn", state=_fmt_state(settings.get("welcome_premium"))), "set:fmt:premium")],
+        [_btn(t("fmt.btnemoji_btn", state=_fmt_state(settings.get("start_btn_premium"))), "set:fmt:btnemoji")],
         [_btn(t("preview"), "set:pm:preview")],
         [_btn(t("back"), "set:pm")],
     ]
     return InlineKeyboardMarkup(rows)
 
 
-FMT_KEYS = {"text": "welcome_rich", "compact": "welcome_compact", "buttons": "start_btn_rich", "premium": "welcome_premium"}
+FMT_KEYS = {
+    "text": "welcome_rich",
+    "compact": "welcome_compact",
+    "buttons": "start_btn_rich",
+    "premium": "welcome_premium",
+    "btnemoji": "start_btn_premium",
+}
 
 
 async def _fmt(callback_query, action):
@@ -760,7 +801,8 @@ def _btns_text():
     if not buttons:
         return t("btns.status_none", max=MAX_START_BUTTONS)
     lines = "\n".join(
-        f"{i}. {BUTTON_DOTS.get(b.get('color'), '▫️')} {html.escape(b['text'])} → <code>{html.escape(b['url'])}</code>"
+        f"{i}. {BUTTON_DOTS.get(b.get('color'), '▫️')} {html.escape(b.get('emoji_alt') or DEFAULT_EMOJI_ALT) + ' ' if b.get('emoji') else ''}"
+        f"{html.escape(b['text'])} → <code>{html.escape(b['url'])}</code>"
         for i, b in enumerate(buttons, 1)
     )
     return t("btns.status", count=len(buttons), max=MAX_START_BUTTONS, list=lines)
@@ -789,23 +831,63 @@ def _norm_url(raw):
     return None
 
 
-def parse_buttons(text):
-    """Líneas «Texto | enlace» o «Texto | enlace | color» -> (botones válidos, líneas inválidas)."""
+def _line_emojis(text, entities):
+    """{nº de línea: (id, emoji alterno, caracteres a quitar)} para los emojis premium que abren una línea."""
+    customs = {e.offset: e for e in (entities or []) if e.type == enums.MessageEntityType.CUSTOM_EMOJI}
+    found, start = {}, 0  # `start`: dónde empieza la línea, en unidades UTF-16 (como cuenta Telegram)
+    if not customs:
+        return found
+    for n, line in enumerate(text.split("\n")):
+        units = line.encode("utf-16-le")
+        lead = len(line) - len(line.lstrip(" "))
+        entity = customs.get(start + lead)
+        if entity:
+            alt = units[2 * lead : 2 * (lead + entity.length)].decode("utf-16-le")
+            found[n] = (str(entity.custom_emoji_id), alt, lead + len(alt))
+        start += len(units) // 2 + 1
+    return found
+
+
+def parse_buttons(text, entities=None):
+    """Líneas «Texto | enlace | color | ID de emoji» -> (botones válidos, líneas inválidas).
+
+    El color y el ID son opcionales y van al final, en cualquier orden. El emoji premium también puede ir
+    pegado al inicio de la línea (`entities` son las entidades del mensaje).
+    """
     good, bad = [], []
-    for line in (text or "").splitlines():
-        line = line.strip()
+    emojis = _line_emojis(text or "", entities)
+    for n, raw in enumerate((text or "").split("\n")):
+        line, emoji = raw.strip(), None
+        if n in emojis:
+            emoji_id, alt, cut = emojis[n]
+            line, emoji = raw[cut:].strip(), (emoji_id, alt)
         if not line:
+            if raw.strip():
+                bad.append(raw.strip())  # solo traía el emoji
             continue
         parts = [p.strip() for p in line.split("|")]
-        color = BUTTON_COLORS[parts.pop().lower()] if len(parts) >= 3 and parts[-1].lower() in BUTTON_COLORS else None
+        color, typed_id = None, False
+        while len(parts) >= 3:
+            tail = parts[-1].lower()
+            if color is None and tail in BUTTON_COLORS:
+                color = BUTTON_COLORS[parts.pop().lower()]
+            elif not typed_id and EMOJI_ID.fullmatch(tail):
+                value = parts.pop()
+                typed_id = True
+                if emoji is None:  # si ya vino el emoji pegado al inicio, ese manda
+                    emoji = (value, DEFAULT_EMOJI_ALT)
+            else:
+                break
         label = " | ".join(parts[:-1])
         url = _norm_url(parts[-1]) if len(parts) >= 2 else None
         if not label or len(label) > MAX_BUTTON_TEXT or not url:
-            bad.append(line)
+            bad.append(raw.strip())
         else:
             button = {"text": label, "url": url}
             if color:
                 button["color"] = color
+            if emoji:
+                button["emoji"], button["emoji_alt"] = emoji
             good.append(button)
     return good, bad
 
@@ -838,7 +920,7 @@ async def _btns(callback_query, action):
 
 
 async def _save_btns(message):
-    good, bad = parse_buttons(message.text)
+    good, bad = parse_buttons(message.text, message.entities)
     if not good:
         await message.reply_text(t("btns.err_format"))  # sigue esperando otro mensaje
         return

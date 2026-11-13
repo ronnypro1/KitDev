@@ -39,6 +39,7 @@ DEFAULTS = {
     "welcome_rich": False,  # bienvenida como mensaje rico (media dentro, tablas)
     "welcome_compact": True,  # celdas compactas en las tablas del mensaje rico
     "start_btn_rich": False,  # botones de inicio dentro del mensaje rico y con color; False = teclado inline debajo
+    "start_btn_premium": True,  # emoji premium delante del texto de los botones de inicio que lo tengan
     "welcome_premium": True,  # emojis premium en la bienvenida (si Telegram no los acepta, se envía con los normales)
 }
 
