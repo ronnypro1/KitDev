@@ -12,6 +12,7 @@ ADDON_PREFIX = "kitdev_addon_"
 HELP = {}  # comando -> descripción
 PLUGINS = {}  # plugin -> {"kind": "plugin" | "addon", "commands": {comando: descripción}}
 HANDLERS = {}  # módulo -> manejadores registrados (para poder quitarlos)
+FUNCS = {}  # comando -> función ya protegida; así sudo (core/sudo.py) puede ejecutarla
 
 
 def _plugin_info(module):
@@ -29,6 +30,7 @@ def cmd(name, desc=""):
         entry = PLUGINS.setdefault(plugin, {"kind": kind, "commands": {}})
         entry["commands"][name] = desc
         wrapped = safe(f"{PREFIX}{name}", reply="edit")(func)
+        FUNCS.setdefault(name, wrapped)  # si dos módulos repiten el nombre, gana el primero, como en tus comandos
         handler = MessageHandler(
             wrapped, filters.me & filters.command(name, prefixes=PREFIX)
         )
@@ -45,6 +47,9 @@ def forget(module):
     info = PLUGINS.pop(plugin, None)
     for name in (info or {}).get("commands", {}):
         HELP.pop(name, None)
+    for name, func in list(FUNCS.items()):
+        if func.__module__ == module:
+            del FUNCS[name]
     for handler in HANDLERS.pop(module, []):
         try:
             app.remove_handler(handler)

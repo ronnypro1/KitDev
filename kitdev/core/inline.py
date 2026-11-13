@@ -29,7 +29,7 @@ from pyrogram.types import (
 
 from kitdev import plugins as plugins_package
 from kitdev.config import API_HASH, API_ID, PREFIX
-from kitdev.core import loader, pmpermit, settings, state, stickerpacks, updater, whisper
+from kitdev.core import loader, pmpermit, settings, state, stickerpacks, sudo, updater, whisper
 from kitdev.core.assistant import (
     enable_inline,
     get_assistant,
@@ -830,7 +830,7 @@ async def ask_confirm(client, message, text, on_yes, *, yes_label, no_label, can
         "at": time.time(),
     }
     try:
-        if not await _send_ephemeral(message, text, markup):
+        if getattr(message, "sudo_level", None) or not await _send_ephemeral(message, text, markup):
             results = await client.get_inline_bot_results(username, f"{CONFIRM_QUERY} {code}")
             if not results.results:
                 raise RuntimeError("el asistente no devolvió la confirmación")
@@ -874,7 +874,7 @@ async def _answer_confirm(inline_query):
 
 @safe("confirmación", reply="alert")
 async def _on_confirm(client, callback_query):
-    if callback_query.from_user.id != _owner_id:
+    if callback_query.from_user.id != _owner_id and not sudo.is_full(callback_query.from_user.id):
         await callback_query.answer(t("help.not_yours"), show_alert=True)
         return
     _, action, code = callback_query.data.split(":", 2)

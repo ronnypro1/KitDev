@@ -22,7 +22,7 @@ from pyrogram.errors import (
 from pyrogram.types import ChatPermissions, ChatPrivileges
 
 from kitdev.config import PREFIX
-from kitdev.core import inline, settings, warns
+from kitdev.core import inline, settings, sudo, warns
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 
@@ -134,9 +134,13 @@ async def _resolve(client, message, args=None):
 
 
 async def _check_target(client, message, user, must_be_member=True):
-    """No se actúa sobre ti mismo ni sobre admins del grupo."""
+    """No se actúa sobre ti mismo, sobre admins del grupo ni (con sudo normal) sobre otros sudos."""
     if user.is_self:
         await message.edit_text(t("admin.not_self"))
+        return False
+    user_level = getattr(message, "sudo_level", None)
+    if user_level and user_level != sudo.FULL and sudo.level(user.id):
+        await message.edit_text(t("sudo.target_sudo"))  # un sudo normal no toca a otros sudos
         return False
     try:
         member = await client.get_chat_member(message.chat.id, user.id)

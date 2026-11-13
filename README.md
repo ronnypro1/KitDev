@@ -49,7 +49,7 @@
 - Español e inglés, con menú `.help` con foto y botones
 - Sin Redis ni servicios externos: guarda tus datos en local
 - Funciona en Linux, Windows, Termux y Docker
-- Solo responde a tu cuenta: los comandos y el menú son solo para ti
+- Solo responde a tu cuenta, salvo a quien tú des [sudo o fullsudo](docs/sudo.md) con `.addsudo` y `.fullsudo`
 
 ## Demo
 
@@ -96,6 +96,7 @@ Todo el detalle está en la [página de documentación](https://darkangelbots.de
 | `.snip`, `$nombre` | Guarda y envía [snips](docs/snips.md) |
 | `.ban`, `.mute`, `.warn`, `.purge`... | [Administración de grupos](docs/administracion.md) |
 | `.install`, `.addons` | [Addons](docs/addons.md) |
+| `.addsudo`, `.fullsudo`, `.delsudo`, `.listsudo` | [Sudo y fullsudo](docs/sudo.md) |
 
 Los comandos se escriben con tu cuenta en cualquier chat y el mensaje se edita con la respuesta. Lista completa: [comandos](https://darkangelbots.dev/kitdev/kitdev#comandos).
 

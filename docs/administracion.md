@@ -88,6 +88,8 @@ Por defecto, **solo tú**. A los demás el bot no les responde nada. El botón *
 
 Cuando un admin usa el bot para ascender a alguien, solo puede dar los permisos que él mismo tiene.
 
+Las personas con [sudo](sudo.md) usan con el bot los comandos de moderación de su lista sin necesidad de ser admins, con los permisos del bot; con **fullsudo**, todos los comandos del bot.
+
 ### Permisos que necesita el bot
 
 Si al bot le falta un permiso, responde cuál es. Por ejemplo: «Me falta el permiso «Eliminar mensajes» para usar /purge». Si no es admin, dice que necesita serlo y con qué permiso.

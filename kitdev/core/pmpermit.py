@@ -19,7 +19,7 @@ from pyrogram.types import (
 )
 from pyrogram import filters
 
-from kitdev.core import emoji, settings, state
+from kitdev.core import emoji, settings, state, sudo
 from kitdev.core.assistant import get_assistant, upload_media
 from kitdev.core.errors import report, safe
 from kitdev.core.i18n import t
@@ -383,7 +383,7 @@ async def _edit(callback_query, text, has_media):
 
 @safe("botones de PM Permit", reply="alert")
 async def _on_button(client, callback_query):
-    if callback_query.from_user.id != _ctx["owner_id"]:
+    if callback_query.from_user.id != _ctx["owner_id"] and not sudo.is_full(callback_query.from_user.id):
         # El mensaje está en el chat de otra persona: solo el dueño puede usar los botones
         await callback_query.answer(t("pmp.not_yours"), show_alert=True)
         return
