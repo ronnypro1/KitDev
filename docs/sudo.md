@@ -13,14 +13,14 @@ Dan a otras personas acceso a tu userbot y a tu [bot asistente](asistente.md) si
 
 ## Comandos
 
-Solo tú puedes usar estos tres. Un fullsudo **no** puede crear ni quitar sudos.
+Estos comandos los escribes tú, con tu prefijo (`.`). Un fullsudo **no** puede crear ni quitar sudos.
 
 | Comando | Qué hace |
 | --- | --- |
 | `.addsudo [@usuario\|ID]` | Da **sudo** |
 | `.fullsudo [@usuario\|ID]` | Da **fullsudo** |
 | `.delsudo [@usuario\|ID]` | Quita el sudo o el fullsudo |
-| `.listsudo` | Tabla con nombre (mención), ID, usuario y nivel. Solo tú o un fullsudo |
+| `.listsudo` | Tabla con nombre (mención), ID, usuario y nivel. Tú, o un fullsudo con `!listsudo` |
 
 Funcionan con un `@usuario`, con un ID o **respondiendo a un mensaje** de la persona. Si ya tiene un nivel, `.addsudo` y `.fullsudo` lo cambian (sube o baja) y te lo dicen. No se puede dar sudo a un bot ni a ti mismo. `.delsudo @usuario` también funciona con quien Telegram ya no resuelve, si estaba en la lista. La persona se guarda por su **ID**, no por su usuario, que puede cambiar.
 
@@ -28,7 +28,7 @@ Funcionan con un `@usuario`, con un ID o **respondiendo a un mensaje** de la per
 
 ## Qué puede usar un sudo
 
-La persona escribe el comando con **tu mismo prefijo**, en un grupo o en tu privado. Tu userbot lo ejecuta y **responde** a su mensaje (no puede editarlo).
+La persona escribe el comando con el **prefijo de sudo**, que es `!` por defecto (se cambia con `SUDO_PREFIX` en el `.env`), por ejemplo `!ban @usuario spam`. Así no se confunde con tus comandos, que siguen con `.`: si un sudo escribe `.ban`, no pasa nada. Lo escribe en un grupo o en tu privado; tu userbot lo ejecuta y **responde** a su mensaje (no puede editarlo).
 
 | Tipo | Comandos |
 | --- | --- |
@@ -39,7 +39,7 @@ Todo lo demás se le niega con un aviso (`purge`, `purgeuser`, `promote`, `gban`
 
 - Un sudo normal **no puede actuar sobre otras personas con sudo** (por ejemplo banear a un fullsudo).
 - Nadie puede banearte a ti: el comando se niega si el objetivo es tu cuenta.
-- Si pide `.help`, recibe el resumen en texto, no el menú con botones (los botones son solo tuyos).
+- Si pide `!help`, recibe el resumen en texto, no el menú con botones (los botones son solo tuyos). Ese resumen y algunos avisos de los comandos muestran el prefijo `.`: es el tuyo, no el que debe escribir.
 - Si el comando falla, el aviso de error se le envía a él como respuesta.
 
 La lista está en `ALLOWED` de `kitdev/core/sudo.py`; si quieres darle otro comando, añádelo ahí.
