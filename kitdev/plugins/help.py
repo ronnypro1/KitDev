@@ -52,8 +52,8 @@ async def help_cmd(client, message):
                 t("help.plugin_not_found", name=html.escape(message.command[1]), list=names, prefix=PREFIX)
             )
         return
-    if await send_help(client, message):
-        return
+    if not getattr(message, "sudo_level", None) and await send_help(client, message):
+        return  # con sudo no hay menú con botones: solo tú puedes pulsarlos
     # Sin el asistente no hay menú: se muestra un resumen que siempre cabe en un mensaje
     def names(kind):
         found = sorted(n for n, info in PLUGINS.items() if info["kind"] == kind)

@@ -27,6 +27,7 @@ from kitdev.core import (
     pmforward,
     pmpermit,
     settings,
+    sudo,
     tz,
     users,
 )
@@ -325,6 +326,11 @@ def _is_owner(user):
     return user is not None and user.id == _ctx["owner_id"]
 
 
+def _is_admin(user):
+    """Tú o un fullsudo: pueden usar los menús y ajustes del asistente."""
+    return _is_owner(user) or (user is not None and sudo.is_full(user.id))
+
+
 def _mode():
     return _ctx["mode"] if time.time() < _ctx["until"] else None
 
@@ -552,7 +558,7 @@ async def _send_welcome(message, user):
 
 @safe("asistente /start", reply=None)
 async def _on_start(client, message):
-    if not _is_owner(message.from_user):
+    if not _is_admin(message.from_user):
         user = message.from_user
         if user and not users.is_banned(user.id):
             users.add(user)
@@ -568,7 +574,7 @@ async def _on_start(client, message):
 
 @safe("menú del asistente", reply="alert")
 async def _on_menu(client, callback_query):
-    if not _is_owner(callback_query.from_user):
+    if not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     action = callback_query.data.split(":", 1)[1]
@@ -602,7 +608,7 @@ async def _on_menu(client, callback_query):
 
 @safe("idioma del asistente", reply="alert")
 async def _on_lang(client, callback_query):
-    if not _is_owner(callback_query.from_user):
+    if not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     code = callback_query.data.split(":", 1)[1]
@@ -639,7 +645,7 @@ def _tz_menu():
 
 @safe("zona horaria del asistente", reply="alert")
 async def _on_tz(client, callback_query):
-    if not _is_owner(callback_query.from_user):
+    if not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     parts = callback_query.data.split(":", 2)[1:]
@@ -1417,7 +1423,7 @@ async def _texts(callback_query, action):
 
 @safe("ajustes del asistente", reply="alert")
 async def _on_settings(client, callback_query):
-    if not _is_owner(callback_query.from_user):
+    if not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     parts = callback_query.data.split(":")[1:]
@@ -1493,7 +1499,7 @@ async def _save_media(message, mode):
 
 @safe("cambio de foto", reply="alert")
 async def _on_avatar(client, callback_query):
-    if not _is_owner(callback_query.from_user):
+    if not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     action = callback_query.data.split(":", 1)[1]
@@ -1571,7 +1577,7 @@ async def _run_broadcast(bot, status, message_id):
 
     try:
         sent, blocked, failed, stopped = await broadcast.run(
-            bot, _ctx["owner_id"], message_id, progress
+            bot, status.chat.id, message_id, progress
         )
         title = t("bc.title_stopped") if stopped else t("bc.title_done")
         text = t("bc.result", title=title, sent=sent, blocked=blocked, failed=failed)
@@ -1591,7 +1597,7 @@ async def _run_broadcast(bot, status, message_id):
 
 @safe("broadcast", reply="alert")
 async def _on_broadcast(client, callback_query):
-    if not _is_owner(callback_query.from_user):
+    if not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     action = callback_query.data.split(":", 1)[1]
@@ -1795,13 +1801,13 @@ def register(bot, userbot, owner_id, username):
         bc_msg=None,
         running=False,
     )
-    owner = filters.create(lambda _, __, m: _is_owner(m.from_user))
+    owner = filters.create(lambda _, __, m: _is_admin(m.from_user))
     guest = filters.create(
         lambda _, __, m: (
             m.from_user is not None
             and not m.from_user.is_bot
             and not m.outgoing
-            and not _is_owner(m.from_user)
+            and not _is_admin(m.from_user)
         )
     )
     pm_reply = filters.create(_is_pm_reply)

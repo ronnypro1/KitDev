@@ -15,6 +15,7 @@ from pyrogram.types import (
 )
 
 from kitdev.config import PREFIX
+from kitdev.core import sudo
 from kitdev.core.assistant import get_assistant
 from kitdev.core.errors import report, safe
 from kitdev.core.i18n import t
@@ -215,7 +216,7 @@ async def _edit(callback_query, text, rows):
 
 @safe("botones de stickers", reply="alert")
 async def _on_button(client, callback_query):
-    if callback_query.from_user.id != _ctx["owner_id"]:
+    if callback_query.from_user.id != _ctx["owner_id"] and not sudo.is_full(callback_query.from_user.id):
         await callback_query.answer(t("stk.not_yours_buttons"), show_alert=True)
         return
     parts = callback_query.data.split(":")

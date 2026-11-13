@@ -13,7 +13,7 @@ from pyrogram.handlers import MessageHandler
 from pyrogram.types import ChatPrivileges
 
 from kitdev.config import LOG_CHAT_ID
-from kitdev.core import settings, state
+from kitdev.core import settings, state, sudo
 from kitdev.core.errors import safe
 from kitdev.core.i18n import t
 
@@ -62,9 +62,10 @@ class BotMessage:
 
     prefix = "/"
 
-    def __init__(self, message, bot_rights, grantor_rights):
+    def __init__(self, message, bot_rights, grantor_rights, sudo_level=None):
         self.__dict__["_message"] = message
         self.__dict__["_reply"] = None
+        self.sudo_level = sudo_level
         self.bot_rights = bot_rights
         self.grantor_rights = grantor_rights
 
@@ -130,21 +131,26 @@ def _make_handler(name):
         user = message.from_user
         chat_id = message.chat.id
         grantor = None
+        sudo_level = None
         if user.id != _ctx["owner_id"]:
-            if owner_only or not settings.get("admin_members"):
+            user_level = sudo.level(user.id)
+            if sudo.allowed(user_level, name):
+                sudo_level = user_level  # sudo: usa el comando con los permisos del bot, como tú
+            elif owner_only or not settings.get("admin_members"):
                 return  # sin respuesta: así el bot no se da a conocer a cualquiera
-            grantor = await _member_rights(client, chat_id, user.id)
-            if not _has(grantor, user_right):
-                await message.reply_text(
-                    t("adminbot.you_lack", command=name, right=t(f"right.{user_right}"))
-                )
-                return
+            else:
+                grantor = await _member_rights(client, chat_id, user.id)
+                if not _has(grantor, user_right):
+                    await message.reply_text(
+                        t("adminbot.you_lack", command=name, right=t(f"right.{user_right}"))
+                    )
+                    return
         own = await _member_rights(client, chat_id, "me")
         if bot_right and not _has(own, bot_right):
             key = "adminbot.not_admin" if own is None else "adminbot.missing"
             await message.reply_text(t(key, command=name, right=t(f"right.{bot_right}")))
             return
-        await getattr(admin, func_name)(client, BotMessage(message, own, grantor))
+        await getattr(admin, func_name)(client, BotMessage(message, own, grantor, sudo_level))
 
     return handler
 

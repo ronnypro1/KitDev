@@ -11,7 +11,7 @@ Para mudarte a otro VPS o a Termux sin perder tus datos, usa estos dos comandos.
 
 ## Qué incluye
 
-Todo lo que hay en la carpeta `data/`: ajustes e idioma, base de datos (usuarios del bot, advertencias, lista de **gban**), addons instalados y media (fotos, GIFs y videos del menú, bienvenida y PM Permit).
+Todo lo que hay en la carpeta `data/`: ajustes e idioma, base de datos (usuarios del bot, advertencias, lista de **gban**, personas con [sudo](sudo.md)), addons instalados y media (fotos, GIFs y videos del menú, bienvenida y PM Permit).
 
 **No incluye el `.env`**: ahí está tu sesión y es mejor no enviarla por Telegram. Tampoco incluye `data/cache/` (la animación del mensaje de despliegue), que se regenera sola.
 

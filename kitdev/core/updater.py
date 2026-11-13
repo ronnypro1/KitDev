@@ -24,7 +24,7 @@ from pyrogram.handlers import CallbackQueryHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import banner, carbon, consolepic, loader
+from kitdev.core import banner, carbon, consolepic, loader, sudo
 from kitdev.core.assistant import get_assistant
 from kitdev.core.errors import safe
 from kitdev.core.i18n import t
@@ -268,7 +268,7 @@ async def _update(client, callback_query):
 
 @safe("actualización", reply="alert")
 async def _on_update(client, callback_query):
-    if callback_query.from_user.id != _ctx["owner_id"]:
+    if callback_query.from_user.id != _ctx["owner_id"] and not sudo.is_full(callback_query.from_user.id):
         await callback_query.answer(t("help.not_yours"), show_alert=True)
         return
     action = callback_query.data.split(":", 1)[1]

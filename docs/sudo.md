@@ -1,0 +1,67 @@
+# Sudo y fullsudo
+
+[← Volver al README](../README.md) · [Todas las guías](README.md)
+
+Dan a otras personas acceso a tu userbot y a tu [bot asistente](asistente.md) sin darles tu cuenta. Hay dos niveles:
+
+| Nivel | Qué puede hacer |
+| --- | --- |
+| **sudo** | Solo la lista de comandos de más abajo: consultas y moderación de grupos |
+| **fullsudo** | **Todos** los comandos (addons incluidos), los ajustes del asistente y sus botones. Es peligroso |
+
+> ⚠️ Un comando de sudo **se ejecuta con tu cuenta**, así que lleva tus permisos de admin en cada grupo donde seas admin. Un fullsudo puede hacer casi todo lo que haces tú, incluido `.install` (ejecutar código en tu cuenta), `.backup`, `.restore` o `.restart`. Dáselo solo a quien confíes del todo.
+
+## Comandos
+
+Solo tú puedes usar estos tres. Un fullsudo **no** puede crear ni quitar sudos.
+
+| Comando | Qué hace |
+| --- | --- |
+| `.addsudo [@usuario\|ID]` | Da **sudo** |
+| `.fullsudo [@usuario\|ID]` | Da **fullsudo** |
+| `.delsudo [@usuario\|ID]` | Quita el sudo o el fullsudo |
+| `.listsudo` | Tabla con nombre (mención), ID, usuario y nivel. Solo tú o un fullsudo |
+
+Funcionan con un `@usuario`, con un ID o **respondiendo a un mensaje** de la persona. Si ya tiene un nivel, `.addsudo` y `.fullsudo` lo cambian (sube o baja) y te lo dicen. No se puede dar sudo a un bot ni a ti mismo. `.delsudo @usuario` también funciona con quien Telegram ya no resuelve, si estaba en la lista. La persona se guarda por su **ID**, no por su usuario, que puede cambiar.
+
+`.listsudo` se envía como tabla con el asistente; sin asistente (o si Telegram rechaza la tabla) sale como lista de texto.
+
+## Qué puede usar un sudo
+
+La persona escribe el comando con **tu mismo prefijo**, en un grupo o en tu privado. Tu userbot lo ejecuta y **responde** a su mensaje (no puede editarlo).
+
+| Tipo | Comandos |
+| --- | --- |
+| Consulta | `ping`, `id`, `info`, `gifts`, `help`, `alive`, `gbans`, `warns`, `toimg`, `getsticker`, `stickerinfo`, `packinfo` |
+| Moderación | `ban`, `unban`, `kick`, `mute`, `unmute`, `warn`, `unwarn`, `resetwarns`, `pin`, `unpin`, `del`, `title` |
+
+Todo lo demás se le niega con un aviso (`purge`, `purgeuser`, `promote`, `gban`, `install`, `restart`, `backup`, `restore`, `snip`, ajustes, PM Permit…), y **nunca** puede usar los comandos de un addon. Además:
+
+- Un sudo normal **no puede actuar sobre otras personas con sudo** (por ejemplo banear a un fullsudo).
+- Nadie puede banearte a ti: el comando se niega si el objetivo es tu cuenta.
+- Si pide `.help`, recibe el resumen en texto, no el menú con botones (los botones son solo tuyos).
+- Si el comando falla, el aviso de error se le envía a él como respuesta.
+
+La lista está en `ALLOWED` de `kitdev/core/sudo.py`; si quieres darle otro comando, añádelo ahí.
+
+## Con el asistente
+
+Si activaste el [modo administrador del bot](administracion.md#modo-administrador-del-bot-asistente), un **sudo** puede usar con `/` los comandos de moderación de la lista (`/ban`, `/mute`, `/warn`, `/pin`, `/del`…) en los grupos donde el bot sea admin, **con los permisos del bot** y sin necesidad de ser admin él mismo. Los que no están en la lista (`/purge`, `/promote`…) se siguen regiendo por la opción **👥 Admins del grupo**.
+
+Un **fullsudo** puede usar todos los comandos del bot y entrar al asistente: `/start`, menú, ajustes, broadcast y todos sus botones, incluidas las confirmaciones, el botón de actualizar y los botones de PM Permit y stickers. Las confirmaciones que tú ves como mensaje efímero, a un fullsudo se le muestran como mensaje normal del bot.
+
+Lo que **no** se abre a fullsudo: el reenvío de mensajes del PM Bot y su respuesta (siguen siendo solo tuyos) y los mensajes secretos de otras personas.
+
+## Cosas a tener en cuenta
+
+- **PM Permit y AFK**: el comando de un sudo no pasa por ellos. Si quien tiene sudo te escribe al privado de otra forma, sí; acéptalo con `.approve` si no quieres que le salga el aviso.
+- La lista se guarda en la tabla `sudo` de `data/kitdev.sqlite3`, así que **entra en `.backup`** y vuelve con `.restore`. Si restauras ese backup en otra cuenta, esos IDs seguirán teniendo acceso: revisa `.listsudo`.
+- Si quitas a alguien, deja de tener acceso al instante, sin reiniciar.
+
+## Qué no se comprobó en Telegram real
+
+Se probó con clientes falsos, no con Telegram. Sin comprobar: que la tabla de `.listsudo` acepte la mención `tg://user?id=` dentro de las celdas (si Telegram la rechaza, sale la lista de texto), y los botones del asistente pulsados por un fullsudo en mensajes efímeros de otros chats.
+
+---
+
+[← Volver al README](../README.md) · [Todas las guías](README.md)
