@@ -58,10 +58,6 @@ Lo que **no** se abre a fullsudo: el reenvío de mensajes del PM Bot y su respue
 - La lista se guarda en la tabla `sudo` de `data/kitdev.sqlite3`, así que **entra en `.backup`** y vuelve con `.restore`. Si restauras ese backup en otra cuenta, esos IDs seguirán teniendo acceso: revisa `.listsudo`.
 - Si quitas a alguien, deja de tener acceso al instante, sin reiniciar.
 
-## Qué no se comprobó en Telegram real
-
-Se probó con clientes falsos, no con Telegram. Sin comprobar: que la tabla de `.listsudo` acepte la mención `tg://user?id=` dentro de las celdas (si Telegram la rechaza, sale la lista de texto), y los botones del asistente pulsados por un fullsudo en mensajes efímeros de otros chats.
-
 ---
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)

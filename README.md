@@ -84,7 +84,7 @@ python3 -m kitdev
 
 ## Documentación
 
-Todo el detalle está en la [página de documentación](https://darkangelbots.dev/kitdev/kitdev) y en las [guías](https://darkangelbots.dev/kitdev/docs/index.html): configuración del `.env`, bot asistente, PM Permit, administración, addons, backup, solución de problemas y más. Las guías en Markdown también están en [`docs/`](docs/).
+Todo el detalle está en la [página de documentación](https://darkangelbots.dev/kitdev/kitdev) y en las [guías](https://darkangelbots.dev/kitdev/docs/index.html): configuración del `.env`, bot asistente, PM Permit, administración, sudo y fullsudo, addons, backup, solución de problemas y más. Las guías en Markdown también están en [`docs/`](docs/).
 
 ## Comandos
 
