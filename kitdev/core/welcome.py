@@ -28,6 +28,7 @@ from kitdev.core import (
     pmpermit,
     settings,
     sudo,
+    sudopanel,
     tz,
     users,
 )
@@ -146,16 +147,17 @@ def _stop():
     return InlineKeyboardMarkup([[_btn(t("bc.stop_btn"), "bc:stop")]])
 
 
-def _settings_menu():
-    return InlineKeyboardMarkup(
-        [
-            [_btn(t("settings.pm"), "set:pm"), _btn(t("settings.pmpermit"), "set:pmp")],
-            [_btn(t("settings.alive"), "set:alive"), _btn(t("settings.admin"), "set:admin")],
-            [_btn(t("settings.help"), "set:help"), _btn(t("settings.emojis"), "set:emoji")],
-            [_btn(t("settings.afk"), "set:afk")],
-            [_btn(t("back"), "menu:home")],
-        ]
-    )
+def _settings_menu(user=None):
+    rows = [
+        [_btn(t("settings.pm"), "set:pm"), _btn(t("settings.pmpermit"), "set:pmp")],
+        [_btn(t("settings.alive"), "set:alive"), _btn(t("settings.admin"), "set:admin")],
+        [_btn(t("settings.help"), "set:help"), _btn(t("settings.emojis"), "set:emoji")],
+        [_btn(t("settings.afk"), "set:afk")],
+    ]
+    if user is None or _is_owner(user):  # el panel de sudo es solo del dueño: un fullsudo no lo ve
+        rows[-1].append(_btn(t("settings.sudo"), "set:sudo"))
+    rows.append([_btn(t("back"), "menu:home")])
+    return InlineKeyboardMarkup(rows)
 
 
 def _pm_menu():
@@ -354,8 +356,18 @@ async def _edit(callback_query, text, markup):
     try:
         await callback_query.edit_message_text(text, reply_markup=markup)
     except Exception as e:
-        if getattr(e, "ID", "") != "MESSAGE_NOT_MODIFIED":
+        if getattr(e, "ID", "") == "MESSAGE_NOT_MODIFIED":
+            return
+        message = callback_query.message
+        if not (message and getattr(message, "rich_message", None)):
             raise
+        # El mensaje es rico (p. ej. el panel de sudo) y no se editó a texto normal: se reemplaza por uno nuevo
+        log.debug("No se pudo editar un mensaje rico a texto normal (%s); se envía uno nuevo", e)
+        await message.reply_text(text, reply_markup=markup)
+        try:
+            await message.delete()
+        except Exception:
+            pass
 
 
 def _should_ack(user_id):
@@ -567,7 +579,7 @@ async def _on_start(client, message):
         return
     _reset_wait()
     if message.command[1:2] == [SETTINGS_PAYLOAD]:
-        await message.reply_text(t("settings.title"), reply_markup=_settings_menu())
+        await message.reply_text(t("settings.title"), reply_markup=_settings_menu(message.from_user))
         return
     await message.reply_text(t("welcome"), reply_markup=_menu())
 
@@ -589,7 +601,7 @@ async def _on_menu(client, callback_query):
         await _ask_broadcast(callback_query)
     elif action == "settings":
         _reset_wait()
-        await _edit(callback_query, t("settings.title"), _settings_menu())
+        await _edit(callback_query, t("settings.title"), _settings_menu(callback_query.from_user))
         await callback_query.answer()
     elif action == "home":
         _reset_wait()
@@ -1431,8 +1443,13 @@ async def _on_settings(client, callback_query):
     action = parts[1] if len(parts) > 1 else None
     _reset_wait()  # moverse por los menús cancela cualquier espera pendiente
     toast = None
-    if section == "home":
-        await _edit(callback_query, t("settings.title"), _settings_menu())
+    if section == "sudo":
+        if not _is_owner(callback_query.from_user):  # solo el dueño: un fullsudo no gestiona sudos
+            await callback_query.answer(t("sp.owner_only"), show_alert=True)
+            return
+        toast = await sudopanel.handle(callback_query, parts[1:], edit=_edit, wait_for=_wait_for)
+    elif section == "home":
+        await _edit(callback_query, t("settings.title"), _settings_menu(callback_query.from_user))
     elif section == "pm":
         toast = await _pm(callback_query, action)
     elif section == "pmp":
@@ -1647,6 +1664,15 @@ async def _on_private(client, message):
         await _save_pmp_expire(message)
     elif mode == "btns_add":
         await _save_btns(message)
+    elif mode and mode.startswith("sudo_add:"):
+        if _is_owner(message.from_user):  # solo el dueño
+            await sudopanel.save_add(
+                message,
+                mode.split(":", 1)[1],
+                userbot=_ctx["userbot"],
+                owner_id=_ctx["owner_id"],
+                reset_wait=_reset_wait,
+            )
     elif mode and mode.startswith("emoji:"):
         await _save_emoji(message, mode.split(":", 1)[1])
     elif mode in TEXT_BACK:

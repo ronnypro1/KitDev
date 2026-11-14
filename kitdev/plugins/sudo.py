@@ -1,7 +1,5 @@
 # kitdev/plugins/sudo.py
 
-import html
-
 from pyrogram.handlers import MessageHandler
 
 from kitdev.config import PREFIX
@@ -14,45 +12,16 @@ GROUP_NUM = -2  # antes que PM Permit (-1) y el resto: el comando de un sudo no 
 MAX_SHOWN = 40
 
 
-def _full_name(user):
-    return " ".join(filter(None, [getattr(user, "first_name", None), getattr(user, "last_name", None)])).strip() or None
-
-
-def _mention(user_id, name):
-    return f'<a href="tg://user?id={user_id}">{html.escape(name or str(user_id))}</a>'
-
-
-def _who(user_id, name):
-    return f"{_mention(user_id, name)} (<code>{user_id}</code>)"
-
-
 async def _target(client, message):
     """Persona del comando: (id, nombre, @usuario, es_bot) o None.
 
-    Sirve la persona a la que respondes, un @usuario o un ID. Con un ID que esta sesión aún no ha visto
-    basta el número.
+    Sirve la persona a la que respondes, un @usuario o un ID (ver sudo.resolve_ref).
     """
     reply = message.reply_to_message
     if reply and reply.from_user:
-        user = reply.from_user
-    else:
-        args = message.command[1:]
-        if not args:
-            return None
-        ref = args[0].lstrip("@")
-        if ref.isdigit():
-            try:
-                user = await client.get_users(int(ref))
-            except Exception:
-                return int(ref), None, None, False
-        else:
-            try:
-                user = await client.get_users(ref)
-            except Exception:
-                return None
-    if isinstance(user, list):
-        return None
-    return user.id, _full_name(user), getattr(user, "username", None), bool(user.is_bot)
+        return sudo.user_info(reply.from_user)
+    args = message.command[1:]
+    return await sudo.resolve_ref(client, args[0]) if args else None
 
 
 async def _grant(client, message, new_level):
@@ -68,17 +37,8 @@ async def _grant(client, message, new_level):
     if is_bot:
         await message.edit_text(t("sudo.is_bot"))
         return
-    who = _who(user_id, name)
-    previous = sudo.level(user_id)
-    if previous == new_level:
-        await message.edit_text(t("sudo.already_full" if new_level == sudo.FULL else "sudo.already_sudo", who=who))
-        return
-    sudo.add(user_id, new_level, name, username)
-    if previous is None:
-        key = "sudo.added_full" if new_level == sudo.FULL else "sudo.added"
-    else:
-        key = "sudo.changed_full" if new_level == sudo.FULL else "sudo.changed_sudo"
-    await message.edit_text(t(key, who=who))
+    key, _ = sudo.grant(user_id, new_level, name, username)
+    await message.edit_text(t(key, who=sudo.who(user_id, name)))
 
 
 @cmd("addsudo", f"Da sudo a una persona: {PREFIX}addsudo [@usuario|ID] o respondiendo a su mensaje")
@@ -103,44 +63,11 @@ async def delsudo(client, message):
         return
     user_id, name, _, _ = target
     stored = {row[0]: row[2] for row in sudo.rows()}
-    who = _who(user_id, name or stored.get(user_id))
+    who = sudo.who(user_id, name or stored.get(user_id))
     if sudo.remove(user_id):
         await message.edit_text(t("sudo.removed", who=who))
     else:
         await message.edit_text(t("sudo.not_in_list", who=who))
-
-
-async def _refresh(client, rows):
-    """Pone al día nombre y @usuario de quienes figuran en la lista."""
-    try:
-        users = await client.get_users([row[0] for row in rows])
-    except Exception:
-        return sudo.rows()  # alguno no se resuelve: se muestra lo guardado
-    for user in users if isinstance(users, list) else [users]:
-        sudo.set_info(user.id, _full_name(user), getattr(user, "username", None))
-    return sudo.rows()
-
-
-def _table_html(rows):
-    keys = ("pmp.col_name", "pmp.col_id", "pmp.col_user", "sudo.col_level")
-    head = "".join(f'<td align="left" valign="middle"><b>{t(key)}</b></td>' for key in keys)
-    body = "".join(
-        f'<tr><td align="left" valign="middle">{_mention(user_id, name)}</td>'
-        f'<td align="left" valign="middle"><code>{user_id}</code></td>'
-        f'<td align="left" valign="middle">{"@" + html.escape(username) if username else "—"}</td>'
-        f'<td align="left" valign="middle">{t("sudo.level_" + level)}</td></tr>'
-        for user_id, level, name, username, _ in rows
-    )
-    return f'<p>{t("sudo.list_title", count=len(rows))}</p><table bordered compact><tr>{head}</tr>{body}</table>'
-
-
-def _plain_lines(rows):
-    return "\n".join(
-        f"• {_mention(user_id, name)} · <code>{user_id}</code>"
-        + (f" · @{html.escape(username)}" if username else "")
-        + f" · {t('sudo.level_' + level)}"
-        for user_id, level, name, username, _ in rows
-    )
 
 
 @cmd("listsudo", "Lista a las personas con sudo y fullsudo (tabla)")
@@ -149,10 +76,11 @@ async def listsudo(client, message):
     if not rows:
         await message.edit_text(t("sudo.empty"))
         return
-    rows = (await _refresh(client, rows))[:MAX_SHOWN]
-    if await inline.send_rich_html(client, message, _table_html(rows)):
+    rows = (await sudo.refresh(client, rows))[:MAX_SHOWN]
+    title = f'<p>{t("sudo.list_title", count=len(rows))}</p>'
+    if await inline.send_rich_html(client, message, title + sudo.table_html(rows)):
         return  # tabla rica enviada por el asistente
-    await message.edit_text((t("sudo.list_title", count=len(rows)) + "\n\n" + _plain_lines(rows))[:4000])  # sin asistente
+    await message.edit_text((t("sudo.list_title", count=len(rows)) + "\n\n" + sudo.plain_lines(rows))[:4000])  # sin asistente
 
 
 # El comando de un sudo se ejecuta con tu cuenta (ver core/sudo.py)

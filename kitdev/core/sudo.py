@@ -13,6 +13,7 @@ su @usuario, que se puede cambiar. Un comando de sudo se ejecuta con tu cuenta, 
 permisos de admin en cada grupo: por eso la lista ALLOWED es corta.
 """
 
+import html
 import logging
 import re
 import sqlite3
@@ -23,6 +24,7 @@ from pyrogram import filters
 
 from kitdev.config import SUDO_PREFIX
 from kitdev.core import decorators
+from kitdev.core.i18n import t
 
 log = logging.getLogger("kitdev")
 
@@ -124,6 +126,94 @@ def find_by_username(username):
     """ID de un sudo guardado con ese @usuario (para quitarlo aunque Telegram ya no lo resuelva)."""
     row = _db().execute("SELECT user_id FROM sudo WHERE lower(username) = lower(?)", (username.lstrip("@"),)).fetchone()
     return row[0] if row else None
+
+
+def grant(user_id, new_level, name=None, username=None):
+    """Da o cambia el nivel. Devuelve (clave del texto de respuesta, nivel anterior)."""
+    previous = level(user_id)
+    if previous == new_level:
+        return ("sudo.already_full" if new_level == FULL else "sudo.already_sudo"), previous
+    add(user_id, new_level, name, username)
+    if previous is None:
+        return ("sudo.added_full" if new_level == FULL else "sudo.added"), previous
+    return ("sudo.changed_full" if new_level == FULL else "sudo.changed_sudo"), previous
+
+
+# ---------- personas: resolver y mostrar (comandos y panel del asistente) ----------
+
+
+def full_name(user):
+    parts = [getattr(user, "first_name", None), getattr(user, "last_name", None)]
+    return " ".join(filter(None, parts)).strip() or None
+
+
+def mention(user_id, name):
+    return f'<a href="tg://user?id={user_id}">{html.escape(name or str(user_id))}</a>'
+
+
+def who(user_id, name):
+    return f"{mention(user_id, name)} (<code>{user_id}</code>)"
+
+
+def user_info(user):
+    """(id, nombre, @usuario, es_bot) de un User de Telegram."""
+    return user.id, full_name(user), getattr(user, "username", None), bool(user.is_bot)
+
+
+async def resolve_ref(client, ref):
+    """Persona de un @usuario o un ID: (id, nombre, @usuario, es_bot) o None.
+
+    Con un ID que esta sesión aún no ha visto basta el número.
+    """
+    ref = str(ref).strip().lstrip("@")
+    if not ref:
+        return None
+    if ref.isdigit():
+        try:
+            user = await client.get_users(int(ref))
+        except Exception:
+            return int(ref), None, None, False
+    else:
+        try:
+            user = await client.get_users(ref)
+        except Exception:
+            return None
+    return None if isinstance(user, list) else user_info(user)
+
+
+async def refresh(client, current):
+    """Pone al día nombre y @usuario de quienes figuran en la lista; devuelve las filas guardadas."""
+    try:
+        users = await client.get_users([row[0] for row in current])
+    except Exception:
+        return current  # alguno no se resuelve: se muestra lo guardado
+    for user in users if isinstance(users, list) else [users]:
+        set_info(user.id, full_name(user), getattr(user, "username", None))
+    return rows()
+
+
+def table_html(rows_):
+    """Tabla compacta de personas con sudo: nombre (mención), ID en monoespacio, @usuario y nivel."""
+    keys = ("pmp.col_name", "pmp.col_id", "pmp.col_user", "sudo.col_level")
+    head = "".join(f'<td align="left" valign="middle"><b>{t(key)}</b></td>' for key in keys)
+    body = "".join(
+        f'<tr><td align="left" valign="middle">{mention(user_id, name)}</td>'
+        f'<td align="left" valign="middle"><code>{user_id}</code></td>'
+        f'<td align="left" valign="middle">{"@" + html.escape(username) if username else "—"}</td>'
+        f'<td align="left" valign="middle">{t("sudo.level_" + user_level)}</td></tr>'
+        for user_id, user_level, name, username, _ in rows_
+    )
+    return f'<table bordered compact><tr>{head}</tr>{body}</table>'
+
+
+def plain_lines(rows_):
+    """La misma lista como texto, para cuando no hay mensaje rico."""
+    return "\n".join(
+        f"• {mention(user_id, name)} · <code>{user_id}</code>"
+        + (f" · @{html.escape(username)}" if username else "")
+        + f" · {t('sudo.level_' + user_level)}"
+        for user_id, user_level, name, username, _ in rows_
+    )
 
 
 # ---------- ejecución de comandos de sudo ----------

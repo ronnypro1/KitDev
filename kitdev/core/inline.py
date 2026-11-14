@@ -335,6 +335,25 @@ def rich_message(text, markup, media=None, inside=None, compact=True):
     return _rich(text, markup, media, inside, compact)
 
 
+def rich_available():
+    """¿Se pueden enviar mensajes ricos? (se apaga solo si Telegram los rechaza)."""
+    return HELP_RICH and _rich_ok
+
+
+def rich_html(body, markup, inside=True):
+    """Para otros módulos: (InputRichMessage, teclado_debajo) con el HTML rico ya armado.
+
+    Los botones con color van dentro del mensaje si todos son de callback o de enlace.
+    """
+    debajo = markup
+    if inside:
+        botones, ok = _botones_html(markup)
+        if ok:
+            body += botones
+            debajo = None
+    return InputRichMessage(html=body), debajo
+
+
 def _menu_result_rich(text, markup, media):
     rich, debajo = _rich(text, markup, media)
     return InlineQueryResultArticle(

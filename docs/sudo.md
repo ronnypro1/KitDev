@@ -26,6 +26,18 @@ Funcionan con un `@usuario`, con un ID o **respondiendo a un mensaje** de la per
 
 `.listsudo` se envía como tabla con el asistente; sin asistente (o si Telegram rechaza la tabla) sale como lista de texto.
 
+## Panel de sudo
+
+Todo lo que hacen los comandos también se puede hacer desde el asistente: **`/start` → ⚙️ Ajustes → 🔑 Sudo**. Es un mensaje rico con una tabla compacta (nombre, ID, usuario y nivel) y botones de color: 🔑 azul para sudo, 👑 rojo para fullsudo y verde para añadir.
+
+- **Tocar a una persona** abre su ficha, con **⬆️ Pasar a fullsudo**, **⬇️ Pasar a sudo** o **🗑 Quitar**.
+- **➕ Sudo** y **➕ Fullsudo** te piden el `@usuario` o el ID de la persona, o que le **reenvíes un mensaje suyo** (si tiene oculto el reenvío, no sirve).
+- **Dar fullsudo desde el panel siempre pide confirmación**, con botones verde (**Sí, dar fullsudo**) y rojo (**Cancelar**), tanto con ➕ Fullsudo como con ⬆️. Los comandos, en cambio, lo dan en el acto: `.fullsudo` no pregunta.
+- **Solo el dueño** ve el botón 🔑 Sudo y puede usar esta sección: un fullsudo entra a los demás ajustes, pero no a esta.
+- Si Telegram no admite el mensaje rico, el panel sale con texto normal y los mismos botones de color.
+
+Los comandos y el panel usan la misma lista, así que se pueden combinar.
+
 ## Qué puede usar un sudo
 
 La persona escribe el comando con el **prefijo de sudo**, que es `!` por defecto (se cambia con `SUDO_PREFIX` en el `.env`), por ejemplo `!ban @usuario spam`. Así no se confunde con tus comandos, que siguen con `.`: si un sudo escribe `.ban`, no pasa nada. Lo escribe en un grupo o en tu privado; tu userbot lo ejecuta y **responde** a su mensaje (no puede editarlo).
@@ -50,7 +62,7 @@ Si activaste el [modo administrador del bot](administracion.md#modo-administrado
 
 Un **fullsudo** puede usar todos los comandos del bot y entrar al asistente: `/start`, menú, ajustes, broadcast y todos sus botones, incluidas las confirmaciones, el botón de actualizar y los botones de PM Permit y stickers. Las confirmaciones que tú ves como mensaje efímero, a un fullsudo se le muestran como mensaje normal del bot.
 
-Lo que **no** se abre a fullsudo: el reenvío de mensajes del PM Bot y su respuesta (siguen siendo solo tuyos) y los mensajes secretos de otras personas.
+Lo que **no** se abre a fullsudo: el panel de sudo, el reenvío de mensajes del PM Bot y su respuesta (siguen siendo solo tuyos) y los mensajes secretos de otras personas.
 
 ## Cosas a tener en cuenta
 
