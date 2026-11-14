@@ -22,7 +22,7 @@ Abre el chat privado del bot y pulsa **Iniciar** (`/start`):
 | Botón | Qué hace |
 | --- | --- |
 | 🌐 Idioma | Español o inglés ([más abajo](#idioma)) |
-| ⚙️ Ajustes | [PM Bot](pm-bot.md), [PM Permit](pm-permit.md), Help, [Emojis de `.info`](info.md#cambiar-los-emojis), Alive y Admin ([modo administrador](administracion.md#modo-administrador-del-bot-asistente)) |
+| ⚙️ Ajustes | [PM Bot](pm-bot.md), [PM Permit](pm-permit.md), Help, [Emojis de `.info`](info.md#cambiar-los-emojis), Alive, Admin ([modo administrador](administracion.md#modo-administrador-del-bot-asistente)) y Sudo ([panel de sudo](sudo.md#panel-de-sudo)) |
 | ✨ Stats | Muestra tu cuenta y los datos de KitDev ([más abajo](#stats)) |
 | 📻 Broadcast | Envía un mensaje a todos los usuarios del bot ([más abajo](#broadcast)) |
 | 🌎 Zona horaria | Elige tu zona ([más abajo](#zona-horaria)) |
