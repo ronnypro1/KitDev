@@ -45,7 +45,7 @@
 - Administración de grupos con tu cuenta o con el asistente, y baneo global (gban)
 - PM Permit y PM Bot: filtro de tu privado y mensajes de otras personas al asistente
 - Snips, stickers (`.kang`, `.tiny`, `.toimg`), modo AFK y mensajes secretos
-- Backup y restauración para mudarte de VPS o Termux sin perder datos
+- Backup y restauración para mudarte de VPS o Termux sin perder datos, y copias automáticas al grupo de logs
 - Español e inglés, con menú `.help` con foto y botones
 - Sin Redis ni servicios externos: guarda tus datos en local
 - Funciona en Linux, Windows, Termux y Docker

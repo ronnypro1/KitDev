@@ -21,12 +21,16 @@ Los dos tienen 512 MB de RAM. No necesitas un plan mayor.
 > [!WARNING]
 > **El disco de Heroku es efímero.** Heroku reinicia cada dyno al menos una vez al día (entre 24 horas y 24 horas más 216 minutos), y también cada vez que despliegas código o cambias una variable, y en cada reinicio **borra todo lo que se escribió en el disco**.
 
-KitDev guarda todo en la carpeta `data/`, así que en cada reinicio:
+KitDev guarda todo en la carpeta `data/`, así que en cada reinicio se borra: la base de datos `kitdev.sqlite3` (gban, advertencias, contactos, lista de [sudo](sudo.md), personas aceptadas del PM Permit y usuarios del bot para el broadcast), `state.json` (todos los ajustes: bienvenida, PM Permit, textos, foto del asistente...), tus snips y los addons descargados.
 
-- **Se pierde:** la base de datos `kitdev.sqlite3` (gban, advertencias, contactos, lista de [sudo](sudo.md), personas aceptadas del PM Permit y usuarios del bot para el broadcast), `state.json` (todos los ajustes: bienvenida, PM Permit, textos, foto del asistente...), tus snips y los addons descargados (se vuelven a instalar solos si `ADDONS=true`).
-- **Se conserva:** lo que pongas en variables de entorno (sesión, token del bot, grupo de logs, prefijos) y tu cuenta de Telegram.
+Para que no lo pierdas, KitDev trae [copias automáticas](backup.md#copias-automáticas): envía una copia de `data/` a tu grupo de logs cuando los datos cambian y otra al cerrarse, y **al arrancar con el disco vacío restaura la última**. Por eso `LOG_CHAT_ID` es obligatorio en Heroku. Lo que se conserva sin copias son tus variables de entorno (sesión, token del bot, grupo de logs, prefijos) y tu cuenta de Telegram.
 
-Por eso Heroku sirve para probar KitDev o para un uso ligero, sin ajustes propios. Para uso normal es mejor un servidor donde `data/` se conserve, como un VPS con [Docker](docker.md).
+Lo que **no** se recupera:
+
+- Lo que cambió desde la última copia, si Heroku mata el dyno sin avisar (por ejemplo, por falta de memoria). Como mucho, el tiempo mínimo que tengas elegido en el panel (1 hora por defecto).
+- La copia que se envía al cerrarse tiene unos 20 segundos para subirse, porque Heroku avisa con SIGTERM y cierra a los 30 segundos. Si tus datos pesan mucho (por ejemplo, mucha media), puede no llegar a tiempo.
+
+Con eso Heroku sirve también para un uso normal, con esas limitaciones. Si no puedes perder nada, un servidor donde `data/` se conserve, como un VPS con [Docker](docker.md), sigue siendo lo más seguro.
 
 ## Requisitos
 
@@ -38,19 +42,19 @@ Por eso Heroku sirve para probar KitDev o para un uso ligero, sin ajustes propio
 
 ## 1. Preparar los datos
 
-Como el disco se borra, KitDev no puede recordar nada entre reinicios: estas cinco variables son **obligatorias** en Heroku.
+Como el disco se borra, KitDev no puede recordar estos datos entre reinicios: estas cinco variables son **obligatorias** en Heroku.
 
 | Variable | Cómo conseguirla |
 | --- | --- |
 | `API_ID` y `API_HASH` | En [my.telegram.org](https://my.telegram.org), en tu app |
 | `SESSION_STRING` | Ejecuta `python3 gen_session.py` **en tu propio equipo** (mira [Generar tu sesión](instalacion.md#6-generar-tu-sesión-session_string)). Cópiala entera |
 | `BOT_TOKEN` | Crea un bot en @BotFather y copia su token (`123456789:ABC...`). Sin él, el [asistente](asistente.md) se crearía de nuevo en cada reinicio |
-| `LOG_CHAT_ID` | Crea un grupo (o usa el que KitDev creó al arrancar en tu equipo), añade al bot asistente como administrador y escribe `.id` en él. Es el número que empieza por `-100`. Sin él, se crearía un grupo nuevo en cada reinicio |
+| `LOG_CHAT_ID` | Crea un grupo (o usa el que KitDev creó al arrancar en tu equipo), añade al bot asistente como administrador y escribe `.id` en él. Es el número que empieza por `-100`. Sin él, se crearía un grupo nuevo en cada reinicio y KitDev no encontraría tus copias |
 
 > [!CAUTION]
 > La `SESSION_STRING` da acceso total a tu cuenta. Pégala solo en las variables de tu app de Heroku, nunca en un archivo del repositorio.
 
-`PREFIX`, `SUDO_PREFIX` y `ADDONS` son opcionales; sus valores por defecto están en [instalación](instalacion.md).
+`PREFIX`, `SUDO_PREFIX`, `ADDONS` y `AUTO_RESTORE` son opcionales; sus valores por defecto están en [instalación](instalacion.md).
 
 ## 2. Desplegar con el botón
 
@@ -88,8 +92,8 @@ heroku logs --tail
 
 ## 4. Qué cambia en Heroku
 
-- **Actualizar:** el código de Heroku no es un clon de Git, así que no hay `git pull` ni botón «Actualización disponible». Se actualiza con `git push heroku main`, y como cada despliegue reinicia el dyno, **también borra `data/`**.
-- **Copias de seguridad:** haz un [`.backup`](backup.md) antes de actualizar. Después de un reinicio, responde a ese archivo con `.restore` para recuperar tus datos; hay que hacerlo a mano, KitDev no lo hace solo. `.restore` reinicia KitDev dentro del dyno, así que los datos duran hasta el siguiente reinicio de Heroku.
+- **Actualizar:** el código de Heroku no es un clon de Git, así que no hay `git pull` ni botón «Actualización disponible». Se actualiza con `git push heroku main`. Cada despliegue reinicia el dyno: KitDev guarda una copia al cerrarse y restaura la última al volver a arrancar.
+- **Copias de seguridad:** son automáticas (mira [copias automáticas](backup.md#copias-automáticas)). En **⚙️ Ajustes → 💾 Copias** del asistente cambias cada cuánto se envían o las apagas. Después de un reinicio, en los logs de Heroku verás «Datos restaurados desde la copia automática». La primera vez no hay copias: KitDev empieza de cero y envía la primera unos minutos después de arrancar.
 - **`.restart`:** reinicia solo el proceso de KitDev, sin pasar por Heroku, y `data/` se conserva.
 - **Mensajes de arranque:** en cada reinicio del dyno (cada día o más seguido) el asistente envía a tu grupo de logs «KitDev detenido» y, al volver, el mensaje de [despliegue](actualizaciones.md).
 - **Cierre:** Heroku avisa al dyno con SIGTERM y KitDev lo atiende como un cierre normal.
@@ -97,8 +101,8 @@ heroku logs --tail
 ## 5. Apagar o cambiar de plan
 
 - `heroku ps:scale worker=0` apaga KitDev. Con Basic dejas de pagar ese dyno; con Eco la cuota de 5 USD se cobra igual aunque no lo uses.
-- `heroku ps:scale worker=1` lo vuelve a encender, con `data/` vacío.
-- Cambiar una variable (`heroku config:set`) también reinicia el dyno y borra `data/`.
+- `heroku ps:scale worker=1` lo vuelve a encender: arranca con el disco vacío y restaura la última copia.
+- Cambiar una variable (`heroku config:set`) también reinicia el dyno: se guarda una copia al cerrar y se restaura al volver.
 
 ## Si algo falla
 
@@ -111,7 +115,7 @@ Mira siempre los logs con `heroku logs --tail`. KitDev explica en ellos qué var
 | `BOT_TOKEN: formato inválido` | Debe verse como `123456789:ABC...` |
 | El dyno se reinicia una y otra vez | Heroku espera cada vez más entre intentos (hasta unas 5 horas). Corrige el error de los logs y reinicia con `heroku restart` |
 | Se crea un bot o un grupo nuevo en cada reinicio | Faltan `BOT_TOKEN` o `LOG_CHAT_ID` |
-| Los ajustes vuelven a empezar | Es el disco efímero: mira el aviso del principio |
+| Después de un reinicio los datos no vuelven | Comprueba que `LOG_CHAT_ID` esté fijado, que `AUTO_RESTORE` no sea `false` y que haya copias con `#kitdev_backup` en el grupo de logs. Si se restauraron, los logs lo dicen |
 
 ---
 

@@ -35,6 +35,11 @@
       "value": "!",
       "required": false
     },
+    "AUTO_RESTORE": {
+      "description": "true restaura solo la última copia automática del grupo de logs cuando el disco está vacío (cada reinicio en Heroku)",
+      "value": "true",
+      "required": false
+    },
     "ADDONS": {
       "description": "true instala y actualiza solos los addons del canal oficial al arrancar",
       "value": "false",

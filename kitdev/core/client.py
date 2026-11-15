@@ -64,6 +64,9 @@ class KitClient(Client):
         from kitdev.core.gban import start_auto as start_gban
 
         start_gban(self)
+        from kitdev.core.autobackup import start_auto as start_backups
+
+        start_backups(self)
         from kitdev.core.banner import show_ready
 
         await safe_call("aviso de arranque", show_ready())
@@ -82,7 +85,11 @@ class KitClient(Client):
         from kitdev.core.gban import stop_auto as stop_gban
 
         stop_gban()
+        from kitdev.core import autobackup
+
+        autobackup.stop_auto()
         log.info("Deteniendo KitDev...")
+        await safe_call("copia final", autobackup.on_stop(self))
         await send_log(self, "🛑 **KitDev detenido**")
         await safe_call("detener el asistente", stop_bot())
         return await super().stop(*args, **kwargs)
