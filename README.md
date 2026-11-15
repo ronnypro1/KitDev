@@ -80,11 +80,11 @@ python3 -m kitdev
 > [!CAUTION]
 > La `SESSION_STRING` da acceso total a tu cuenta. No la compartas, no la subas a GitHub y genérala solo en tu propio dispositivo, nunca en webs o bots de terceros.
 
-¿Usas Windows, Termux o un VPS? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html). ¿Prefieres Docker? Sigue la [guía de Docker](https://darkangelbots.dev/kitdev/docs/docker.html).
+¿Usas Windows, Termux o un VPS? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html). ¿Prefieres Docker? Sigue la [guía de Docker](https://darkangelbots.dev/kitdev/docs/docker.html). ¿Quieres probar Heroku? Mira la [guía de Heroku](https://darkangelbots.dev/kitdev/docs/heroku.html) (ojo: ya no es gratis y su disco se borra al reiniciar).
 
 ## Documentación
 
-Todo el detalle está en la [página de documentación](https://darkangelbots.dev/kitdev/kitdev) y en las [guías](https://darkangelbots.dev/kitdev/docs/index.html): configuración del `.env`, bot asistente, PM Permit, administración, sudo y fullsudo, addons, backup, solución de problemas y más. Las guías en Markdown también están en [`docs/`](docs/).
+Todo el detalle está en la [página de documentación](https://darkangelbots.dev/kitdev/kitdev) y en las [guías](https://darkangelbots.dev/kitdev/docs/index.html): configuración del `.env`, bot asistente, PM Permit, administración, sudo y fullsudo, addons, Docker, Heroku, backup, solución de problemas y más. Las guías en Markdown también están en [`docs/`](docs/).
 
 ## Comandos
 

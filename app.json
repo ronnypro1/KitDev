@@ -1,0 +1,58 @@
+{
+  "name": "KitDev",
+  "description": "Userbot de Telegram modular hecho con Kurigram. En Heroku el disco se borra al reiniciar: lee la guía antes de desplegar.",
+  "repository": "https://github.com/ronnypro1/KitDev",
+  "website": "https://darkangelbots.dev/kitdev/kitdev",
+  "keywords": ["telegram", "userbot", "kurigram", "pyrogram"],
+  "env": {
+    "API_ID": {
+      "description": "ID numérico de tu app en my.telegram.org",
+      "required": true
+    },
+    "API_HASH": {
+      "description": "Hash de tu app en my.telegram.org (32 caracteres)",
+      "required": true
+    },
+    "SESSION_STRING": {
+      "description": "Sesión generada con gen_session.py en tu propio equipo. Cópiala entera",
+      "required": true
+    },
+    "BOT_TOKEN": {
+      "description": "Token del bot asistente (de @BotFather). Es obligatorio en Heroku: sin él se crearía un bot nuevo en cada reinicio",
+      "required": true
+    },
+    "LOG_CHAT_ID": {
+      "description": "ID del grupo de logs (empieza por -100). Es obligatorio en Heroku: sin él se crearía un grupo nuevo en cada reinicio",
+      "required": true
+    },
+    "PREFIX": {
+      "description": "Prefijo de tus comandos",
+      "value": ".",
+      "required": false
+    },
+    "SUDO_PREFIX": {
+      "description": "Prefijo de quien tenga sudo",
+      "value": "!",
+      "required": false
+    },
+    "ADDONS": {
+      "description": "true instala y actualiza solos los addons del canal oficial al arrancar",
+      "value": "false",
+      "required": false
+    }
+  },
+  "buildpacks": [
+    {
+      "url": "https://github.com/jonathanong/heroku-buildpack-ffmpeg-latest.git"
+    },
+    {
+      "url": "heroku/python"
+    }
+  ],
+  "formation": {
+    "worker": {
+      "quantity": 1,
+      "size": "eco"
+    }
+  }
+}
