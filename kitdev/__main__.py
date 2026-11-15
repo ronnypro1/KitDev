@@ -44,6 +44,9 @@ def main():
     show_banner()
     report_problems()
     warn_kurigram_version()
+    from kitdev.core import autobackup
+
+    autobackup.restore_if_empty()  # con el disco vacío (Heroku), recupera la última copia del grupo de logs
 
     # El cliente se crea al importarlo, por eso se importa después de revisar el .env
     from kitdev.core.client import app

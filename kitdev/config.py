@@ -31,3 +31,5 @@ DEV_MODE = _get("DEV_MODE").lower() in ("1", "true", "yes", "si", "sí", "on")
 DEV_KEY = _get("DEV_KEY")
 ADDONS = _get("ADDONS").lower() in ("1", "true", "yes", "si", "sí", "on")
 ADDONS_CHANNEL = _get("ADDONS_CHANNEL").lstrip("@") or "addons_kitdevs"
+# Con el disco vacío y LOG_CHAT_ID fijo, restaura la última copia automática del grupo de logs (false = nunca)
+AUTO_RESTORE = _get("AUTO_RESTORE").lower() not in ("0", "false", "no", "off")

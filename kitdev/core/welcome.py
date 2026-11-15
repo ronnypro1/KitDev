@@ -20,6 +20,7 @@ from kitdev.core import (
     adminbot,
     afk,
     antispam,
+    autobackup,
     broadcast,
     contacts,
     emoji,
@@ -152,7 +153,7 @@ def _settings_menu(user=None):
         [_btn(t("settings.pm"), "set:pm"), _btn(t("settings.pmpermit"), "set:pmp")],
         [_btn(t("settings.alive"), "set:alive"), _btn(t("settings.admin"), "set:admin")],
         [_btn(t("settings.help"), "set:help"), _btn(t("settings.emojis"), "set:emoji")],
-        [_btn(t("settings.afk"), "set:afk")],
+        [_btn(t("settings.afk"), "set:afk"), _btn(t("settings.backup"), "set:bk")],
     ]
     if user is None or _is_owner(user):  # el panel de sudo es solo del dueño: un fullsudo no lo ve
         rows[-1].append(_btn(t("settings.sudo"), "set:sudo"))
@@ -1448,6 +1449,8 @@ async def _on_settings(client, callback_query):
             await callback_query.answer(t("sp.owner_only"), show_alert=True)
             return
         toast = await sudopanel.handle(callback_query, parts[1:], edit=_edit, wait_for=_wait_for)
+    elif section == "bk":
+        toast = await autobackup.handle(callback_query, action, userbot=_ctx["userbot"], edit=_edit)
     elif section == "home":
         await _edit(callback_query, t("settings.title"), _settings_menu(callback_query.from_user))
     elif section == "pm":
@@ -1472,7 +1475,8 @@ async def _on_settings(client, callback_query):
         toast = await _texts(callback_query, action)
     elif section == "admin":
         toast = await _admin(callback_query, action)
-    await callback_query.answer(toast)
+    if toast is not autobackup.ANSWERED:  # el panel de copias ya contestó (subir la copia puede tardar)
+        await callback_query.answer(toast)
 
 
 async def _save_text(message, mode):

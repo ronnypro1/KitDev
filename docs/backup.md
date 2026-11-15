@@ -24,9 +24,28 @@ Todo lo que hay en la carpeta `data/`: ajustes e idioma, base de datos (usuarios
 
 > No corras el userbot viejo y el nuevo a la vez con la misma `SESSION_STRING`: Telegram cierra la sesión. Detén el viejo antes de usar el nuevo.
 
+## Copias automáticas
+
+Además de `.backup`, KitDev puede enviar solo una copia de `data/` al **grupo de logs** cada vez que tus datos cambian. Vienen activadas.
+
+- **Cuándo se envía:** cada 5 minutos KitDev mira si algo cambió (por el tamaño y la fecha de los archivos, sin leerlos). Si cambió y pasó el tiempo mínimo que elijas, manda una copia. **Otra se envía al cerrarse**, aunque no haya pasado ese tiempo.
+- **Cuántas se guardan:** las últimas 5. Las más viejas se borran del grupo.
+- **El panel:** `/start` → **⚙️ Ajustes** → **💾 Copias**. Ahí las activas o desactivas, eliges cada cuánto (30 min, 1 h, 6 h o 24 h; por defecto 1 h), ves cuándo fue la última y puedes tocar **📤 Enviar ahora**.
+- **Cómo reconocerlas:** las envía tu cuenta con la marca `#kitdev_backup` en el texto. Para restaurar una a mano, responde al archivo con `.restore`, igual que con un `.backup`.
+
+### Restaurar solas al arrancar
+
+Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada reinicio de [Heroku](heroku.md)) y tienes `LOG_CHAT_ID` en el `.env`, KitDev busca en ese grupo la última copia automática válida y la restaura **antes de cargar nada**. Si no hay ninguna, empieza de cero.
+
+- Con `AUTO_RESTORE=false` en el `.env` nunca lo hace.
+- No actúa si ya hay datos, ni si hay una restauración pendiente.
+- Si desactivas las copias en el panel, las que ya estén en el grupo siguen ahí y se podrían restaurar. Si no quieres eso, pon también `AUTO_RESTORE=false`.
+- Lo que cambió después de la última copia se pierde: como mucho, el tiempo mínimo que elegiste.
+
 ## Seguridad
 
 - `restore` solo acepta archivos `.tar.gz` con rutas dentro de `data/` y los revisa antes de aplicarlos (sin rutas fuera de `data/`, enlaces ni archivos de tamaño desmedido).
 - La confirmación usa el [bot asistente](asistente.md). Si no está disponible, `.restore` te lo dice y puedes usar `.restore -y`. Si cancelas, o no respondes en 5 minutos, no se restaura nada y se borra el archivo descargado.
 - Tus datos anteriores no se borran: quedan en `data.old-<fecha>` (se conservan los dos últimos).
 - El backup se aplica al reiniciar, no con el userbot corriendo, para no tocar la base mientras está abierta.
+- Las copias automáticas llevan tus ajustes (incluido el token del bot) y los datos de tus contactos. El grupo de logs tiene que ser solo tuyo y de tu bot asistente: no añadas a nadie más.

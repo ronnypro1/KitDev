@@ -161,6 +161,7 @@ DEV_KEY=
 | `SESSION_STRING` | Sí | Sesión generada con `gen_session.py` |
 | `PREFIX` | No | Prefijo de los comandos (por defecto `.`) |
 | `SUDO_PREFIX` | No | Prefijo que usan las personas con [sudo](sudo.md) (por defecto `!`) |
+| `AUTO_RESTORE` | No | Con el disco vacío y `LOG_CHAT_ID` fijo, restaura la última [copia automática](backup.md#copias-automáticas) del grupo de logs (por defecto `true`; `false` la desactiva) |
 | `LOG_CHAT_ID` | No | ID de un grupo propio para los logs. Si lo dejas vacío, KitDev crea uno automáticamente |
 | `BOT_TOKEN` | No | Token de un bot propio. Si lo dejas vacío, KitDev crea el [bot asistente](asistente.md) solo |
 | `DEV_MODE` | No | `true` activa el [modo dev](modo-dev.md). Por defecto está apagado |
