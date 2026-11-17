@@ -211,6 +211,32 @@ Si cierras la terminal, el userbot se detiene. Para dejarlo siempre encendido, m
 
 KitDev corre en Termux. Está probado en una tablet Android (aarch64, Python 3.14). Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/) o desde [GitHub](https://github.com/termux/termux-app/releases): la versión de Google Play puede estar desactualizada.
 
+### Instalador automático (recomendado)
+
+Un solo comando lo hace todo, con un menú de números:
+
+```bash
+wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bash install-termux
+```
+
+El instalador te guía paso a paso, con la misma barra de progreso de la consola de KitDev:
+
+1. Instala los paquetes de Termux y descarga KitDev en `~/KitDev`.
+2. Crea el entorno virtual e instala las dependencias (si `pip` falla, prueba solo lo mínimo).
+3. Te pide el `API_ID` y el `API_HASH` y **genera tu sesión** ahí mismo, sin que copies nada. Si ya tienes una, eliges **Omitir** (se queda la del `.env`) o **pegarla**.
+4. Te pregunta el prefijo, si activas los addons y, si quieres, tu propio bot y grupo de logs.
+5. Te deja iniciar KitDev o dejarlo en segundo plano con `tmux` y `termux-wake-lock`.
+
+Cuando termina, `bash ~/KitDev/install-termux.sh` vuelve a abrir el menú: ahí puedes **generar la sesión**, **configurar el `.env`**, **actualizar** KitDev, iniciarlo o editar el `.env` con `nano`. Lo puedes ejecutar las veces que quieras: no borra nada y, si pulsas Enter, conserva lo que ya tengas en el `.env`.
+
+- Si el repositorio es privado, el instalador te pide un token de GitHub de solo lectura al descargar y al actualizar. No se guarda en ningún archivo.
+- Para otra carpeta o rama: `KITDEV_DIR=~/mi-kitdev KITDEV_BRANCH=dev bash install-termux`.
+- Es solo para Termux: en otros sistemas sigue los pasos de las secciones de arriba.
+
+### A mano
+
+Si prefieres hacerlo tú:
+
 ```bash
 pkg update -y && pkg upgrade -y
 pkg install -y python git clang make nano
