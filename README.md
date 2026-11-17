@@ -80,7 +80,13 @@ python3 -m kitdev
 > [!CAUTION]
 > La `SESSION_STRING` da acceso total a tu cuenta. No la compartas, no la subas a GitHub y genérala solo en tu propio dispositivo, nunca en webs o bots de terceros.
 
-¿Usas Windows, Termux o un VPS? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html). ¿Prefieres Docker? Sigue la [guía de Docker](https://darkangelbots.dev/kitdev/docs/docker.html). ¿Quieres probar Heroku? Mira la [guía de Heroku](https://darkangelbots.dev/kitdev/docs/heroku.html) (ojo: ya no es gratis y su disco se borra al reiniciar).
+¿Usas Termux (Android)? Un solo comando lo instala todo con un menú guiado y genera tu sesión:
+
+```bash
+wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bash install-termux
+```
+
+¿Usas Windows o un VPS? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html). ¿Prefieres Docker? Sigue la [guía de Docker](https://darkangelbots.dev/kitdev/docs/docker.html). ¿Quieres probar Heroku? Mira la [guía de Heroku](https://darkangelbots.dev/kitdev/docs/heroku.html) (ojo: ya no es gratis y su disco se borra al reiniciar).
 
 ## Documentación
 
