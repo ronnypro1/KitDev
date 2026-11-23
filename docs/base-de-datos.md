@@ -19,7 +19,7 @@ KitDev guarda sus datos (usuarios del bot, advertencias, gban, PM Permit, contac
 
 ## Activar MongoDB
 
-1. Instala el cliente de MongoDB en el entorno de KitDev:
+1. El cliente de MongoDB (`pymongo`) ya viene en `requirements.txt`. Si instalaste KitDev a mano sin ese archivo, instálalo en el entorno de KitDev:
 
 ```bash
 pip install pymongo
