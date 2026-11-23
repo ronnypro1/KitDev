@@ -1,9 +1,9 @@
 # kitdev/core/pmpermit.py
 
+import asyncio
 import html
 import logging
 import re
-import sqlite3
 import time
 from pathlib import Path
 
@@ -19,12 +19,11 @@ from pyrogram.types import (
 )
 from pyrogram import filters
 
-from kitdev.core import emoji, settings, state, sudo
+from kitdev.core import emoji, settings, state, store, sudo
 from kitdev.core.assistant import get_assistant, upload_media
 from kitdev.core.errors import report, safe
 from kitdev.core.i18n import t
 from kitdev.core.logs import get_log_chat, send_log
-from kitdev.core.users import DB_FILE
 
 log = logging.getLogger("kitdev")
 
@@ -34,41 +33,15 @@ QUERY = "pmp"  # consulta inline: "pmp <id>"
 
 _ctx = {"userbot": None, "owner_id": None, "username": None}
 PENDING = {}  # id de usuario -> datos para armar el mensaje inline
-_conn = None
+_lock = asyncio.Lock()  # evita que dos mensajes seguidos de una persona se pisen
 
 
 # ---------- base de datos ----------
 
 
-def _db():
-    global _conn
-    if _conn is None:
-        DB_FILE.parent.mkdir(exist_ok=True)
-        _conn = sqlite3.connect(DB_FILE)
-        _conn.execute("PRAGMA journal_mode=WAL")
-        _conn.execute(
-            "CREATE TABLE IF NOT EXISTS pmp ("
-            "user_id INTEGER PRIMARY KEY, "
-            "status TEXT NOT NULL DEFAULT 'pending', "  # pending | approved | rejected
-            "warns INTEGER NOT NULL DEFAULT 0, "
-            "updated_at INTEGER NOT NULL)"
-        )
-        for column in (
-            "manual INTEGER NOT NULL DEFAULT 0",
-            "name TEXT",  # nombre, @usuario y última vez que escribió: para la lista y la caducidad
-            "username TEXT",
-            "seen_at INTEGER",
-        ):
-            try:
-                _conn.execute(f"ALTER TABLE pmp ADD COLUMN {column}")
-            except sqlite3.OperationalError:
-                pass  # la columna ya existe
-        # Quienes ya estaban aceptados antes de existir la caducidad empiezan con el plazo completo desde ahora
-        _conn.execute(
-            "UPDATE pmp SET seen_at = ? WHERE status = 'approved' AND seen_at IS NULL", (int(time.time()),)
-        )
-        _conn.commit()
-    return _conn
+async def load():
+    """Quienes ya estaban aceptados antes de existir la caducidad empiezan con el plazo completo desde ahora."""
+    await store.update("pmp", {"status": "approved", "seen_at": None}, set={"seen_at": int(time.time())})
 
 
 def expire_days():
@@ -84,138 +57,141 @@ def _cutoff():
     return int(time.time()) - days * 86400 if days else None
 
 
-def get(user_id):
+async def get(user_id):
     """Devuelve (estado, avisos enviados) de un usuario. Una aceptación caducada se quita aquí mismo."""
-    db = _db()
-    row = db.execute(
-        "SELECT status, warns, COALESCE(seen_at, updated_at) FROM pmp WHERE user_id = ?", (user_id,)
-    ).fetchone()
+    row = await store.first("pmp", {"user_id": user_id}, fields=["status", "warns", "seen_at", "updated_at"])
     if not row:
         return ("pending", 0)
-    status, warns, seen = row
+    seen = row["seen_at"] if row["seen_at"] is not None else row["updated_at"]
     cutoff = _cutoff()
-    if status == "approved" and cutoff is not None and seen < cutoff:
-        db.execute(
-            "UPDATE pmp SET status = 'pending', warns = 0, manual = 0, updated_at = ? WHERE user_id = ?",
-            (int(time.time()), user_id),
+    if row["status"] == "approved" and cutoff is not None and seen < cutoff:
+        await store.update(
+            "pmp",
+            {"user_id": user_id},
+            set={"status": "pending", "warns": 0, "manual": 0, "updated_at": int(time.time())},
         )
-        db.commit()
         return ("pending", 0)
-    return (status, warns)
+    return (row["status"], row["warns"])
 
 
-def _set(user_id, status, warns, manual=0):
-    db = _db()
-    db.execute(
-        "INSERT INTO pmp (user_id, status, warns, updated_at, manual) VALUES (?, ?, ?, ?, ?) "
-        "ON CONFLICT(user_id) DO UPDATE SET status = excluded.status, warns = excluded.warns, "
-        "updated_at = excluded.updated_at, manual = excluded.manual",  # no toca nombre ni @usuario
-        (user_id, status, warns, int(time.time()), manual),
+async def _set(user_id, status, warns, manual=0):
+    await store.upsert(
+        "pmp",
+        {"user_id": user_id, "status": status, "warns": warns, "updated_at": int(time.time()), "manual": manual},
+        update=["status", "warns", "updated_at", "manual"],  # no toca nombre ni @usuario
     )
-    db.commit()
 
 
-def is_manual(user_id):
+async def is_manual(user_id):
     """True si lo desaprobaste tú: escribirle ya no lo acepta solo, solo .aprobar o el botón."""
-    row = _db().execute("SELECT manual FROM pmp WHERE user_id = ?", (user_id,)).fetchone()
-    return bool(row and row[0])
+    row = await store.first("pmp", {"user_id": user_id}, fields=["manual"])
+    return bool(row and row["manual"])
 
 
-def is_approved(user_id):
-    return get(user_id)[0] == "approved"
+async def is_approved(user_id):
+    return (await get(user_id))[0] == "approved"
 
 
-def approve(user_id, name=None, username=None):
+async def approve(user_id, name=None, username=None):
     """Acepta a alguien. Si se conocen, se guardan su nombre y @usuario (para la lista)."""
-    _set(user_id, "approved", 0)
-    db = _db()
-    db.execute("UPDATE pmp SET seen_at = ? WHERE user_id = ?", (int(time.time()), user_id))
+    await _set(user_id, "approved", 0)
+    fields = {"seen_at": int(time.time())}
     if name or username:
-        db.execute(
-            "UPDATE pmp SET name = COALESCE(?, name), username = ? WHERE user_id = ?",
-            (name or None, username or None, user_id),
-        )
-    db.commit()
+        if name:
+            fields["name"] = name  # sin nombre nuevo se conserva el que había
+        fields["username"] = username or None
+    await store.update("pmp", {"user_id": user_id}, set=fields)
 
 
 _touched = {}
 
 
-def touch(user):
+async def touch(user):
     """Anota que una persona aceptada te escribió (reinicia su caducidad) y refresca su nombre y @usuario."""
     now = time.time()
     if now - _touched.get(user.id, 0) < 600:
         return
     _touched[user.id] = now
     name = " ".join(filter(None, [user.first_name, user.last_name])).strip()
-    db = _db()
-    db.execute(
-        "UPDATE pmp SET seen_at = ?, name = COALESCE(?, name), username = ? WHERE user_id = ? AND status = 'approved'",
-        (int(now), name or None, user.username, user.id),
-    )
-    db.commit()
+    fields = {"seen_at": int(now), "username": user.username}
+    if name:
+        fields["name"] = name
+    await store.update("pmp", {"user_id": user.id, "status": "approved"}, set=fields)
 
 
-def purge_expired():
+async def purge_expired():
     """Quita la aceptación a quienes pasaron el tiempo sin escribirte. Devuelve cuántas quitó."""
     cutoff = _cutoff()
     if cutoff is None:
         return 0
-    db = _db()
-    removed = db.execute(
-        "UPDATE pmp SET status = 'pending', warns = 0, manual = 0, updated_at = ? "
-        "WHERE status = 'approved' AND COALESCE(seen_at, updated_at) < ?",
-        (int(time.time()), cutoff),
-    ).rowcount
-    db.commit()
-    return removed
-
-
-def approved_rows():
-    """[(id, nombre, @usuario, última vez que escribió)] de las personas aceptadas, por nombre."""
-    purge_expired()
-    return _db().execute(
-        "SELECT user_id, name, username, COALESCE(seen_at, updated_at) FROM pmp "
-        "WHERE status = 'approved' ORDER BY LOWER(COALESCE(name, '')), user_id"
-    ).fetchall()
-
-
-def set_info(user_id, name, username):
-    db = _db()
-    db.execute(
-        "UPDATE pmp SET name = COALESCE(?, name), username = COALESCE(?, username) WHERE user_id = ?",
-        (name or None, username or None, user_id),
+    rows = await store.find("pmp", {"status": "approved"}, fields=["user_id", "seen_at", "updated_at"])
+    expired = [
+        r["user_id"] for r in rows if (r["seen_at"] if r["seen_at"] is not None else r["updated_at"]) < cutoff
+    ]
+    if not expired:
+        return 0
+    return await store.update(
+        "pmp",
+        {"user_id": ("in", expired)},
+        set={"status": "pending", "warns": 0, "manual": 0, "updated_at": int(time.time())},
     )
-    db.commit()
 
 
-def disapprove_all():
+def _ascii_lower(text):
+    """Minúsculas solo en A-Z, como LOWER() de SQLite (así el orden no cambia entre bases de datos)."""
+    return "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in text)
+
+
+async def approved_rows():
+    """[(id, nombre, @usuario, última vez que escribió)] de las personas aceptadas, por nombre."""
+    await purge_expired()
+    rows = await store.find(
+        "pmp", {"status": "approved"}, fields=["user_id", "name", "username", "seen_at", "updated_at"]
+    )
+    rows.sort(key=lambda r: (_ascii_lower(r["name"] or ""), r["user_id"]))
+    return [
+        (r["user_id"], r["name"], r["username"], r["seen_at"] if r["seen_at"] is not None else r["updated_at"])
+        for r in rows
+    ]
+
+
+async def set_info(user_id, name, username):
+    fields = {}
+    if name:
+        fields["name"] = name
+    if username:
+        fields["username"] = username
+    if fields:
+        await store.update("pmp", {"user_id": user_id}, set=fields)
+
+
+async def disapprove_all():
     """Quita la aceptación a todas las personas aceptadas (como .desaprobar a cada una). Devuelve cuántas."""
-    purge_expired()
-    db = _db()
-    count = db.execute(
-        "UPDATE pmp SET status = 'pending', warns = 0, manual = 1, updated_at = ? WHERE status = 'approved'",
-        (int(time.time()),),
-    ).rowcount
-    db.commit()
-    return count
+    await purge_expired()
+    return await store.update(
+        "pmp",
+        {"status": "approved"},
+        set={"status": "pending", "warns": 0, "manual": 1, "updated_at": int(time.time())},
+    )
 
 
-def reject(user_id):
-    _set(user_id, "rejected", get(user_id)[1], int(is_manual(user_id)))
+async def reject(user_id):
+    _, warns = await get(user_id)
+    await _set(user_id, "rejected", warns, int(await is_manual(user_id)))
 
 
-def reset(user_id):
+async def reset(user_id):
     """Quita la aprobación: avisos a cero y deja de aceptarse solo al escribirle."""
-    existed = _db().execute("SELECT 1 FROM pmp WHERE user_id = ?", (user_id,)).fetchone()
-    _set(user_id, "pending", 0, manual=1)
-    return existed is not None
+    existed = await store.count("pmp", {"user_id": user_id}) > 0
+    await _set(user_id, "pending", 0, manual=1)
+    return existed
 
 
-def add_warn(user_id):
-    status, warns = get(user_id)
-    _set(user_id, status, warns + 1, int(is_manual(user_id)))
-    return warns + 1
+async def add_warn(user_id):
+    async with _lock:
+        status, warns = await get(user_id)
+        await _set(user_id, status, warns + 1, int(await is_manual(user_id)))
+        return warns + 1
 
 
 # ---------- texto y botones ----------
@@ -393,12 +369,12 @@ async def _on_button(client, callback_query):
     if action == "pv":
         await callback_query.answer(t("pmp.preview_toast"), show_alert=True)
     elif action == "ok":
-        approve(user_id)
+        await approve(user_id)
         await _remember(userbot, user_id)  # para que salga con nombre en la lista
         await _edit(callback_query, t("pmp.accepted"), has_media)
         await callback_query.answer(t("pmp.accepted_toast"))
     elif action == "no":
-        reject(user_id)
+        await reject(user_id)
         await _edit(callback_query, t("pmp.rejected"), has_media)
         await callback_query.answer(t("pmp.rejected_toast"))
     elif action == "block":
@@ -416,12 +392,12 @@ async def _remember(userbot, user_id):
     except Exception:
         return
     name = " ".join(filter(None, [user.first_name, user.last_name])).strip()
-    set_info(user_id, name or None, user.username)
+    await set_info(user_id, name or None, user.username)
 
 
 async def block(userbot, user_id, reason):
     """Bloquea al usuario en Telegram y avisa en el grupo de logs (en español)."""
-    reject(user_id)
+    await reject(user_id)
     await userbot.block_user(user_id)
     await send_log(
         userbot,

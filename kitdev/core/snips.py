@@ -2,38 +2,15 @@
 
 import json
 import re
-import sqlite3
 import time
 
-from kitdev.core.users import DB_FILE
+from kitdev.core import store
 
 NAME = re.compile(r"^[\w-]{1,32}$")
 
 MAX_ALBUM = 10  # Telegram admite hasta 10 archivos por álbum
 # Telegram no deja mezclar grupos en un álbum: fotos+videos juntos, documentos solos y audios solos
 ALBUM_GROUPS = {"photo": "visual", "video": "visual", "document": "document", "audio": "audio"}
-
-_conn = None
-
-
-def _db():
-    global _conn
-    if _conn is None:
-        DB_FILE.parent.mkdir(exist_ok=True)
-        _conn = sqlite3.connect(DB_FILE)
-        _conn.execute("PRAGMA journal_mode=WAL")
-        _conn.execute(
-            "CREATE TABLE IF NOT EXISTS snips ("
-            "name TEXT PRIMARY KEY, "
-            "kind TEXT NOT NULL, "
-            "text TEXT NOT NULL DEFAULT '', "
-            "file_id TEXT, "
-            "created_at INTEGER NOT NULL)"
-        )
-        if "items" not in {row[1] for row in _conn.execute("PRAGMA table_info(snips)")}:
-            _conn.execute("ALTER TABLE snips ADD COLUMN items TEXT")  # álbumes: lista de archivos en JSON
-        _conn.commit()
-    return _conn
 
 
 def clean_name(raw):
@@ -42,29 +19,36 @@ def clean_name(raw):
     return name if NAME.match(name) else None
 
 
-def save(name, kind, text="", file_id=None, items=None):
+async def save(name, kind, text="", file_id=None, items=None):
     """Guarda o reemplaza un snip. Devuelve True si es nuevo, False si lo actualizó.
 
     Un álbum es kind="album" con `items`: [{"kind": "photo", "file_id": "..."}, ...].
     """
-    db = _db()
-    existed = db.execute("SELECT 1 FROM snips WHERE name = ?", (name,)).fetchone() is not None
-    db.execute(
-        "INSERT OR REPLACE INTO snips (name, kind, text, file_id, items, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (name, kind, text, file_id, json.dumps(items) if items else None, int(time.time())),
+    existed = await store.count("snips", {"name": name}) > 0
+    await store.put(
+        "snips",
+        {
+            "name": name,
+            "kind": kind,
+            "text": text,
+            "file_id": file_id,
+            "items": json.dumps(items) if items else None,
+            "created_at": int(time.time()),
+        },
     )
-    db.commit()
     return not existed
 
 
-def get(name):
-    row = _db().execute(
-        "SELECT kind, text, file_id, items FROM snips WHERE name = ?", (name,)
-    ).fetchone()
+async def get(name):
+    row = await store.first("snips", {"name": name}, fields=["kind", "text", "file_id", "items"])
     if not row:
         return None
-    return {"kind": row[0], "text": row[1], "file_id": row[2], "items": json.loads(row[3]) if row[3] else []}
+    return {
+        "kind": row["kind"],
+        "text": row["text"],
+        "file_id": row["file_id"],
+        "items": json.loads(row["items"]) if row["items"] else [],
+    }
 
 
 def compatible(items):
@@ -73,13 +57,13 @@ def compatible(items):
     return None not in groups and len(groups) <= 1
 
 
-def add_items(name, new_items, caption=""):
+async def add_items(name, new_items, caption=""):
     """Agrega archivos a un snip existente. Devuelve (estado, total de archivos).
 
     Estados: ok, missing (no existe), incompatible (tipos que no se pueden juntar) o too_many.
     Un snip de texto pasa a ser el pie de foto del álbum.
     """
-    snip = get(name)
+    snip = await get(name)
     if not snip:
         return "missing", 0
     if snip["kind"] == "album":
@@ -97,20 +81,17 @@ def add_items(name, new_items, caption=""):
         return "incompatible", len(combined)
     text = snip["text"] or caption or ""
     if len(combined) == 1:
-        save(name, combined[0]["kind"], text, combined[0]["file_id"])
+        await save(name, combined[0]["kind"], text, combined[0]["file_id"])
     else:
-        save(name, "album", text, None, combined)
+        await save(name, "album", text, None, combined)
     return "ok", len(combined)
 
 
-def delete(name):
-    db = _db()
-    removed = db.execute("DELETE FROM snips WHERE name = ?", (name,)).rowcount > 0
-    db.commit()
-    return removed
+async def delete(name):
+    return await store.delete("snips", {"name": name}) > 0
 
 
-def all_snips():
+async def all_snips():
     """Lista de (nombre, tipo, nº de archivos) ordenada por nombre."""
-    rows = _db().execute("SELECT name, kind, items FROM snips ORDER BY name").fetchall()
-    return [(name, kind, len(json.loads(items)) if items else 1) for name, kind, items in rows]
+    rows = await store.find("snips", order=[("name", "asc")], fields=["name", "kind", "items"])
+    return [(r["name"], r["kind"], len(json.loads(r["items"])) if r["items"] else 1) for r in rows]

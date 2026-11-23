@@ -37,7 +37,7 @@ async def _grant(client, message, new_level):
     if is_bot:
         await message.edit_text(t("sudo.is_bot"))
         return
-    key, _ = sudo.grant(user_id, new_level, name, username)
+    key, _ = await sudo.grant(user_id, new_level, name, username)
     await message.edit_text(t(key, who=sudo.who(user_id, name)))
 
 
@@ -64,7 +64,7 @@ async def delsudo(client, message):
     user_id, name, _, _ = target
     stored = {row[0]: row[2] for row in sudo.rows()}
     who = sudo.who(user_id, name or stored.get(user_id))
-    if sudo.remove(user_id):
+    if await sudo.remove(user_id):
         await message.edit_text(t("sudo.removed", who=who))
     else:
         await message.edit_text(t("sudo.not_in_list", who=who))

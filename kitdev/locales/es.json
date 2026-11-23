@@ -894,5 +894,7 @@
   "ab.result_sent": "✅ Copia enviada al grupo de logs.",
   "ab.result_empty": "No hay datos que copiar.",
   "ab.result_fail": "⚠️ No se pudo enviar la copia. Mira los logs de KitDev.",
-  "ab.caption": "💾 <b>Copia automática de KitDev</b>\n{marker}\nv{version} · {files} archivos · {size}"
+  "ab.caption": "💾 <b>Copia automática de KitDev</b>\n{marker}\nv{version} · {files} archivos · {size}",
+  "backup.remote": "Tus datos están en MongoDB, no en esta carpeta, así que .backup y .restore no se usan: haz las copias con las de Atlas o con mongodump. Los archivos de data/ (addons y media) se pueden copiar a mano.",
+  "ab.remote": "💾 <b>Copias automáticas</b>\n\nNo hacen falta: tus datos están en MongoDB, no en esta carpeta, y se conservan aunque se reinicie el servidor. Para copias de seguridad usa las de Atlas o mongodump."
 }

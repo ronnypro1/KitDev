@@ -434,14 +434,14 @@ async def warn(client, message):
     reason = " ".join(rest)[:MAX_REASON]
     chat_id = message.chat.id
     limit = settings.get("warn_limit")
-    total = warns.count(chat_id, user.id) + 1
+    total = await warns.count(chat_id, user.id) + 1
     if total >= limit:
         mode = settings.get("warn_mode")
         if await _punish(client, message, user, mode):
-            warns.reset(chat_id, user.id)
+            await warns.reset(chat_id, user.id)
             await message.edit_text(t(f"admin.limit_{mode}", user=_mention(user), limit=limit))
         return
-    warns.add(chat_id, user.id, reason)
+    await warns.add(chat_id, user.id, reason)
     await message.edit_text(
         t("admin.warned", user=_mention(user), count=total, limit=limit, reason=_reason(reason))
     )
@@ -454,7 +454,7 @@ async def unwarn(client, message):
     user, _ = await _resolve(client, message)
     if user is None:
         return
-    left = warns.remove_last(message.chat.id, user.id)
+    left = await warns.remove_last(message.chat.id, user.id)
     if left is None:
         await message.edit_text(t("admin.no_warns", user=_mention(user)))
         return
@@ -470,7 +470,7 @@ async def warns_cmd(client, message):
     user, _ = await _resolve(client, message)
     if user is None:
         return
-    reasons = warns.reasons(message.chat.id, user.id)
+    reasons = await warns.reasons(message.chat.id, user.id)
     if not reasons:
         await message.edit_text(t("admin.no_warns", user=_mention(user)))
         return
@@ -487,7 +487,7 @@ async def resetwarns(client, message):
     user, _ = await _resolve(client, message)
     if user is None:
         return
-    warns.reset(message.chat.id, user.id)
+    await warns.reset(message.chat.id, user.id)
     await message.edit_text(t("admin.warns_reset", user=_mention(user)))
 
 

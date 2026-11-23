@@ -41,11 +41,11 @@ async def run(bot, from_chat_id, message_id, on_progress):
     """
     global _stop
     _stop = False
-    total = users.count()
+    total = await users.count()
     sent = blocked = failed = 0
     last_update = time.time()
 
-    for user_id in users.iter_ids():
+    async for user_id in users.iter_ids():
         if _stop:
             break
         try:
@@ -53,7 +53,7 @@ async def run(bot, from_chat_id, message_id, on_progress):
             sent += 1
         except RPCError as e:
             if getattr(e, "ID", "") in UNREACHABLE:
-                users.mark_blocked(user_id)
+                await users.mark_blocked(user_id)
                 blocked += 1
             else:
                 failed += 1

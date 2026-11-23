@@ -34,8 +34,18 @@ def _describe(me):
     return f"{name} ({username}, id {me.id})"
 
 
+async def load_data():
+    """Abre la base de datos y carga lo que se consulta de memoria (listas pequeñas y el estado AFK)."""
+    from kitdev.core import afk, gban, pmpermit, store, sudo, users
+
+    await store.init()
+    for load in (sudo.load, gban.load, afk.load, users.load, pmpermit.load):
+        await load()
+
+
 class KitClient(Client):
     async def start(self, *args, **kwargs):
+        await load_data()  # antes de recibir nada: las listas (sudo, gban...) deben estar cargadas
         await super().start(*args, **kwargs)
         me = await self.get_me()
         log.info("KitDev v%s iniciado como %s", __version__, _describe(me))
@@ -90,6 +100,9 @@ class KitClient(Client):
         autobackup.stop_auto()
         log.info("Deteniendo KitDev...")
         await safe_call("copia final", autobackup.on_stop(self))
+        from kitdev.core import state
+
+        state.flush()  # con MongoDB, los últimos ajustes cambiados
         await send_log(self, "🛑 **KitDev detenido**")
         await safe_call("detener el asistente", stop_bot())
         return await super().stop(*args, **kwargs)

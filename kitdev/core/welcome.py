@@ -423,7 +423,7 @@ async def _stats_text():
         phone=phone,
         premium=t("yes") if me.is_premium else t("no"),
         uptime=_uptime(),
-        users=users.count(),
+        users=await users.count(),
         commands=len(HELP),
         version=__version__,
     )
@@ -573,8 +573,8 @@ async def _send_welcome(message, user):
 async def _on_start(client, message):
     if not _is_admin(message.from_user):
         user = message.from_user
-        if user and not users.is_banned(user.id):
-            users.add(user)
+        if user and not await users.is_banned(user.id):
+            await users.add(user)
             await contacts.capture(client, user, "bot")
             await _send_welcome(message, user)
         return
@@ -1564,7 +1564,7 @@ async def _ask_broadcast(callback_query):
     if _ctx["running"]:
         await callback_query.answer(t("bc.running"), show_alert=True)
         return
-    total = users.count()
+    total = await users.count()
     if total == 0:
         await callback_query.answer(t("bc.no_users"), show_alert=True)
         return
@@ -1579,7 +1579,7 @@ async def _ask_broadcast(callback_query):
 async def _confirm_broadcast(message):
     _ctx.update(mode=None, until=0, bc_msg=message.id)
     await message.reply_text(
-        t("bc.confirm", total=users.count()),
+        t("bc.confirm", total=await users.count()),
         reply_markup=InlineKeyboardMarkup(
             [[_btn(t("bc.send_btn"), "bc:go"), _btn(t("cancel"), "bc:cancel")]]
         ),
@@ -1697,8 +1697,8 @@ async def _pm_destination():
 
 async def _ban_spam(message, user, code, text):
     """Bloquea a quien escribe en un alfabeto prohibido, le explica el motivo y avisa en el log."""
-    users.add(user)
-    users.set_banned(user.id, True)
+    await users.add(user)
+    await users.set_banned(user.id, True)
     label = antispam.label(code)  # el log al grupo se queda en español
     try:
         await message.reply_text(await _render_spam(user, _script(code)))
@@ -1720,7 +1720,7 @@ async def _ban_spam(message, user, code, text):
 async def _on_guest(client, message):
     """Mensaje de alguien que no es el dueño: antispam y, si pasa, se reenvía al dueño."""
     user = message.from_user
-    if user.is_bot or message.outgoing or users.is_banned(user.id):
+    if user.is_bot or message.outgoing or await users.is_banned(user.id):
         return
     if settings.get("spam_enabled"):
         text = message.text or message.caption or ""
@@ -1746,7 +1746,7 @@ async def _on_guest(client, message):
             t("pm.flood_alert", name=name, id=user.id),
         )
         return
-    users.add(user)
+    await users.add(user)
     try:
         result = await retry_flood(
             bot_api,
@@ -1760,7 +1760,7 @@ async def _on_guest(client, message):
         report(e, "reenvío al dueño", notify=True)
         await message.reply_text(t("guest.send_failed"))
         return
-    users.link_pm(destination, result["result"]["message_id"], user.id)
+    await users.link_pm(destination, result["result"]["message_id"], user.id)
     await message.reply_text(await _notice(user, "pm_sent_text"))
 
 
@@ -1770,7 +1770,7 @@ async def _is_pm_reply(_, __, message):
         return (
             reply is not None
             and _is_owner(message.from_user)
-            and users.find_pm(message.chat.id, reply.id) is not None
+            and await users.find_pm(message.chat.id, reply.id) is not None
         )
     except Exception as e:
         report(e, "filtro de respuestas", notify=False)
@@ -1780,11 +1780,11 @@ async def _is_pm_reply(_, __, message):
 @safe("respuesta al usuario", reply="reply")
 async def _on_pm_reply(client, message):
     """El dueño responde a un mensaje reenviado: se entrega a quien lo escribió."""
-    user_id = users.find_pm(message.chat.id, message.reply_to_message.id)
+    user_id = await users.find_pm(message.chat.id, message.reply_to_message.id)
     command = (message.text or "").strip().lower()
     if command in ("/ban", "/unban"):
         banned = command == "/ban"
-        users.set_banned(user_id, banned)
+        await users.set_banned(user_id, banned)
         await message.reply_text(t("pm.banned") if banned else t("pm.unbanned"))
         return
     token, _ = await get_assistant(_ctx["userbot"])
@@ -1799,7 +1799,7 @@ async def _on_pm_reply(client, message):
         )
     except urllib.error.HTTPError as e:
         if e.code == 403:
-            users.mark_blocked(user_id)
+            await users.mark_blocked(user_id)
         report(e, "entrega de tu respuesta", notify=False)
         await message.reply_text(t("pm.deliver_failed", error=html.escape(explain_user(e))))
         return
@@ -1813,10 +1813,10 @@ async def _on_unban(client, message):
         await message.reply_text(t("unban.usage"))
         return
     user_id = int(parts[1])
-    if not users.is_banned(user_id):
+    if not await users.is_banned(user_id):
         await message.reply_text(t("unban.not_banned", id=user_id))
         return
-    users.set_banned(user_id, False)
+    await users.set_banned(user_id, False)
     await message.reply_text(t("unban.done", id=user_id))
 
 def register(bot, userbot, owner_id, username):

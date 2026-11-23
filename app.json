@@ -35,6 +35,10 @@
       "value": "!",
       "required": false
     },
+    "DATABASE_URL": {
+      "description": "URI de MongoDB (Atlas gratis, por ejemplo). Recomendado en Heroku: así tus datos y ajustes no se pierden al reiniciar. Vacía = SQLite en el disco, que se borra al reiniciar",
+      "required": false
+    },
     "AUTO_RESTORE": {
       "description": "true restaura solo la última copia automática del grupo de logs cuando el disco está vacío (cada reinicio en Heroku)",
       "value": "true",

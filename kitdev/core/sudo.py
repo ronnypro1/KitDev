@@ -16,19 +16,16 @@ permisos de admin en cada grupo: por eso la lista ALLOWED es corta.
 import html
 import logging
 import re
-import sqlite3
 import time
-from pathlib import Path
 
 from pyrogram import filters
 
 from kitdev.config import SUDO_PREFIX
-from kitdev.core import decorators
+from kitdev.core import decorators, store
 from kitdev.core.i18n import t
 
 log = logging.getLogger("kitdev")
 
-DB_FILE = Path("data/kitdev.sqlite3")
 SUDO, FULL = "sudo", "full"
 
 # Comandos que un sudo normal puede usar: consultas y moderación de grupos.
@@ -44,35 +41,20 @@ ALLOWED = frozenset(
 # Comandos que ni un fullsudo puede usar: así uno comprometido no crea más sudos ni te quita de en medio.
 OWNER_ONLY = frozenset({"addsudo", "delsudo", "fullsudo"})
 
-_conn = None
-_cache = None  # {id: nivel}; la base solo la toca este proceso
+_rows = {}  # user_id -> (user_id, nivel, nombre, @usuario, fecha): la lista, en memoria
 
 
-def _db():
-    global _conn
-    if _conn is None:
-        DB_FILE.parent.mkdir(exist_ok=True)
-        _conn = sqlite3.connect(DB_FILE)
-        _conn.execute("PRAGMA journal_mode=WAL")
-        _conn.execute(
-            "CREATE TABLE IF NOT EXISTS sudo ("
-            "user_id INTEGER PRIMARY KEY, level TEXT NOT NULL, "
-            "name TEXT, username TEXT, added_at INTEGER NOT NULL)"
-        )
-        _conn.commit()
-    return _conn
-
-
-def _levels():
-    global _cache
-    if _cache is None:
-        _cache = {row[0]: row[1] for row in _db().execute("SELECT user_id, level FROM sudo")}
-    return _cache
+async def load():
+    """Lee la lista de la base (al arrancar). Después se consulta de memoria, al instante."""
+    global _rows
+    rows = await store.find("sudo")
+    _rows = {r["user_id"]: (r["user_id"], r["level"], r["name"], r["username"], r["added_at"]) for r in rows}
 
 
 def level(user_id):
     """Nivel de una persona: "sudo", "full" o None."""
-    return _levels().get(user_id)
+    row = _rows.get(user_id)
+    return row[1] if row else None
 
 
 def is_full(user_id):
@@ -86,54 +68,59 @@ def allowed(user_level, name):
     return user_level == FULL or name in ALLOWED
 
 
-def add(user_id, user_level, name=None, username=None):
+async def add(user_id, user_level, name=None, username=None):
     """Guarda o cambia el nivel. Devuelve el nivel anterior (o None si es nueva)."""
-    previous = level(user_id)
-    db = _db()
-    db.execute(
-        "INSERT INTO sudo (user_id, level, name, username, added_at) VALUES (?, ?, ?, ?, ?) "
-        "ON CONFLICT(user_id) DO UPDATE SET level=excluded.level, "
-        "name=COALESCE(excluded.name, name), username=COALESCE(excluded.username, username)",
-        (user_id, user_level, name, username, int(time.time())),
+    old = _rows.get(user_id)
+    previous = old[1] if old else None
+    row = (
+        user_id,
+        user_level,
+        name if name is not None else (old[2] if old else None),
+        username if username is not None else (old[3] if old else None),
+        old[4] if old else int(time.time()),
     )
-    db.commit()
-    _levels()[user_id] = user_level
+    await store.put(
+        "sudo", {"user_id": row[0], "level": row[1], "name": row[2], "username": row[3], "added_at": row[4]}
+    )
+    _rows[user_id] = row
     return previous
 
 
-def remove(user_id):
+async def remove(user_id):
     """Quita a alguien. Devuelve True si estaba."""
-    db = _db()
-    cursor = db.execute("DELETE FROM sudo WHERE user_id = ?", (user_id,))
-    db.commit()
-    _levels().pop(user_id, None)
-    return cursor.rowcount > 0
+    removed = await store.delete("sudo", {"user_id": user_id})
+    _rows.pop(user_id, None)
+    return removed > 0
 
 
-def set_info(user_id, name, username):
+async def set_info(user_id, name, username):
     """Actualiza el nombre y el @usuario que se muestran en la lista."""
-    db = _db()
-    db.execute("UPDATE sudo SET name = ?, username = ? WHERE user_id = ?", (name, username, user_id))
-    db.commit()
+    await store.update("sudo", {"user_id": user_id}, set={"name": name, "username": username})
+    old = _rows.get(user_id)
+    if old:
+        _rows[user_id] = (old[0], old[1], name, username, old[4])
 
 
 def rows():
     """[(id, nivel, nombre, @usuario, fecha)] por orden de alta."""
-    return _db().execute("SELECT user_id, level, name, username, added_at FROM sudo ORDER BY added_at, user_id").fetchall()
+    return sorted(_rows.values(), key=lambda row: (row[4], row[0]))
 
 
 def find_by_username(username):
     """ID de un sudo guardado con ese @usuario (para quitarlo aunque Telegram ya no lo resuelva)."""
-    row = _db().execute("SELECT user_id FROM sudo WHERE lower(username) = lower(?)", (username.lstrip("@"),)).fetchone()
-    return row[0] if row else None
+    wanted = username.lstrip("@").lower()
+    for user_id, _, _, stored, _ in _rows.values():
+        if stored and stored.lower() == wanted:
+            return user_id
+    return None
 
 
-def grant(user_id, new_level, name=None, username=None):
+async def grant(user_id, new_level, name=None, username=None):
     """Da o cambia el nivel. Devuelve (clave del texto de respuesta, nivel anterior)."""
     previous = level(user_id)
     if previous == new_level:
         return ("sudo.already_full" if new_level == FULL else "sudo.already_sudo"), previous
-    add(user_id, new_level, name, username)
+    await add(user_id, new_level, name, username)
     if previous is None:
         return ("sudo.added_full" if new_level == FULL else "sudo.added"), previous
     return ("sudo.changed_full" if new_level == FULL else "sudo.changed_sudo"), previous
@@ -188,7 +175,7 @@ async def refresh(client, current):
     except Exception:
         return current  # alguno no se resuelve: se muestra lo guardado
     for user in users if isinstance(users, list) else [users]:
-        set_info(user.id, full_name(user), getattr(user, "username", None))
+        await set_info(user.id, full_name(user), getattr(user, "username", None))
     return rows()
 
 
