@@ -61,7 +61,7 @@ async def _send_direct(client, chat_id, user_id, info, warns, limit):
 
 async def _warn(client, message, user):
     limit = int(settings.get("pmp_limit"))
-    warns = pmpermit.get(user.id)[1]
+    warns = (await pmpermit.get(user.id))[1]
     if warns >= limit:
         old = _notice_id.pop(user.id, None)
         _sent_at[message.chat.id] = time.time()
@@ -74,7 +74,7 @@ async def _warn(client, message, user):
             report(e, "aviso de bloqueo de PM Permit", notify=False)
         await pmpermit.block(client, user.id, f"superó los {limit} avisos sin ser aceptado")
         return
-    warns = pmpermit.add_warn(user.id)
+    warns = await pmpermit.add_warn(user.id)
     info = {
         "first_name": user.first_name,
         "warns": warns,
@@ -116,16 +116,16 @@ async def _on_incoming(client, message):
     user = message.from_user
     if user is None or user.is_bot or user.is_self or getattr(user, "is_support", False):
         return
-    status = pmpermit.get(user.id)[0]  # aquí también se quita una aceptación caducada
+    status = (await pmpermit.get(user.id))[0]  # aquí también se quita una aceptación caducada
     if status == "approved":
-        pmpermit.touch(user)  # te escribió: su caducidad vuelve a empezar (aunque PM Permit esté apagado)
+        await pmpermit.touch(user)  # te escribió: su caducidad vuelve a empezar (aunque PM Permit esté apagado)
     if not settings.get("pmp_enabled") or status != "pending":
         return  # aceptado (pasa) o rechazado (se ignora en silencio)
     lock = _locks.setdefault(user.id, asyncio.Lock())
     async with lock:
         if time.time() - _last.get(user.id, 0) < COOLDOWN:
             return
-        if pmpermit.get(user.id)[0] != "pending":
+        if (await pmpermit.get(user.id))[0] != "pending":
             return
         _last[user.id] = time.time()
         await _warn(client, message, user)
@@ -147,10 +147,10 @@ async def _on_outgoing(client, message):
     chat = message.chat
     if chat is None or (message.from_user and chat.id == message.from_user.id):
         return  # mensajes guardados
-    if (message.text or "").startswith(PREFIX) or pmpermit.is_manual(chat.id):
+    if (message.text or "").startswith(PREFIX) or await pmpermit.is_manual(chat.id):
         return  # un comando no cuenta, ni si lo desaprobaste tú (solo .aprobar o el botón)
-    if pmpermit.get(chat.id)[0] != "approved":
-        pmpermit.approve(chat.id, *_info(chat))
+    if (await pmpermit.get(chat.id))[0] != "approved":
+        await pmpermit.approve(chat.id, *_info(chat))
 
 
 def _info(entity):
@@ -197,7 +197,7 @@ async def _approve(client, message):
     if target is None:
         await message.edit_text(t("pmp.cmd_usage"))
         return
-    pmpermit.approve(*target)
+    await pmpermit.approve(*target)
     await message.edit_text(t("pmp.cmd_approved_who", who=_who(*target)))
 
 
@@ -207,7 +207,7 @@ async def _disapprove(client, message):
         await message.edit_text(t("pmp.cmd_usage"))
         return
     user_id = target[0]
-    pmpermit.reset(user_id)
+    await pmpermit.reset(user_id)
     _notice_id.pop(user_id, None)
     _last.pop(user_id, None)
     await message.edit_text(t("pmp.cmd_disapproved_who", who=_who(*target)))
@@ -228,8 +228,8 @@ async def _fill_missing(client, rows):
                 except Exception:
                     pass
         for user in users if isinstance(users, list) else [users]:
-            pmpermit.set_info(user.id, *_info(user))
-    return pmpermit.approved_rows() if missing else rows
+            await pmpermit.set_info(user.id, *_info(user))
+    return await pmpermit.approved_rows() if missing else rows
 
 
 def _table_html(rows):
@@ -254,7 +254,7 @@ def _plain_lines(rows):
 
 
 async def _list(client, message):
-    rows = await _fill_missing(client, pmpermit.approved_rows())
+    rows = await _fill_missing(client, await pmpermit.approved_rows())
     if not rows:
         await message.edit_text(t("pmp.list_empty"))
         return
@@ -275,13 +275,13 @@ async def _list(client, message):
 
 
 async def _disapprove_all(client, message):
-    count = len(pmpermit.approved_rows())
+    count = len(await pmpermit.approved_rows())
     if not count:
         await message.edit_text(t("pmp.list_empty"))
         return
 
     async def run(update):
-        removed = pmpermit.disapprove_all()
+        removed = await pmpermit.disapprove_all()
         _notice_id.clear()
         _last.clear()
         return t("pmp.all_done", count=removed)

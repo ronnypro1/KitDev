@@ -894,5 +894,7 @@
   "ab.result_sent": "✅ Backup sent to the logs group.",
   "ab.result_empty": "There is no data to back up.",
   "ab.result_fail": "⚠️ The backup could not be sent. Check KitDev's logs.",
-  "ab.caption": "💾 <b>KitDev automatic backup</b>\n{marker}\nv{version} · {files} files · {size}"
+  "ab.caption": "💾 <b>KitDev automatic backup</b>\n{marker}\nv{version} · {files} files · {size}",
+  "backup.remote": "Your data is in MongoDB, not in this folder, so .backup and .restore aren't used: make backups with Atlas or mongodump. The files in data/ (addons and media) can be copied by hand.",
+  "ab.remote": "💾 <b>Automatic backups</b>\n\nThey aren't needed: your data is in MongoDB, not in this folder, and it survives a server restart. For backups use Atlas's or mongodump."
 }

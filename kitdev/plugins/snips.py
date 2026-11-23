@@ -94,7 +94,7 @@ async def snip_cmd(client, message):
             if not snips.compatible(items):
                 await message.edit_text(t("snips.add_incompatible"))
                 return
-            is_new = snips.save(name, "album", caption, None, items)
+            is_new = await snips.save(name, "album", caption, None, items)
             key = "snips.saved" if is_new else "snips.updated"
             await message.edit_text(t(key, name=name, kind=_label("album", len(items))))
             return
@@ -108,7 +108,7 @@ async def snip_cmd(client, message):
             await message.edit_text(t("snips.usage", prefix=PREFIX))
             return
         data = ("text", parts[2], None)
-    is_new = snips.save(name, *data)
+    is_new = await snips.save(name, *data)
     key = "snips.saved" if is_new else "snips.updated"
     await message.edit_text(t(key, name=name, kind=_label(data[0])))
 
@@ -126,7 +126,7 @@ async def snipadd_cmd(client, message):
         await message.edit_text(t("snips.add_unsupported"))
         return
     items, caption = found
-    status, total = snips.add_items(name, items, caption)
+    status, total = await snips.add_items(name, items, caption)
     if status == "ok":
         await message.edit_text(t("snips.added", name=name, count=total))
     elif status == "missing":
@@ -139,7 +139,7 @@ async def snipadd_cmd(client, message):
 
 @cmd("snips", "Lista los snips guardados")
 async def snips_cmd(client, message):
-    items = snips.all_snips()
+    items = await snips.all_snips()
     if not items:
         await message.edit_text(t("snips.empty", prefix=PREFIX))
         return
@@ -161,7 +161,7 @@ async def delsnip_cmd(client, message):
     if not name:
         await message.edit_text(t("snips.del_usage", prefix=PREFIX))
         return
-    if snips.delete(name):
+    if await snips.delete(name):
         await message.edit_text(t("snips.deleted", name=name))
     else:
         await message.edit_text(t("snips.not_found", name=name))
@@ -170,7 +170,7 @@ async def delsnip_cmd(client, message):
 async def send_snip(client, message):
     """Con $nombre envía el snip y borra tu mensaje. Si el snip no existe, no toca nada."""
     found = re.match(TRIGGER, (message.text or "").strip())
-    snip = snips.get(snips.clean_name(found.group(1))) if found else None
+    snip = await snips.get(snips.clean_name(found.group(1))) if found else None
     if not snip:
         return
     options = {}

@@ -713,7 +713,7 @@ async def _answer_whisper(inline_query, target, text):
         )
         await inline_query.answer([result], cache_time=0, is_personal=True)
         return
-    token = whisper.create(target, text)
+    token = await whisper.create(target, text)
     body, markup = t("whisper.message", target=_target_html(target)), _whisper_markup(token)
     title, description = t("whisper.title", target=plain), t("whisper.desc", target=plain)
     if HELP_RICH and _rich_ok:
@@ -743,7 +743,7 @@ async def _answer_whisper(inline_query, target, text):
 @safe("mensaje secreto", reply="alert")
 async def _on_whisper(client, callback_query):
     _, action, token = callback_query.data.split(":", 2)
-    row = whisper.get(token)
+    row = await whisper.get(token)
     if not row:
         await callback_query.answer(t("whisper.gone"), show_alert=True)
         return
@@ -754,7 +754,7 @@ async def _on_whisper(client, callback_query):
         if not is_owner:
             await callback_query.answer(t("help.not_yours"), show_alert=True)
             return
-        whisper.delete(token)
+        await whisper.delete(token)
         await callback_query.answer()
         await _edit_any(callback_query, t("whisper.deleted"), None)
         return
@@ -762,7 +762,7 @@ async def _on_whisper(client, callback_query):
         await callback_query.answer(t("whisper.not_for_you"), show_alert=True)
         return
     await callback_query.answer(text, show_alert=True)  # la ventana emergente: solo la ve quien pulsó
-    if not is_owner and whisper.mark_read(token):
+    if not is_owner and await whisper.mark_read(token):
         body = t("whisper.message", target=_target_html(target)) + "\n" + t("whisper.read", target=_target_html(target))
         await _edit_any(callback_query, body, _whisper_markup(token))
 

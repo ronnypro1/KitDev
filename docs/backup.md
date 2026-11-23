@@ -15,6 +15,9 @@ Todo lo que hay en la carpeta `data/`: ajustes e idioma, base de datos (usuarios
 
 **No incluye el `.env`**: ahí está tu sesión y es mejor no enviarla por Telegram. Tampoco incluye `data/cache/` (la animación del mensaje de despliegue), que se regenera sola.
 
+> [!NOTE]
+> Si usas [MongoDB](base-de-datos.md) en vez de SQLite, tus datos no están en `data/`: `.backup`, `.restore` y las copias automáticas no se usan. Haz las copias con las de Atlas o con `mongodump`.
+
 ## Mudarte paso a paso
 
 1. En el userbot viejo: `.backup`. Te llega el archivo a Mensajes guardados.

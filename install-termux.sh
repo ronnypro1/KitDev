@@ -187,6 +187,7 @@ valid_api_hash() { [[ "$1" =~ ^[0-9a-fA-F]{32}$ ]]; }
 valid_session() { [[ "$1" =~ ^[A-Za-z0-9_-]+=*$ ]] && [ "${#1}" -ge 200 ]; }
 valid_token() { [[ "$1" =~ ^[0-9]{6,}:[A-Za-z0-9_-]{30,}$ ]]; }
 valid_chat() { [[ "$1" =~ ^-?[0-9]+$ ]]; }
+valid_mongo_url() { [[ "$1" =~ ^mongodb(\+srv)?://[^[:space:]]+$ ]]; }
 valid_prefix() { [ -n "$1" ] && [ "${#1}" -le 3 ] && [[ ! "$1" =~ [[:space:]] ]]; }
 
 # ask_valid "Texto" función_de_validación "mensaje de error" [defecto] [secreto]  →  $REPLY
@@ -411,6 +412,30 @@ session_step() {
   done
 }
 
+# Base de datos: SQLite (por defecto, sin configurar nada) o MongoDB con una URI (Atlas o local)
+configure_database() {
+  local current
+  current=$(env_get DATABASE_URL)
+  menu "Base de datos" "SQLite (recomendada: no hay nada que configurar)" "MongoDB (Atlas o local, con una URI)"
+  if [ "$CHOICE" = 2 ]; then
+    info "  Pega la URI de MongoDB, por ejemplo: mongodb+srv://usuario:clave@cluster0.xxxxx.mongodb.net/kitdev"
+    info "  Cómo conseguirla en Atlas (gratis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html"
+    ask_valid "DATABASE_URL" valid_mongo_url "Debe empezar por mongodb:// o mongodb+srv://" "" secret
+    env_set DATABASE_URL "$REPLY"
+    run "Instalando el cliente de MongoDB (pymongo)" "$DIR/venv/bin/python" -m pip install pymongo \
+      || warn "No se instaló pymongo y sin él KitDev no arranca con MongoDB. Prueba: $DIR/venv/bin/python -m pip install pymongo"
+    if [ -f "$DIR/data/kitdev.sqlite3" ] || [ -f "$DIR/data/state.json" ]; then
+      if confirm "Encontré datos de SQLite en $DIR/data. ¿Pasarlos a MongoDB ahora?" s; then
+        (cd "$DIR" && "$DIR/venv/bin/python" -m kitdev.migrate) \
+          || warn "La migración no terminó. Puedes repetirla con: cd $DIR && venv/bin/python -m kitdev.migrate"
+      fi
+    fi
+  elif [ -n "$current" ]; then
+    env_set DATABASE_URL ""
+    ok "Base de datos: SQLite (quité la URI de MongoDB del .env)"
+  fi
+}
+
 configure_extras() {
   local cur
   echo
@@ -427,6 +452,7 @@ configure_extras() {
     ask_valid "LOG_CHAT_ID (el número del grupo, empieza por -100)" valid_chat "Debe ser un número entero, por ejemplo -1001234567890." ""
     env_set LOG_CHAT_ID "$REPLY"
   fi
+  configure_database
   ok "Configuración guardada en $ENV_FILE"
 }
 

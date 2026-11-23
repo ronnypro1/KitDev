@@ -10,7 +10,6 @@ cuando alguien de la lista aparece (entra o escribe).
 
 import asyncio
 import logging
-import sqlite3
 import time
 
 from pyrogram import enums
@@ -24,8 +23,8 @@ from pyrogram.errors import (
     UserCreator,
 )
 
+from kitdev.core import store
 from kitdev.core.errors import report, retry_flood
-from kitdev.core.users import DB_FILE
 
 log = logging.getLogger("kitdev")
 
@@ -35,80 +34,66 @@ FIRST_DELAY = 60  # espera tras arrancar antes de la primera revisión
 GROUPS_TTL = 30 * 60  # cuánto se recuerda en qué grupos eres admin
 PAUSE = 0.5  # segundos entre acciones, para no saturar a Telegram
 
-_conn = None
-_ids = None
+_rows = {}  # user_id -> (nombre, motivo, fecha): la lista, en memoria
+_ids = set()
+_loaded = False
 _groups = []  # [(chat_id, título)] donde puedes banear
 _groups_at = 0.0
 _task = None
 _lock = None
 
 
-# ---------- lista (SQLite) ----------
+# ---------- lista (base de datos; se lee al arrancar y se consulta de memoria) ----------
 
 
-def _db():
-    global _conn
-    if _conn is None:
-        DB_FILE.parent.mkdir(exist_ok=True)
-        _conn = sqlite3.connect(DB_FILE)
-        _conn.execute("PRAGMA journal_mode=WAL")
-        _conn.execute(
-            "CREATE TABLE IF NOT EXISTS gbans ("
-            "user_id INTEGER PRIMARY KEY, "
-            "name TEXT NOT NULL DEFAULT '', "
-            "reason TEXT NOT NULL DEFAULT '', "
-            "created_at INTEGER NOT NULL)"
-        )
-        _conn.commit()
-    return _conn
+async def load():
+    """Lee la lista de la base (al arrancar). Después se consulta de memoria, al instante."""
+    global _rows, _ids, _loaded
+    rows = await store.find("gbans")
+    _rows = {r["user_id"]: (r["name"], r["reason"], r["created_at"]) for r in rows}
+    _ids = set(_rows)
+    _loaded = True
 
 
 def ids():
     """IDs de todos los usuarios en la lista (en memoria, para comprobarlos al instante)."""
-    global _ids
-    if _ids is None:
-        _ids = {row[0] for row in _db().execute("SELECT user_id FROM gbans")}
     return _ids
 
 
 def is_gbanned(user_id):
-    return user_id in ids()
+    return user_id in _ids
 
 
-def add(user_id, name="", reason=""):
+async def add(user_id, name="", reason=""):
     """Agrega o actualiza a un usuario. Devuelve True si ya estaba en la lista."""
-    db = _db()
     existed = is_gbanned(user_id)
-    db.execute(
-        "INSERT INTO gbans (user_id, name, reason, created_at) VALUES (?, ?, ?, ?) "
-        "ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, reason = excluded.reason",
-        (user_id, name, reason, int(time.time())),
+    now = int(time.time())
+    await store.upsert(
+        "gbans", {"user_id": user_id, "name": name, "reason": reason, "created_at": now}, update=["name", "reason"]
     )
-    db.commit()
-    ids().add(user_id)
+    _rows[user_id] = (name, reason, _rows[user_id][2] if existed else now)
+    _ids.add(user_id)
     return existed
 
 
-def remove(user_id):
+async def remove(user_id):
     """Quita a un usuario de la lista. Devuelve True si estaba."""
-    db = _db()
-    removed = db.execute("DELETE FROM gbans WHERE user_id = ?", (user_id,)).rowcount
-    db.commit()
-    ids().discard(user_id)
+    removed = await store.delete("gbans", {"user_id": user_id})
+    _rows.pop(user_id, None)
+    _ids.discard(user_id)
     return removed > 0
 
 
 def get(user_id):
     """(nombre, motivo) de alguien de la lista, o None."""
-    row = _db().execute("SELECT name, reason FROM gbans WHERE user_id = ?", (user_id,)).fetchone()
-    return row
+    row = _rows.get(user_id)
+    return (row[0], row[1]) if row else None
 
 
 def all_rows():
     """[(user_id, nombre, motivo, fecha)] del más reciente al más antiguo."""
-    return _db().execute(
-        "SELECT user_id, name, reason, created_at FROM gbans ORDER BY created_at DESC"
-    ).fetchall()
+    rows = [(uid, name, reason, created) for uid, (name, reason, created) in _rows.items()]
+    return sorted(rows, key=lambda row: row[3], reverse=True)
 
 
 # ---------- grupos y baneos ----------

@@ -74,7 +74,7 @@ async def _progress(message, text):
 
 async def _apply(client, user, reason, update):
     """Banea de verdad: guarda en la lista y banea en todos los grupos. Devuelve el texto final."""
-    gban.add(user.id, _name(user), reason)
+    await gban.add(user.id, _name(user), reason)
     mention = _mention(user.id, _name(user))
     groups = await gban.admin_groups(client, force=True)
     if not groups:
@@ -141,7 +141,7 @@ async def ungban_cmd(client, message):
     if user is None:
         return
     mention = _mention(user.id, _name(user))
-    if not gban.remove(user.id):
+    if not await gban.remove(user.id):
         await message.edit_text(t("gban.not_listed", user=mention))
         return
     groups = await gban.admin_groups(client, force=True)

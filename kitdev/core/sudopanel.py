@@ -168,14 +168,14 @@ async def handle(callback_query, args, *, edit, wait_for):
         else:
             if row is not None and name is None:
                 name, username = row[2], row[3]
-            sudo.grant(user_id, sudo.FULL, name, username)
+            await sudo.grant(user_id, sudo.FULL, name, username)
             toast = t("sp.toast_full")
     elif action == "down" and user_id is not None:
         if sudo.level(user_id):
-            sudo.grant(user_id, sudo.SUDO)
+            await sudo.grant(user_id, sudo.SUDO)
             toast = t("sp.toast_sudo")
     elif action == "del" and user_id is not None:
-        toast = t("sp.toast_del") if sudo.remove(user_id) else t("sp.toast_gone")
+        toast = t("sp.toast_del") if await sudo.remove(user_id) else t("sp.toast_gone")
     await show(callback_query, main_screen(), edit)
     return toast
 
@@ -204,6 +204,6 @@ async def save_add(message, new_level, *, userbot, owner_id, reset_wait):
         _remember(user_id, name, username)  # el fullsudo se confirma con botones antes de darlo
         await send(message, confirm_screen(user_id, name))
         return
-    key, _ = sudo.grant(user_id, new_level, name, username)
+    key, _ = await sudo.grant(user_id, new_level, name, username)
     await message.reply_text(t(key, who=sudo.who(user_id, name)))
     await send(message, main_screen())

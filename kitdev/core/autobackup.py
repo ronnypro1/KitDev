@@ -28,7 +28,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.config import API_HASH, API_ID, AUTO_RESTORE, LOG_CHAT_ID, SESSION_STRING
-from kitdev.core import backup, settings
+from kitdev.core import backup, settings, store
 from kitdev.core.i18n import t
 from kitdev.core.logs import get_log_chat
 
@@ -47,8 +47,13 @@ _task = None
 _lock = asyncio.Lock()
 
 
+def remote():
+    """Con MongoDB los datos no están en data/: no hay nada que copiar ni restaurar."""
+    return store.is_remote()
+
+
 def enabled():
-    return settings.get("autobackup")
+    return settings.get("autobackup") and not remote()
 
 
 def minutes():
@@ -122,7 +127,7 @@ async def send(client, *, force=False, shutdown=False):
 
     force: la manda aunque no haya cambios (botón «Enviar ahora»). shutdown: ignora el tiempo mínimo.
     """
-    if not (force or enabled()):
+    if remote() or not (force or enabled()):
         return "off"
     async with _lock:
         sig = await asyncio.to_thread(signature)
@@ -236,7 +241,7 @@ async def _fetch(target):
 
 def restore_if_empty():
     """Si no hay datos y LOG_CHAT_ID está fijado, restaura la última copia automática. Devuelve True si lo hizo."""
-    if not (AUTO_RESTORE and LOG_CHAT_ID and _fresh()):
+    if remote() or not (AUTO_RESTORE and LOG_CHAT_ID and _fresh()):
         return False
     log.info("No hay datos: buscando la última copia automática en el grupo de logs...")
     target = Path(tempfile.gettempdir()) / f"kitdev-autorestore-{int(time.time())}.tar.gz"
@@ -274,6 +279,9 @@ def _ago(timestamp):
 
 def screen(note=None):
     """(texto, teclado) del panel."""
+    if remote():
+        back = InlineKeyboardMarkup([[InlineKeyboardButton(t("back"), callback_data="set:home")]])
+        return t("ab.remote"), back
     on = enabled()
     info = last_info()
     last = t("ab.last", ago=_ago(info["time"]), size=size_text(info.get("size", 0))) if info.get("time") else t("ab.last_none")
@@ -304,6 +312,8 @@ def screen(note=None):
 async def handle(callback_query, action, *, userbot, edit):
     """Botones `set:bk[:acción]`. Devuelve el aviso corto, None o ANSWERED."""
     note = None
+    if remote():
+        action = None  # nada que cambiar: solo se muestra el aviso
     if action == "toggle":
         settings.put("autobackup", not enabled())
     elif action == "cycle":

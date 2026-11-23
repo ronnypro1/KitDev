@@ -98,13 +98,13 @@ async def afk_cmd(client, message):
         found = _media(message.reply_to_message)
         if found:
             kind, file_id = found
-    afk.start(reason, kind, file_id)
+    await afk.start(reason, kind, file_id)
     await message.edit_text(t("afk.on", user=_mention(await _me(client))))
 
 
 @cmd("unafk", "Sale del modo AFK")
 async def unafk_cmd(client, message):
-    state = afk.stop()
+    state = await afk.stop()
     if state is None:
         await message.edit_text(t("afk.off_not"))
         return
@@ -162,7 +162,7 @@ async def _answer(client, message, state):
     """Responde a quien te busca con la razón y la multimedia guardadas."""
     options = _options(message.id, getattr(message, "message_thread_id", None))
     await _deliver(client, message.chat.id, state["kind"], state["file_id"], _reply_text(state), options)
-    afk.bump()
+    await afk.bump()
 
 
 async def _announce(client, chat_id, user, state, reply_to=None, thread=None):
@@ -216,7 +216,7 @@ async def _on_outgoing(client, message):
     token, _ = await get_assistant(client)
     if token and message.chat.id == int(token.split(":")[0]):
         return  # lo que le escribes al asistente (ajustes, textos, números) tampoco
-    state = afk.stop()
+    state = await afk.stop()
     if state is None:
         return
     await _announce(

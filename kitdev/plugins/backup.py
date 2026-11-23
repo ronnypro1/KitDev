@@ -8,7 +8,7 @@ from pathlib import Path
 
 from kitdev import __version__
 from kitdev.config import PREFIX
-from kitdev.core import backup, inline, updater
+from kitdev.core import backup, inline, store, updater
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 from kitdev.core.logs import log
@@ -29,6 +29,9 @@ def _size(n):
 
 @cmd("backup", "Guarda tus datos (ajustes, gban, addons, media) y los envía a Mensajes guardados")
 async def backup_cmd(client, message):
+    if store.is_remote():
+        await message.edit_text(t("backup.remote"))
+        return
     await message.edit_text(t("backup.working"))
     path, files, size = await asyncio.to_thread(backup.create_backup)
     try:
@@ -47,6 +50,9 @@ async def backup_cmd(client, message):
 
 @cmd("restore", "Restaura un backup (pide confirmación): responde al archivo con el comando")
 async def restore_cmd(client, message):
+    if store.is_remote():
+        await message.edit_text(t("backup.remote"))
+        return
     skip_confirm = "-y" in message.command[1:]  # con -y se restaura sin preguntar
     reply = message.reply_to_message
     document = reply.document if reply else None

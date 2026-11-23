@@ -44,9 +44,12 @@ def main():
     show_banner()
     report_problems()
     warn_kurigram_version()
-    from kitdev.core import autobackup
+    from kitdev.core import autobackup, store
 
-    autobackup.restore_if_empty()  # con el disco vacío (Heroku), recupera la última copia del grupo de logs
+    # Primero la restauración (con el disco vacío, p. ej. en Heroku, recupera la última copia del grupo de logs)
+    # y después abrir la base: al abrirla se crea data/kitdev.sqlite3 y ya no se vería el disco como vacío.
+    autobackup.restore_if_empty()
+    store.bootstrap()  # SQLite, o MongoDB si hay DATABASE_URL (carga también los ajustes)
 
     # El cliente se crea al importarlo, por eso se importa después de revisar el .env
     from kitdev.core.client import app
