@@ -102,7 +102,7 @@ class KitClient(Client):
         await safe_call("copia final", autobackup.on_stop(self))
         from kitdev.core import state
 
-        state.flush()  # con MongoDB, los últimos ajustes cambiados
+        state.flush()  # con una base remota, los últimos ajustes cambiados
         await send_log(self, "🛑 **KitDev detenido**")
         await safe_call("detener el asistente", stop_bot())
         return await super().stop(*args, **kwargs)

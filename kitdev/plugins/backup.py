@@ -8,7 +8,7 @@ from pathlib import Path
 
 from kitdev import __version__
 from kitdev.config import PREFIX
-from kitdev.core import backup, inline, store, updater
+from kitdev.core import backup, dbexport, inline, store, updater
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 from kitdev.core.logs import log
@@ -27,10 +27,10 @@ def _size(n):
         n /= 1024
 
 
-@cmd("backup", "Guarda tus datos (ajustes, gban, addons, media) y los envía a Mensajes guardados")
+@cmd("backup", "Guarda tus datos (ajustes, gban, addons, media; con una base remota, la base en un archivo) y los envía a Mensajes guardados")
 async def backup_cmd(client, message):
     if store.is_remote():
-        await message.edit_text(t("backup.remote"))
+        await _backup_remote(client, message)
         return
     await message.edit_text(t("backup.working"))
     path, files, size = await asyncio.to_thread(backup.create_backup)
@@ -51,7 +51,7 @@ async def backup_cmd(client, message):
 @cmd("restore", "Restaura un backup (pide confirmación): responde al archivo con el comando")
 async def restore_cmd(client, message):
     if store.is_remote():
-        await message.edit_text(t("backup.remote"))
+        await _restore_remote(client, message)
         return
     skip_confirm = "-y" in message.command[1:]  # con -y se restaura sin preguntar
     reply = message.reply_to_message
@@ -102,6 +102,89 @@ async def restore_cmd(client, message):
     )
     if not asked:
         Path(downloaded).unlink(missing_ok=True)
+        await message.edit_text(t("backup.need_yes", prefix=_prefix(message), cmd=message.command[0]))
+
+
+async def _backup_remote(client, message):
+    """Con MongoDB o PostgreSQL: exporta las tablas y los ajustes a un .json.gz en Mensajes guardados."""
+    await message.edit_text(t("backup.r_working"))
+    path, rows, size, settings = await dbexport.create()
+    try:
+        if not rows and not settings:
+            await message.edit_text(t("backup.r_empty"))
+            return
+        await client.send_document(
+            "me", str(path), caption=t("backup.r_caption", version=__version__, rows=rows, size=_size(size))
+        )
+    finally:
+        path.unlink(missing_ok=True)
+    await message.edit_text(t("backup.r_done", rows=rows, size=_size(size)))
+
+
+async def _restore_remote(client, message):
+    skip_confirm = "-y" in message.command[1:]
+    reply = message.reply_to_message
+    document = reply.document if reply else None
+    if not document:
+        await message.edit_text(t("backup.restore_usage", prefix=_prefix(message)))
+        return
+    if document.file_size and document.file_size > dbexport.MAX_FILE:
+        await message.edit_text(t("backup.r_err_too_big"))
+        return
+    await message.edit_text(t("backup.downloading"))
+    target = Path(tempfile.gettempdir()) / f"kitdev-restore-{int(time.time())}.json.gz"
+    downloaded = await client.download_media(reply, file_name=str(target))
+    if not downloaded:
+        await message.edit_text(t("backup.download_fail"))
+        return
+    try:
+        export = await asyncio.to_thread(dbexport.read, downloaded)
+    except dbexport.ExportError as e:
+        await message.edit_text(t(f"backup.r_err_{e.code}"))
+        return
+    finally:
+        Path(downloaded).unlink(missing_ok=True)  # ya está leído en memoria
+
+    async def restore(update=None):
+        """Guarda una copia de lo actual, reemplaza las tablas y reinicia (la memoria ya no coincide con la base)."""
+        if update:
+            await update(t("backup.r_saving"))
+        try:
+            path, rows, _, _ = await dbexport.create()
+            try:
+                await client.send_document("me", str(path), caption=t("backup.r_safety_caption", rows=rows))
+            finally:
+                path.unlink(missing_ok=True)
+        except Exception as e:
+            log.error("No pude guardar la copia previa a restaurar: %s", e)
+            return t("backup.r_safety_fail")
+        if update:
+            await update(t("backup.r_restoring", rows=export.rows))
+        try:
+            await dbexport.apply(export)
+        except Exception as e:
+            log.error("No pude restaurar la copia de la base de datos: %s", e)
+            return t("backup.r_apply_fail", error=type(e).__name__)
+        task = asyncio.create_task(_restart_soon(client))  # tras dejar que se muestre el último aviso
+        _tasks.add(task)
+        task.add_done_callback(_tasks.discard)
+        return t("backup.r_done_restart", rows=export.rows)
+
+    if skip_confirm:
+        await message.edit_text(t("backup.r_restoring", rows=export.rows))
+        await message.edit_text(await restore())
+        return
+    asked = await inline.ask_confirm(
+        client,
+        message,
+        t("backup.r_confirm", rows=export.rows, tables=len(export.tables)),
+        restore,
+        yes_label=t("backup.yes_btn"),
+        no_label=t("backup.no_btn"),
+        cancelled_text=t("backup.cancelled"),
+        working_text=t("backup.r_restoring", rows=export.rows),
+    )
+    if not asked:
         await message.edit_text(t("backup.need_yes", prefix=_prefix(message), cmd=message.command[0]))
 
 

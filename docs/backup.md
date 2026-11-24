@@ -16,7 +16,7 @@ Todo lo que hay en la carpeta `data/`: ajustes e idioma, base de datos (usuarios
 **No incluye el `.env`**: ahí está tu sesión y es mejor no enviarla por Telegram. Tampoco incluye `data/cache/` (la animación del mensaje de despliegue), que se regenera sola.
 
 > [!NOTE]
-> Si usas [MongoDB](base-de-datos.md) en vez de SQLite, tus datos no están en `data/`: `.backup`, `.restore` y las copias automáticas no se usan. Haz las copias con las de Atlas o con `mongodump`.
+> Si usas [MongoDB o PostgreSQL](base-de-datos.md) en vez de SQLite, tus datos no están en `data/`: `.backup` y `.restore` trabajan con otro archivo (mira [Con MongoDB o PostgreSQL](#con-mongodb-o-postgresql)) y las copias automáticas no se usan.
 
 ## Mudarte paso a paso
 
@@ -26,6 +26,17 @@ Todo lo que hay en la carpeta `data/`: ajustes e idioma, base de datos (usuarios
 4. El asistente te avisa con botones de que **se reemplazará toda tu carpeta `data/`** (base de datos, ajustes, token del bot y addons). Toca **Sí, restaurar** y KitDev se reinicia y aplica el backup. Ya tienes todo como estaba.
 
 > No corras el userbot viejo y el nuevo a la vez con la misma `SESSION_STRING`: Telegram cierra la sesión. Detén el viejo antes de usar el nuevo.
+
+## Con MongoDB o PostgreSQL
+
+Si usas [MongoDB o PostgreSQL](base-de-datos.md), `backup` y `restore` también funcionan, pero con la base de datos en vez de la carpeta `data/`:
+
+- `backup` exporta todas las tablas de KitDev y tus ajustes a un archivo `.json.gz` y te lo envía a **Mensajes guardados**. No incluye la carpeta `data/` (addons y media, que siguen siendo locales) ni el `.env`. Lleva tus ajustes, incluido el token del bot asistente: no lo compartas.
+- `restore [-y]`, respondiendo a ese archivo, **reemplaza esas tablas y tus ajustes** en la base y reinicia el userbot. Antes pide confirmación con botones (con `-y` la omite) y te envía a **Mensajes guardados** una copia de lo que había; si no puede guardarla, no restaura nada.
+- Las tablas que el archivo no traiga no se tocan. El archivo puede pesar hasta 256 MB descomprimido.
+- Con PostgreSQL la restauración es todo o nada: si falla, no cambia nada. MongoDB no tiene esa garantía: si falla a medias, restaura la copia previa.
+- Sirve también para cambiar de motor: una copia hecha con PostgreSQL se restaura en MongoDB y al revés (probado con un MongoDB simulado).
+- Las [copias automáticas](#copias-automáticas) no hacen falta: la base remota conserva tus datos aunque se reinicie el servidor. También puedes usar las copias de tu proveedor (Atlas, Supabase, Neon...), `mongodump` o `pg_dump`.
 
 ## Copias automáticas
 
@@ -51,4 +62,5 @@ Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada rei
 - La confirmación usa el [bot asistente](asistente.md). Si no está disponible, `.restore` te lo dice y puedes usar `.restore -y`. Si cancelas, o no respondes en 5 minutos, no se restaura nada y se borra el archivo descargado.
 - Tus datos anteriores no se borran: quedan en `data.old-<fecha>` (se conservan los dos últimos).
 - El backup se aplica al reiniciar, no con el userbot corriendo, para no tocar la base mientras está abierta.
+- Con una base remota, `restore` solo acepta archivos `.json.gz` con el formato de KitDev y revisa las tablas, las columnas y los valores antes de tocar la base; nada del archivo se ejecuta como SQL.
 - Las copias automáticas llevan tus ajustes (incluido el token del bot) y los datos de tus contactos. El grupo de logs tiene que ser solo tuyo y de tu bot asistente: no añadas a nadie más.

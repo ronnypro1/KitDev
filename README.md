@@ -46,7 +46,7 @@
 - PM Permit y PM Bot: filtro de tu privado y mensajes de otras personas al asistente
 - Snips, stickers (`.kang`, `.tiny`, `.toimg`), modo AFK y mensajes secretos
 - Backup y restauración para mudarte de VPS o Termux sin perder datos, y copias automáticas al grupo de logs
-- SQLite por defecto o MongoDB (local o Atlas) con una sola variable, y una herramienta para migrar tus datos
+- SQLite por defecto, MongoDB (local o Atlas) o PostgreSQL (local, Supabase o Neon) con una sola variable, y una herramienta para migrar tus datos
 - Español e inglés, con menú `.help` con foto y botones
 - Sin Redis ni servicios externos: guarda tus datos en local
 - Funciona en Linux, Windows, Termux y Docker

@@ -21,7 +21,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [Info](info.md) | Información pública de un usuario con `.info` |
 | [Emojis premium](emojis-premium.md) | Emojis personalizados con respaldo normal |
 | [Modo dev](modo-dev.md) | Clave, base de datos y comandos de administración |
-| [Base de datos](base-de-datos.md) | SQLite por defecto o MongoDB (local o Atlas): activarlo, migrar tus datos y qué cambia |
+| [Base de datos](base-de-datos.md) | SQLite por defecto, MongoDB (local o Atlas) o PostgreSQL (local, Supabase o Neon): activarlo, migrar tus datos y qué cambia |
 | [Backup y mudanza](backup.md) | `.backup` y `.restore` para mudarte de VPS o Termux sin perder tus datos |
 | [Modo AFK](afk.md) | `.afk` y `.unafk`: responde por ti cuando te mencionan, te responden o te escriben, con razón y multimedia |
 | [Mensajes secretos](mensajes-secretos.md) | Mensajes que solo lee el destinatario, con el modo inline del asistente |

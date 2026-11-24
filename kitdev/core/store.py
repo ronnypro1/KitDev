@@ -1,9 +1,10 @@
 # kitdev/core/store.py
 
-"""Capa de almacenamiento de KitDev: SQLite (por defecto) o MongoDB.
+"""Capa de almacenamiento de KitDev: SQLite (por defecto), MongoDB o PostgreSQL.
 
 Sin `DATABASE_URL` en el .env se usa SQLite en data/kitdev.sqlite3, con las mismas tablas de siempre.
 Con `DATABASE_URL=mongodb://...` o `mongodb+srv://...` (MongoDB local o Atlas) los datos van a MongoDB.
+Con `DATABASE_URL=postgresql://...` (o `postgres://...`: PostgreSQL local, Supabase, Neon...) van a PostgreSQL.
 
 Los módulos (users, warns, gban, pmpermit...) hablan con una API común, asíncrona y pequeña:
 
@@ -24,8 +25,11 @@ import asyncio
 import logging
 import os
 import sqlite3
+import ssl
+import threading
 import time
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from kitdev.config import DATABASE_NAME, DATABASE_URL
 
@@ -521,8 +525,560 @@ class MongoBackend:
     async def delete(self, name, where):
         return await asyncio.to_thread(self._delete, name, where)
 
+    # --- para migrate (síncrono)
+
+    label = "MongoDB"
+
+    def counts(self):
+        counts = {name: self.db[name].count_documents({}) for name in TABLES}
+        counts["_state"] = self.db["_state"].count_documents({})
+        return counts
+
+    def import_rows(self, name, rows):
+        table = _table(name)
+        for row in rows:
+            self._put(name, row)
+        if table.autoinc and rows:
+            top = max(r[table.pk[0]] for r in rows)
+            current = (self.db["_counters"].find_one({"_id": name}) or {}).get("seq", 0)
+            self.db["_counters"].update_one({"_id": name}, {"$set": {"seq": max(top, current)}}, upsert=True)
+
+    def import_state(self, payload):
+        self.db["_state"].replace_one({"_id": "state"}, {"_id": "state", "json": payload}, upsert=True)
+
+    def replace_all(self, tables, state=None):
+        """Deja la base con exactamente estas tablas (y estos ajustes). MongoDB no garantiza una transacción
+        entera: antes de vaciar nada se valida todo, y quien llama guarda una copia previa por si algo falla.
+        Las tablas que no vengan en `tables` no se tocan."""
+        for name, rows in tables.items():
+            table = _table(name)
+            for row in rows:
+                _check(table, *row)
+        for name, rows in tables.items():
+            self.db[name].delete_many({})
+            self.import_rows(name, rows)
+        if state is not None:
+            self.import_state(state)
+
+    def state_collection(self):
+        return self.db["_state"]
+
     def close(self):
         self.client.close()
+
+
+# ---------- PostgreSQL ----------
+
+# Las mismas tablas y columnas que en SQLite, con enteros de 64 bits (los IDs de Telegram no caben en 32).
+# Los indicadores (blocked, is_bot...) siguen siendo enteros 0/1, igual que en SQLite.
+# Si algún día se añade una columna a TABLES, añade aquí también su ALTER TABLE ... ADD COLUMN IF NOT EXISTS.
+PG_DDL = {
+    "users": [
+        'CREATE TABLE IF NOT EXISTS "users" (user_id BIGINT PRIMARY KEY, first_name TEXT, username TEXT, '
+        "joined_at BIGINT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0, banned INTEGER NOT NULL DEFAULT 0)",
+        'CREATE INDEX IF NOT EXISTS users_blocked ON "users" (blocked, user_id)',
+    ],
+    "pm_map": [
+        'CREATE TABLE IF NOT EXISTS "pm_map" (chat_id BIGINT NOT NULL, message_id BIGINT NOT NULL, '
+        "user_id BIGINT NOT NULL, created_at BIGINT NOT NULL, PRIMARY KEY (chat_id, message_id))",
+        'CREATE INDEX IF NOT EXISTS pm_map_created ON "pm_map" (created_at)',
+    ],
+    "warns": [
+        'CREATE TABLE IF NOT EXISTS "warns" (id BIGSERIAL PRIMARY KEY, chat_id BIGINT NOT NULL, '
+        "user_id BIGINT NOT NULL, reason TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL)",
+        'CREATE INDEX IF NOT EXISTS warns_user ON "warns" (chat_id, user_id)',
+    ],
+    "whispers": [
+        'CREATE TABLE IF NOT EXISTS "whispers" (token TEXT PRIMARY KEY, target TEXT NOT NULL, "text" TEXT NOT NULL, '
+        "created_at BIGINT NOT NULL, read_at BIGINT)",
+        'CREATE INDEX IF NOT EXISTS whispers_created ON "whispers" (created_at)',
+    ],
+    "snips": [
+        'CREATE TABLE IF NOT EXISTS "snips" (name TEXT PRIMARY KEY, kind TEXT NOT NULL, "text" TEXT NOT NULL DEFAULT \'\', '
+        "file_id TEXT, created_at BIGINT NOT NULL, items TEXT)"
+    ],
+    "afk": [
+        'CREATE TABLE IF NOT EXISTS "afk" (id INTEGER PRIMARY KEY CHECK (id = 1), since BIGINT NOT NULL, '
+        "reason TEXT NOT NULL DEFAULT '', kind TEXT, file_id TEXT, replies INTEGER NOT NULL DEFAULT 0)"
+    ],
+    "gbans": [
+        'CREATE TABLE IF NOT EXISTS "gbans" (user_id BIGINT PRIMARY KEY, name TEXT NOT NULL DEFAULT \'\', '
+        "reason TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL)"
+    ],
+    "pmp": [
+        'CREATE TABLE IF NOT EXISTS "pmp" (user_id BIGINT PRIMARY KEY, status TEXT NOT NULL DEFAULT \'pending\', '
+        "warns INTEGER NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL, manual INTEGER NOT NULL DEFAULT 0, "
+        "name TEXT, username TEXT, seen_at BIGINT)",
+        'CREATE INDEX IF NOT EXISTS pmp_status ON "pmp" (status)',
+    ],
+    "contacts": [
+        'CREATE TABLE IF NOT EXISTS "contacts" (user_id BIGINT PRIMARY KEY, first_name TEXT, last_name TEXT, '
+        "username TEXT, language_code TEXT, phone_number TEXT, is_bot INTEGER NOT NULL DEFAULT 0, "
+        "is_premium INTEGER NOT NULL DEFAULT 0, dc_id INTEGER, bio TEXT, birthday TEXT, "
+        "data TEXT NOT NULL DEFAULT '{}', first_seen BIGINT NOT NULL, updated_at BIGINT NOT NULL, "
+        "full_at BIGINT, full_try BIGINT, pm_count INTEGER NOT NULL DEFAULT 0, pm_first BIGINT, "
+        "pm_last BIGINT, start_count INTEGER NOT NULL DEFAULT 0, start_first BIGINT, start_last BIGINT)"
+    ],
+    "sudo": [
+        'CREATE TABLE IF NOT EXISTS "sudo" (user_id BIGINT PRIMARY KEY, level TEXT NOT NULL, '
+        "name TEXT, username TEXT, added_at BIGINT NOT NULL)"
+    ],
+}
+PG_STATE_DDL = 'CREATE TABLE IF NOT EXISTS "_state" (id TEXT PRIMARY KEY, json TEXT NOT NULL)'
+
+assert set(PG_DDL) == set(TABLES), "PG_DDL debe cubrir las mismas tablas que TABLES"
+
+
+def is_postgres_url(url):
+    return bool(url) and url.lower().startswith(("postgresql://", "postgres://"))
+
+
+def _q(identifier):
+    return f'"{identifier}"'
+
+
+def parse_postgres_url(url):
+    """Una URI de PostgreSQL → los parámetros de conexión de pg8000.
+
+    Admite postgresql:// y postgres://, el usuario y la clave con %-codificación, el puerto, ?sslmode=
+    (disable, allow, prefer, require, verify-ca, verify-full), ?sslrootcert= y el socket de Unix de libpq
+    (?host=/ruta). Otros parámetros de la URI (channel_binding, options...) se ignoran.
+    """
+    parts = urlsplit(url)
+    query = {k: v[-1] for k, v in parse_qs(parts.query).items()}
+    try:
+        port = parts.port or int(query.get("port") or 5432)
+    except ValueError:
+        raise ValueError("el puerto de DATABASE_URL no es un número") from None
+    user = unquote(parts.username) if parts.username else query.get("user") or "postgres"
+    params = {
+        "user": user,
+        "password": unquote(parts.password) if parts.password else query.get("password") or None,
+        "database": unquote(parts.path.lstrip("/")) or query.get("dbname") or user,
+    }
+    host = parts.hostname or query.get("host") or "localhost"
+    if host.startswith("/"):
+        params["unix_sock"] = f"{host.rstrip('/')}/.s.PGSQL.{port}"
+    else:
+        params["host"] = host
+        params["port"] = port
+    mode = (query.get("sslmode") or "prefer").lower()
+    if mode == "disable":
+        params["ssl_context"] = False
+    elif mode in ("allow", "prefer"):
+        params["ssl_context"] = None  # SSL si el servidor lo ofrece; si no, sin cifrar
+    elif mode == "require":
+        params["ssl_context"] = True  # SSL obligatorio, sin verificar el certificado (como libpq)
+    elif mode in ("verify-ca", "verify-full"):
+        context = ssl.create_default_context(cafile=query.get("sslrootcert"))
+        context.check_hostname = mode == "verify-full"
+        params["ssl_context"] = context
+    else:
+        raise ValueError(f"sslmode desconocido: {mode}")
+    return params
+
+
+def _connect_pg8000(**params):
+    try:
+        import pg8000.dbapi
+    except ImportError:
+        raise SystemExit(
+            "DATABASE_URL apunta a PostgreSQL pero falta pg8000. Instálalo con: pip install pg8000"
+        ) from None
+    return pg8000.dbapi.connect(application_name="KitDev", timeout=30, **params)
+
+
+def _plain(value):
+    """Los indicadores True/False se guardan como 0/1 (las columnas son enteros, como en SQLite)."""
+    return int(value) if isinstance(value, bool) else value
+
+
+class _PgStateCollection:
+    """Lo mínimo de una colección de MongoDB que usa state._Remote, sobre la tabla _state."""
+
+    def __init__(self, backend):
+        self.backend = backend
+
+    def find_one(self, query):
+        payload = self.backend.state_get(query["_id"])
+        return None if payload is None else {"_id": query["_id"], "json": payload}
+
+    def replace_one(self, query, doc, upsert=False):
+        self.backend.state_put(doc["_id"], doc["json"])
+
+
+class PostgresBackend:
+    """PostgreSQL con pg8000 (Python puro, sin compilar nada: funciona también en Termux).
+
+    Una sola conexión protegida por un cerrojo, usada desde hilos (como MongoBackend): las consultas no bloquean
+    el bucle de Telegram. Solo usa sentencias sin nombre, así que sirve con los pooler de Supabase y Neon, también
+    en modo transacción. Si el servidor cerró la conexión por inactividad, se reconecta y se repite la operación.
+    """
+
+    name = "postgres"
+    label = "PostgreSQL"
+    remote = True
+    IDLE_PING = 20  # segundos sin usar la conexión antes de comprobarla
+
+    def __init__(self, url, connect=None):
+        self.url = url
+        self.params = parse_postgres_url(url)
+        self.database = self.params["database"]
+        self._connect = connect or _connect_pg8000
+        self.conn = None
+        self.lock = threading.RLock()
+        self.last_used = 0.0
+
+    # --- conexión
+
+    def _open(self):
+        self.conn = self._connect(**self.params)
+
+    def _drop(self):
+        conn, self.conn = self.conn, None
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    @staticmethod
+    def _is_connection_error(error):
+        if isinstance(error, (OSError, EOFError)):
+            return True
+        if type(error).__name__ == "InterfaceError":
+            return True
+        info = error.args[0] if getattr(error, "args", None) else None
+        code = str(info.get("C", "")) if isinstance(info, dict) else ""
+        return code.startswith("08") or code in ("57P01", "57P02", "57P03")
+
+    def _do(self, work):
+        """Ejecuta work(cursor) en una transacción. Reconecta y repite una vez si la conexión se había caído."""
+        with self.lock:
+            for attempt in (1, 2):
+                try:
+                    if self.conn is None:
+                        self._open()
+                    elif time.monotonic() - self.last_used > self.IDLE_PING:
+                        probe = self.conn.cursor()
+                        probe.execute("SELECT 1")
+                        probe.fetchall()
+                        self.conn.commit()
+                    cursor = self.conn.cursor()
+                    try:
+                        result = work(cursor)
+                        self.conn.commit()
+                    finally:
+                        try:
+                            cursor.close()
+                        except Exception:
+                            pass
+                    self.last_used = time.monotonic()
+                    return result
+                except Exception as e:
+                    try:
+                        if self.conn is not None:
+                            self.conn.rollback()
+                    except Exception:
+                        self._drop()
+                    if attempt == 1 and self._is_connection_error(e):
+                        self._drop()
+                        continue
+                    raise
+
+    def ping(self):
+        self._do(lambda cur: cur.execute("SELECT 1"))
+
+    def init_sync(self):
+        """Crea las tablas que falten y activa la seguridad por filas en todas (ver rls)."""
+
+        def create(cur):
+            for statements in PG_DDL.values():
+                for statement in statements:
+                    cur.execute(statement)
+            cur.execute(PG_STATE_DDL)
+
+        self._do(create)
+        self._lock_down()
+
+    def _lock_down(self):
+        """Activa RLS (sin políticas) en cada tabla.
+
+        En Supabase las tablas del esquema public se exponen por su API REST con la clave anon; con RLS activo y
+        sin políticas esa API no ve nada, y la conexión de KitDev (la dueña de las tablas) sigue leyendo y
+        escribiendo con normalidad. En otros servidores no cambia nada. Si falla, solo se avisa.
+        """
+        names = [*TABLES, "_state"]
+
+        def pending(cur):
+            cur.execute(
+                "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                f"WHERE n.nspname = current_schema() AND c.relkind = 'r' AND NOT c.relrowsecurity "
+                f"AND c.relname IN ({','.join(['%s'] * len(names))})",
+                names,
+            )
+            return [row[0] for row in cur.fetchall()]
+
+        try:
+            for name in self._do(pending):
+                self._do(lambda cur, n=name: cur.execute(f"ALTER TABLE {_q(n)} ENABLE ROW LEVEL SECURITY"))
+        except Exception as e:
+            log.warning("No pude activar la seguridad por filas (RLS) en las tablas de PostgreSQL: %s", e)
+
+    async def init(self):
+        await asyncio.to_thread(self.ping)
+
+    # --- ajustes (state.json en la base)
+
+    def state_get(self, key):
+        def work(cur):
+            cur.execute('SELECT json FROM "_state" WHERE id = %s', [key])
+            row = cur.fetchone()
+            return None if row is None else row[0]
+
+        return self._do(work)
+
+    def state_put(self, key, payload):
+        self._do(
+            lambda cur: cur.execute(
+                'INSERT INTO "_state" (id, json) VALUES (%s, %s) ON CONFLICT (id) DO UPDATE SET json = EXCLUDED.json',
+                [key, payload],
+            )
+        )
+
+    def state_collection(self):
+        return _PgStateCollection(self)
+
+    # --- traducción de filtros
+
+    @staticmethod
+    def _where(table, where):
+        parts, args = [], []
+        for field, cond in (where or {}).items():
+            _check(table, field)
+            if cond is None:
+                parts.append(f"{_q(field)} IS NULL")
+            elif isinstance(cond, tuple):
+                op, value = cond
+                if op == "in":
+                    if not value:
+                        parts.append("FALSE")
+                    else:
+                        parts.append(f"{_q(field)} IN ({','.join(['%s'] * len(value))})")
+                        args.extend(_plain(v) for v in value)
+                elif op in OPS:
+                    parts.append(f"{_q(field)} {'<>' if op == '!=' else op} %s")
+                    args.append(_plain(value))
+                else:
+                    raise ValueError(f"operador desconocido: {op}")
+            else:
+                parts.append(f"{_q(field)} = %s")
+                args.append(_plain(cond))
+        return (" WHERE " + " AND ".join(parts)) if parts else "", args
+
+    # --- operaciones (síncronas; se llaman con to_thread)
+
+    def _find(self, name, where, order, limit, offset, fields):
+        table = _table(name)
+        _check(table, *(fields or ()))
+        cols = list(fields or table.columns)
+        clause, args = self._where(table, where)
+        sql = f"SELECT {', '.join(_q(c) for c in cols)} FROM {_q(name)}{clause}"
+        if order:
+            _check(table, *(f for f, _ in order))
+            # Los nulos van los primeros al subir y los últimos al bajar, como en SQLite y MongoDB
+            sql += " ORDER BY " + ", ".join(
+                f"{_q(f)} DESC NULLS LAST" if d == "desc" else f"{_q(f)} ASC NULLS FIRST" for f, d in order
+            )
+        if limit is not None:
+            sql += " LIMIT %s"
+            args.append(limit)
+        if offset:
+            sql += " OFFSET %s"
+            args.append(offset)
+
+        def work(cur):
+            cur.execute(sql, args)
+            return cur.fetchall()
+
+        return [dict(zip(cols, row)) for row in self._do(work)]
+
+    def _count(self, name, where):
+        table = _table(name)
+        clause, args = self._where(table, where)
+
+        def work(cur):
+            cur.execute(f"SELECT COUNT(*) FROM {_q(name)}{clause}", args)
+            return cur.fetchone()[0]
+
+        return self._do(work)
+
+    @staticmethod
+    def _put_sql(table, keys, rows=1):
+        values = "(" + ", ".join(["%s"] * len(keys)) + ")"
+        replace = [c for c in table.columns if c not in table.pk]
+        action = "DO UPDATE SET " + ", ".join(f"{_q(c)} = EXCLUDED.{_q(c)}" for c in replace) if replace else "DO NOTHING"
+        return (
+            f"INSERT INTO {_q(table.name)} ({', '.join(_q(k) for k in keys)}) VALUES {', '.join([values] * rows)} "
+            f"ON CONFLICT ({', '.join(_q(k) for k in table.pk)}) {action}"
+        )
+
+    def _put(self, name, doc):
+        table = _table(name)
+        _check(table, *doc)
+        keys = list(doc)
+        # EXCLUDED trae los valores por omisión de lo que falte en doc: reemplaza la fila entera, como INSERT OR REPLACE
+        sql = self._put_sql(table, keys)
+        self._do(lambda cur: cur.execute(sql, [_plain(doc[k]) for k in keys]))
+
+    def _insert(self, name, doc, ignore):
+        table = _table(name)
+        _check(table, *doc)
+        keys = list(doc)
+        sql = (
+            f"INSERT INTO {_q(name)} ({', '.join(_q(k) for k in keys)}) VALUES ({', '.join(['%s'] * len(keys))})"
+            + (" ON CONFLICT DO NOTHING" if ignore else "")
+            + (f" RETURNING {_q(table.pk[0])}" if table.autoinc else "")
+        )
+
+        def work(cur):
+            cur.execute(sql, [_plain(doc[k]) for k in keys])
+            if table.autoinc:
+                row = cur.fetchone()
+                return row[0] if row else None
+            return cur.rowcount == 1
+
+        return self._do(work)
+
+    def _upsert(self, name, doc, update):
+        table = _table(name)
+        _check(table, *doc)
+        keys = list(doc)
+        fields = [k for k in (update if update is not None else keys) if k not in table.pk]
+        action = "DO UPDATE SET " + ", ".join(f"{_q(f)} = EXCLUDED.{_q(f)}" for f in fields) if fields else "DO NOTHING"
+        sql = (
+            f"INSERT INTO {_q(name)} ({', '.join(_q(k) for k in keys)}) VALUES ({', '.join(['%s'] * len(keys))}) "
+            f"ON CONFLICT ({', '.join(_q(k) for k in table.pk)}) {action}"
+        )
+        self._do(lambda cur: cur.execute(sql, [_plain(doc[k]) for k in keys]))
+
+    def _update(self, name, where, set, inc):
+        table = _table(name)
+        sets, args = [], []
+        for field, value in (set or {}).items():
+            _check(table, field)
+            sets.append(f"{_q(field)} = %s")
+            args.append(_plain(value))
+        for field, value in (inc or {}).items():
+            _check(table, field)
+            sets.append(f"{_q(field)} = COALESCE({_q(field)}, 0) + %s")
+            args.append(value)
+        if not sets:
+            return 0
+        clause, wargs = self._where(table, where)
+        sql = f"UPDATE {_q(name)} SET {', '.join(sets)}{clause}"
+
+        def work(cur):
+            cur.execute(sql, args + wargs)
+            return cur.rowcount
+
+        return self._do(work)
+
+    def _delete(self, name, where):
+        table = _table(name)
+        clause, args = self._where(table, where)
+
+        def work(cur):
+            cur.execute(f"DELETE FROM {_q(name)}{clause}", args)
+            return cur.rowcount
+
+        return self._do(work)
+
+    async def find(self, name, where=None, order=None, limit=None, offset=0, fields=None):
+        return await asyncio.to_thread(self._find, name, where, order, limit, offset, fields)
+
+    async def count(self, name, where=None):
+        return await asyncio.to_thread(self._count, name, where)
+
+    async def put(self, name, doc):
+        await asyncio.to_thread(self._put, name, doc)
+
+    async def insert(self, name, doc, ignore=False):
+        return await asyncio.to_thread(self._insert, name, doc, ignore)
+
+    async def upsert(self, name, doc, update=None):
+        await asyncio.to_thread(self._upsert, name, doc, update)
+
+    async def update(self, name, where, set=None, inc=None):
+        return await asyncio.to_thread(self._update, name, where, set, inc)
+
+    async def delete(self, name, where):
+        return await asyncio.to_thread(self._delete, name, where)
+
+    # --- para migrate (síncrono)
+
+    def counts(self):
+        def work(cur):
+            out = {}
+            for name in [*TABLES, "_state"]:
+                cur.execute("SELECT to_regclass(%s) IS NULL", [_q(name)])
+                if cur.fetchone()[0]:  # la tabla aún no existe (base nueva)
+                    out[name] = 0
+                    continue
+                cur.execute(f"SELECT COUNT(*) FROM {_q(name)}")
+                out[name] = cur.fetchone()[0]
+            return out
+
+        return self._do(work)
+
+    def _import_cur(self, cur, name, rows):
+        """Escribe filas enteras (reemplazando las que ya existan) de varias en varias, que es mucho más rápido."""
+        table = _table(name)
+        groups = {}
+        for row in rows:
+            _check(table, *row)
+            groups.setdefault(tuple(row), []).append(row)
+        for keys, group in groups.items():
+            size = max(1, min(200, 30000 // len(keys)))
+            for i in range(0, len(group), size):
+                chunk = group[i : i + size]
+                cur.execute(
+                    self._put_sql(table, keys, len(chunk)),
+                    [_plain(row[k]) for row in chunk for k in keys],
+                )
+        if table.autoinc and rows:
+            pk = table.pk[0]
+            cur.execute(
+                f"SELECT setval(pg_get_serial_sequence(%s, %s), (SELECT MAX({_q(pk)}) FROM {_q(name)}))",
+                [_q(name), pk],
+            )
+
+    def import_rows(self, name, rows):
+        self._do(lambda cur: self._import_cur(cur, name, rows))
+
+    def replace_all(self, tables, state=None):
+        """Deja la base con exactamente estas tablas (y estos ajustes), todo en una sola transacción:
+        si algo falla no cambia nada. Las tablas que no vengan en `tables` no se tocan."""
+
+        def work(cur):
+            for name, rows in tables.items():
+                _table(name)
+                cur.execute(f"DELETE FROM {_q(name)}")
+                self._import_cur(cur, name, rows)
+            if state is not None:
+                cur.execute(
+                    'INSERT INTO "_state" (id, json) VALUES (%s, %s) ON CONFLICT (id) DO UPDATE SET json = EXCLUDED.json',
+                    ["state", state],
+                )
+
+        self._do(work)
+
+    def import_state(self, payload):
+        self.state_put("state", payload)
+
+    def close(self):
+        with self.lock:
+            self._drop()
 
 
 # ---------- API que usan los módulos ----------
@@ -534,29 +1090,56 @@ def is_mongo_url(url):
     return bool(url) and url.lower().startswith(("mongodb://", "mongodb+srv://"))
 
 
+def is_remote_url(url):
+    return is_mongo_url(url) or is_postgres_url(url)
+
+
+def open_remote(url):
+    """Abre el backend remoto de una URI (MongoDB o PostgreSQL) y comprueba que responde. Para bootstrap y migrate."""
+    if is_mongo_url(url):
+        backend = MongoBackend(url)
+    elif is_postgres_url(url):
+        try:
+            backend = PostgresBackend(url)
+        except ValueError as e:
+            raise SystemExit(f"DATABASE_URL no es válida: {e}") from None
+    else:
+        raise SystemExit(
+            "DATABASE_URL debe empezar por mongodb://, mongodb+srv://, postgresql:// o postgres:// "
+            "(o dejarse vacía para usar SQLite)."
+        )
+    try:
+        backend.ping()
+    except SystemExit:
+        raise
+    except Exception as e:
+        raise SystemExit(f"No pude conectar con {backend.label}: {e}") from None
+    return backend
+
+
 def bootstrap(url=None):
     """Elige y prepara el backend (síncrono; se llama al arrancar, antes de leer ajustes).
 
-    Con MongoDB conecta y carga los ajustes (state.json) para tenerlos listos en memoria.
+    Con una base remota (MongoDB o PostgreSQL) conecta y carga los ajustes (state.json) para tenerlos listos en memoria.
     """
     global _backend
     url = DATABASE_URL if url is None else url
     if _backend is not None:
         return _backend
-    if url and not is_mongo_url(url):
-        raise SystemExit("DATABASE_URL debe empezar por mongodb:// o mongodb+srv:// (o dejarse vacía para usar SQLite).")
-    if is_mongo_url(url):
-        backend = MongoBackend(url)
+    if url:
+        backend = open_remote(url)
         try:
-            backend.ping()
+            if backend.name == "mongo":
+                backend.ensure_indexes()
+            else:
+                backend.init_sync()
         except Exception as e:
-            raise SystemExit(f"No pude conectar con MongoDB: {e}") from None
-        backend.ensure_indexes()
+            raise SystemExit(f"No pude preparar {backend.label}: {e}") from None
         _backend = backend
         from kitdev.core import state
 
-        state.use_remote(backend.db["_state"])
-        log.info("Base de datos: MongoDB (%s)", backend.db.name)
+        state.use_remote(backend.state_collection())
+        log.info("Base de datos: %s (%s)", backend.label, getattr(backend, "database", None) or backend.db.name)
     else:
         _backend = SqliteBackend()
         _backend.init_sync()
@@ -568,10 +1151,10 @@ def backend():
 
 
 def is_remote():
-    """¿Los datos están en un servidor (MongoDB)? No abre ni crea nada: sirve también antes de arrancar."""
+    """¿Los datos están en un servidor (MongoDB o PostgreSQL)? No abre ni crea nada: sirve también antes de arrancar."""
     if _backend is not None:
         return _backend.remote
-    return is_mongo_url(DATABASE_URL)
+    return is_remote_url(DATABASE_URL)
 
 
 def set_backend(new):

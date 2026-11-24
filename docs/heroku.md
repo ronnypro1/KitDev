@@ -30,7 +30,7 @@ Lo que **no** se recupera:
 - Lo que cambió desde la última copia, si Heroku mata el dyno sin avisar (por ejemplo, por falta de memoria). Como mucho, el tiempo mínimo que tengas elegido en el panel (1 hora por defecto).
 - La copia que se envía al cerrarse tiene unos 20 segundos para subirse, porque Heroku avisa con SIGTERM y cierra a los 30 segundos. Si tus datos pesan mucho (por ejemplo, mucha media), puede no llegar a tiempo.
 
-Si prefieres no depender de las copias, usa una base de datos MongoDB (por ejemplo, Atlas gratis): con `DATABASE_URL` tus datos y ajustes viven fuera de Heroku y **no se pierden al reiniciar**. Mira [Base de datos](base-de-datos.md).
+Si prefieres no depender de las copias, usa una base de datos MongoDB o PostgreSQL (por ejemplo, Atlas, Supabase o Neon, gratis): con `DATABASE_URL` tus datos y ajustes viven fuera de Heroku y **no se pierden al reiniciar**. Mira [Base de datos](base-de-datos.md).
 
 Con eso Heroku sirve también para un uso normal, con esas limitaciones. Si no puedes perder nada, un servidor donde `data/` se conserve, como un VPS con [Docker](docker.md), sigue siendo lo más seguro.
 
@@ -56,7 +56,7 @@ Como el disco se borra, KitDev no puede recordar estos datos entre reinicios: es
 > [!CAUTION]
 > La `SESSION_STRING` da acceso total a tu cuenta. Pégala solo en las variables de tu app de Heroku, nunca en un archivo del repositorio.
 
-`DATABASE_URL` (una URI de [MongoDB](base-de-datos.md)) es opcional pero muy recomendable: con ella no hace falta nada más para conservar tus datos. `PREFIX`, `SUDO_PREFIX`, `ADDONS` y `AUTO_RESTORE` son opcionales; sus valores por defecto están en [instalación](instalacion.md).
+`DATABASE_URL` (una URI de [MongoDB o PostgreSQL](base-de-datos.md)) es opcional pero muy recomendable: con ella no hace falta nada más para conservar tus datos. `PREFIX`, `SUDO_PREFIX`, `ADDONS` y `AUTO_RESTORE` son opcionales; sus valores por defecto están en [instalación](instalacion.md).
 
 ## 2. Desplegar con el botón
 
