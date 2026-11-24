@@ -1,25 +1,25 @@
-# Base de datos (SQLite y MongoDB)
+# Base de datos (SQLite, MongoDB y PostgreSQL)
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
 
-KitDev guarda sus datos (usuarios del bot, advertencias, gban, PM Permit, contactos, snips, sudo, AFK y tus ajustes) en una base de datos. Por defecto usa **SQLite**, sin configurar nada, en la carpeta `data/`. Si lo prefieres, puedes usar **MongoDB**, local o en la nube (Atlas), con una sola variable en el `.env`.
+KitDev guarda sus datos (usuarios del bot, advertencias, gban, PM Permit, contactos, snips, sudo, AFK y tus ajustes) en una base de datos. Por defecto usa **SQLite**, sin configurar nada, en la carpeta `data/`. Si lo prefieres, puedes usar **MongoDB** (local o Atlas) o **PostgreSQL** (local, Supabase, Neon...), con una sola variable en el `.env`.
 
 > [!NOTE]
-> Está probado con un MongoDB simulado en memoria y con SQLite. Todavía no se ha probado contra un Atlas real.
+> Está probado con SQLite, con un MongoDB simulado en memoria y con un PostgreSQL real (local, con SSL y detrás de un pgbouncer en modo transacción). Todavía no se ha probado contra un Atlas, un Supabase ni un Neon reales.
 
 ## Cuál usar
 
-| | SQLite (por defecto) | MongoDB |
-| --- | --- | --- |
-| Configuración | Ninguna | `DATABASE_URL` en el `.env` |
-| Dónde están los datos | En `data/`, en tu equipo | En el servidor de MongoDB |
-| Si el servidor se reinicia o se borra | Se conservan solo si `data/` se conserva | Se conservan siempre |
-| Ideal para | VPS, Termux o tu PC | Heroku y similares (disco efímero), o cuando quieres los datos fuera del servidor |
-| Copias de seguridad | [`.backup` y copias automáticas](backup.md) | Las de Atlas o `mongodump` |
+| | SQLite (por defecto) | MongoDB | PostgreSQL |
+| --- | --- | --- | --- |
+| Configuración | Ninguna | `DATABASE_URL` en el `.env` | `DATABASE_URL` en el `.env` |
+| Dónde están los datos | En `data/`, en tu equipo | En el servidor de MongoDB | En el servidor de PostgreSQL |
+| Si el servidor se reinicia o se borra | Se conservan solo si `data/` se conserva | Se conservan siempre | Se conservan siempre |
+| Ideal para | VPS, Termux o tu PC | Heroku y similares (disco efímero), o cuando quieres los datos fuera del servidor | Lo mismo, si prefieres Supabase o Neon, o ya tienes un PostgreSQL |
+| Copias de seguridad | [`.backup` y copias automáticas](backup.md) | [`.backup`](backup.md#con-mongodb-o-postgresql), las de Atlas o `mongodump` | [`.backup`](backup.md#con-mongodb-o-postgresql), las de tu proveedor o `pg_dump` |
 
 ## Activar MongoDB
 
-1. Instala el cliente de MongoDB en el entorno de KitDev:
+1. El cliente de MongoDB (`pymongo`) ya viene en `requirements.txt`. Si instalaste KitDev a mano sin ese archivo, instálalo en el entorno de KitDev:
 
 ```bash
 pip install pymongo
@@ -47,6 +47,48 @@ El nombre de la base es el que va al final de la URI. Si no hay ninguno, se llam
 4. En **Connect → Drivers**, copia la URI y cambia `<password>` por tu clave. Si la clave tiene caracteres como `@`, `/` o `:`, escríbelos codificados (`%40`, `%2F`, `%3A`).
 5. Añade el nombre de la base al final de la URI (`.../kitdev?...`).
 
+## Activar PostgreSQL
+
+1. El cliente de PostgreSQL (`pg8000`) ya viene en `requirements.txt`. Está escrito en Python puro, así que también se instala en Termux. Si instalaste KitDev a mano sin ese archivo, instálalo en el entorno de KitDev:
+
+```bash
+pip install pg8000
+```
+
+2. Pon la URI en el `.env`. Sirven `postgresql://` y `postgres://`:
+
+```bash
+DATABASE_URL=postgresql://usuario:clave@host:5432/nombre_de_la_base
+DATABASE_URL=postgresql://usuario:clave@localhost:5432/kitdev
+```
+
+3. Si ya usabas KitDev, [pasa tus datos](#migrar-tus-datos) antes de arrancar.
+4. Arranca KitDev como siempre. Crea las tablas él solo: no hace falta ejecutar nada de SQL. Con un PostgreSQL local, crea antes la base vacía (por ejemplo, `createdb kitdev`).
+
+Detalles de la URI:
+
+- La base es la que va al final de la URI; en PostgreSQL no se usa `DATABASE_NAME`.
+- Si la clave tiene caracteres como `@`, `/`, `:`, `#` o `?`, escríbelos codificados (`%40`, `%2F`, `%3A`, `%23`, `%3F`).
+- `?sslmode=` admite `disable`, `prefer` (por omisión: usa SSL si el servidor lo ofrece), `require`, `verify-ca` y `verify-full` (con `sslrootcert=ruta` si necesitas indicar el certificado). Supabase y Neon ya piden SSL; los parámetros que KitDev no usa (como `channel_binding`) se ignoran.
+- KitDev usa una sola conexión. Si el servidor la cierra por inactividad, se reconecta sola y repite la operación.
+- No usa sentencias preparadas con nombre, así que debería servir también a través de un pooler en modo transacción (probado con pgbouncer; no con los de Supabase o Neon).
+- KitDev activa la seguridad por filas (RLS, sin políticas) en sus tablas. En Supabase evita que su API REST las exponga con la clave `anon`; tu conexión de KitDev, que es la dueña de las tablas, sigue leyéndolas y escribiéndolas con normalidad. Si lees esas tablas con otro rol, tendrá que poder saltarse la RLS.
+
+## Supabase y Neon (planes gratis)
+
+**Supabase** ([supabase.com](https://supabase.com)):
+
+1. Crea una cuenta y un proyecto; guarda la clave de la base de datos que eliges al crearlo.
+2. Arriba, pulsa **Connect** y elige **Session pooler**. La conexión directa (`db.<proyecto>.supabase.co`) usa IPv6 en el plan gratis; si tu servidor, tu Termux o Heroku solo tienen IPv4, el Session pooler sí funciona. El **Transaction pooler** (puerto 6543) debería servir también.
+3. Copia la URI y cambia `[YOUR-PASSWORD]` por tu clave (con los símbolos codificados). Con los pooler, el usuario tiene la forma `postgres.<proyecto>`.
+4. El plan gratis da 500 MB de base de datos por proyecto. Los proyectos gratis se pausan tras una semana de inactividad y hay que reactivarlos a mano desde el panel.
+
+**Neon** ([neon.com](https://neon.com)):
+
+1. Crea una cuenta y un proyecto.
+2. Pulsa **Connect** y copia la cadena de conexión. Termina en `?sslmode=require&channel_binding=require`; KitDev la acepta tal cual. Sirve la cadena normal y la de pooler (la que tiene `-pooler` en el host).
+3. El plan gratis da 1 GB por proyecto. El servidor se suspende tras 5 minutos sin actividad y se reanuda en la siguiente consulta; KitDev se reconecta solo.
+
 ## Migrar tus datos
 
 Con tu SQLite actual y la URI en el `.env`, ejecuta desde la carpeta de KitDev:
@@ -54,33 +96,37 @@ Con tu SQLite actual y la URI en el `.env`, ejecuta desde la carpeta de KitDev:
 ```bash
 python -m kitdev.migrate --dry-run
 python -m kitdev.migrate
-python -m kitdev.migrate --to "mongodb+srv://usuario:clave@cluster0.xxxxx.mongodb.net/kitdev" --force
+python -m kitdev.migrate --to "postgresql://usuario:clave@host:5432/postgres" --force
 ```
 
 - La primera línea solo cuenta lo que se pasaría, sin escribir nada.
-- La segunda pasa todas las tablas y tus ajustes (`state.json`) y comprueba al final que no falte ninguna fila.
-- Si MongoDB ya tiene datos, se detiene para no pisarlos con otros más viejos. Con `--force` los mezcla (se puede repetir sin duplicar nada).
+- La segunda pasa todas las tablas y tus ajustes (`state.json`) y comprueba al final que no falte ninguna fila. Sirve igual para MongoDB y para PostgreSQL, según la URI.
+- Si la base ya tiene datos, se detiene para no pisarlos con otros más viejos. Con `--force` los mezcla (se puede repetir sin duplicar nada).
 - `--to` indica la URI en vez de leerla del `.env`; `--db` y `--state` cambian los archivos de origen.
 - No modifica ni borra tu `data/`.
 
-Si arrancas con MongoDB sin migrar y tienes ajustes en `data/state.json`, KitDev empieza sin ellos y te avisa en los logs: migra y reinicia.
+Si arrancas con una base remota sin migrar y tienes ajustes en `data/state.json`, KitDev empieza sin ellos y te avisa en los logs: migra y reinicia.
 
-## Qué cambia con MongoDB
+## Qué cambia con MongoDB o PostgreSQL
 
-- **Ajustes:** también pasan a MongoDB. Se leen de memoria y se guardan en segundo plano; al cerrar KitDev se guarda lo pendiente.
-- **Copias:** `.backup`, `.restore` y las [copias automáticas](backup.md#copias-automáticas) no se usan, porque tus datos no están en `data/`. El panel **💾 Copias** lo explica. Usa las copias de Atlas o `mongodump`. Los archivos de `data/` (addons y media) siguen siendo locales.
+- **Ajustes:** también pasan a la base. Se leen de memoria y se guardan en segundo plano; al cerrar KitDev se guarda lo pendiente.
+- **Copias:** `.backup` y `.restore` exportan e importan la base y tus ajustes en un archivo `.json.gz` (mira [Backup](backup.md#con-mongodb-o-postgresql)). Las [copias automáticas](backup.md#copias-automáticas) no se usan, porque la base remota ya conserva tus datos; el panel **💾 Copias** lo explica. También sirven las copias de tu proveedor, `mongodump` o `pg_dump`. Los archivos de `data/` (addons y media) siguen siendo locales y no van en el `.json.gz`.
 - **Heroku:** ya no pierdes datos al reiniciar, sin depender de las copias. Mira la guía de [Heroku](heroku.md).
-- **Velocidad:** cada consulta viaja por la red (unos 50 a 150 ms con Atlas). Lo que se usa en cada mensaje (sudo, gban y AFK) está en memoria, así que no se nota.
-- **Al arrancar:** si no puede conectar con MongoDB, KitDev se detiene con un mensaje claro en vez de empezar con los datos vacíos.
+- **Velocidad:** cada consulta viaja por la red (unos 50 a 150 ms con un servicio en la nube). Lo que se usa en cada mensaje (sudo, gban y AFK) está en memoria, así que no se nota.
+- **Al arrancar:** si no puede conectar con la base, KitDev se detiene con un mensaje claro en vez de empezar con los datos vacíos.
 
 ## Si algo falla
 
 | Qué pasa | Qué hacer |
 | --- | --- |
 | `No pude conectar con MongoDB` | Revisa la URI, tu conexión y que tu IP esté permitida en **Network Access** |
+| `No pude conectar con PostgreSQL` | Revisa la URI, tu conexión y el `sslmode`. Con Supabase desde una red IPv4, usa el **Session pooler** |
 | `falta pymongo` | Ejecuta `pip install pymongo` en el entorno de KitDev |
-| `bad auth` o `Authentication failed` | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos |
-| `DATABASE_URL debe empezar por mongodb://` | La URI está mal escrita; copia la de Atlas entera |
+| `falta pg8000` | Ejecuta `pip install pg8000` en el entorno de KitDev |
+| `bad auth` o `Authentication failed` (MongoDB) | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos |
+| `password authentication failed` (PostgreSQL) | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos. En Supabase con pooler, el usuario es `postgres.<proyecto>` |
+| `DATABASE_URL debe empezar por...` | La URI está mal escrita; copia la de tu proveedor entera |
+| `DATABASE_URL no es válida` | El puerto o el `sslmode` de la URI no son correctos |
 | Tus ajustes o datos aparecen vacíos | No migraste: ejecuta `python -m kitdev.migrate` y reinicia |
 | Quieres volver a SQLite | Quita `DATABASE_URL` del `.env`; tus archivos de `data/` siguen ahí |
 

@@ -36,7 +36,7 @@
       "required": false
     },
     "DATABASE_URL": {
-      "description": "URI de MongoDB (Atlas gratis, por ejemplo). Recomendado en Heroku: así tus datos y ajustes no se pierden al reiniciar. Vacía = SQLite en el disco, que se borra al reiniciar",
+      "description": "URI de MongoDB (Atlas) o de PostgreSQL (Supabase, Neon), gratis. Recomendado en Heroku: así tus datos y ajustes no se pierden al reiniciar. Vacía = SQLite en el disco, que se borra al reiniciar",
       "required": false
     },
     "AUTO_RESTORE": {

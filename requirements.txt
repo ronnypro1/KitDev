@@ -3,3 +3,5 @@ tgcrypto
 python-dotenv>=1.0
 tzdata
 Pillow
+pymongo
+pg8000

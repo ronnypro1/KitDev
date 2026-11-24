@@ -33,6 +33,7 @@ ADDONS = _get("ADDONS").lower() in ("1", "true", "yes", "si", "sí", "on")
 ADDONS_CHANNEL = _get("ADDONS_CHANNEL").lstrip("@") or "addons_kitdevs"
 # Con el disco vacío y LOG_CHAT_ID fijo, restaura la última copia automática del grupo de logs (false = nunca)
 AUTO_RESTORE = _get("AUTO_RESTORE").lower() not in ("0", "false", "no", "off")
-# Base de datos: vacía = SQLite en data/; mongodb://... o mongodb+srv://... = MongoDB (local o Atlas)
+# Base de datos: vacía = SQLite en data/; mongodb://... o mongodb+srv://... = MongoDB (local o Atlas);
+# postgresql://... o postgres://... = PostgreSQL (local, Supabase, Neon...)
 DATABASE_URL = _get("DATABASE_URL") or _get("MONGO_URI")
-DATABASE_NAME = _get("DATABASE_NAME")  # nombre de la base en MongoDB (por defecto, el de la URI o «kitdev»)
+DATABASE_NAME = _get("DATABASE_NAME")  # nombre de la base en MongoDB (por defecto, el de la URI o «kitdev»); en PostgreSQL va en la URI

@@ -12,7 +12,7 @@ STATE_FILE = Path("data/state.json")
 
 log = logging.getLogger("kitdev")
 
-_remote = None  # con MongoDB: los ajustes viven en la base, con una copia en memoria
+_remote = None  # con una base remota (MongoDB o PostgreSQL): los ajustes viven en la base, con una copia en memoria
 
 
 def _backup():
@@ -43,7 +43,7 @@ def _write(path, data):
 
 
 class _Remote:
-    """Los ajustes en una colección de MongoDB (un solo documento).
+    """Los ajustes en una base remota: un solo documento en una colección de MongoDB o una fila en PostgreSQL.
 
     Se leen de la copia en memoria (rápido y síncrono, como el archivo) y cada cambio se guarda en la base
     desde un hilo aparte, juntando los cambios seguidos en una sola escritura.
@@ -53,7 +53,8 @@ class _Remote:
 
     def __init__(self, collection):
         self.collection = collection
-        self.lock = threading.Lock()
+        self.lock = threading.Lock()  # protege cache y dirty
+        self.write_lock = threading.Lock()  # una sola escritura a la base a la vez (también al restaurar una copia)
         self.wake = threading.Event()
         self.dirty = False
         self.cache = self._fetch()
@@ -67,7 +68,7 @@ class _Remote:
         try:
             data = json.loads(row.get("json", "{}"))
         except ValueError:
-            log.warning("Los ajustes guardados en MongoDB están dañados: se empieza con ajustes vacíos")
+            log.warning("Los ajustes guardados en la base de datos están dañados: se empieza con ajustes vacíos")
             return {}
         return data if isinstance(data, dict) else {}
 
@@ -85,19 +86,20 @@ class _Remote:
         self.wake.set()
 
     def _write(self):
-        with self.lock:
-            if not self.dirty:
-                return True
-            payload = json.dumps(self.cache)
-            self.dirty = False
-        try:
-            self.collection.replace_one({"_id": self.DOC}, {"_id": self.DOC, "json": payload}, upsert=True)
-            return True
-        except Exception as e:
-            log.warning("No pude guardar los ajustes en MongoDB (se reintenta): %s", e)
+        with self.write_lock:
             with self.lock:
-                self.dirty = True
-            return False
+                if not self.dirty:
+                    return True
+                payload = json.dumps(self.cache)
+                self.dirty = False
+            try:
+                self.collection.replace_one({"_id": self.DOC}, {"_id": self.DOC, "json": payload}, upsert=True)
+                return True
+            except Exception as e:
+                log.warning("No pude guardar los ajustes en la base de datos (se reintenta): %s", e)
+                with self.lock:
+                    self.dirty = True
+                return False
 
     def _run(self):
         while True:
@@ -113,17 +115,33 @@ class _Remote:
 
 
 def use_remote(collection):
-    """Pasa los ajustes a una colección de MongoDB (lo hace store.bootstrap al arrancar)."""
+    """Pasa los ajustes a la base remota (lo hace store.bootstrap al arrancar). `collection`: find_one y replace_one."""
     global _remote
     was_empty = collection.find_one({"_id": _Remote.DOC}) is None
     _remote = _Remote(collection)
     if was_empty and STATE_FILE.exists():
         log.warning(
-            "Hay ajustes locales en %s y ninguno en MongoDB: se empieza sin ellos. "
+            "Hay ajustes locales en %s y ninguno en la base de datos: se empieza sin ellos. "
             "Para llevarlos, usa: python -m kitdev.migrate",
             STATE_FILE,
         )
     return _remote
+
+
+def replace_remote(data, write):
+    """Cambia los ajustes por `data` al restaurar una copia. `write()` los guarda en la base (junto con las tablas).
+
+    Se espera a que acabe la escritura en segundo plano que hubiera en curso y se descarta la pendiente: así nada
+    viejo pisa lo restaurado, ni ahora ni al cerrar. Si `write()` falla, la copia en memoria no cambia.
+    """
+    if _remote is None:
+        write()
+        return
+    with _remote.write_lock:
+        write()
+        with _remote.lock:
+            _remote.cache = copy.deepcopy(data)
+            _remote.dirty = False
 
 
 def flush():

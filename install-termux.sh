@@ -188,6 +188,7 @@ valid_session() { [[ "$1" =~ ^[A-Za-z0-9_-]+=*$ ]] && [ "${#1}" -ge 200 ]; }
 valid_token() { [[ "$1" =~ ^[0-9]{6,}:[A-Za-z0-9_-]{30,}$ ]]; }
 valid_chat() { [[ "$1" =~ ^-?[0-9]+$ ]]; }
 valid_mongo_url() { [[ "$1" =~ ^mongodb(\+srv)?://[^[:space:]]+$ ]]; }
+valid_postgres_url() { [[ "$1" =~ ^postgres(ql)?://[^[:space:]]+$ ]]; }
 valid_prefix() { [ -n "$1" ] && [ "${#1}" -le 3 ] && [[ ! "$1" =~ [[:space:]] ]]; }
 
 # ask_valid "Texto" función_de_validación "mensaje de error" [defecto] [secreto]  →  $REPLY
@@ -412,11 +413,23 @@ session_step() {
   done
 }
 
-# Base de datos: SQLite (por defecto, sin configurar nada) o MongoDB con una URI (Atlas o local)
+# Pasar los datos de SQLite a la base remota recién elegida (si hay datos)
+offer_migration() {
+  local label=$1
+  if [ -f "$DIR/data/kitdev.sqlite3" ] || [ -f "$DIR/data/state.json" ]; then
+    if confirm "Encontré datos de SQLite en $DIR/data. ¿Pasarlos a $label ahora?" s; then
+      (cd "$DIR" && "$DIR/venv/bin/python" -m kitdev.migrate) \
+        || warn "La migración no terminó. Puedes repetirla con: cd $DIR && venv/bin/python -m kitdev.migrate"
+    fi
+  fi
+}
+
+# Base de datos: SQLite (por defecto, sin configurar nada), MongoDB o PostgreSQL con una URI
 configure_database() {
   local current
   current=$(env_get DATABASE_URL)
-  menu "Base de datos" "SQLite (recomendada: no hay nada que configurar)" "MongoDB (Atlas o local, con una URI)"
+  menu "Base de datos" "SQLite (recomendada: no hay nada que configurar)" "MongoDB (Atlas o local, con una URI)" \
+    "PostgreSQL (Supabase, Neon o local, con una URI)"
   if [ "$CHOICE" = 2 ]; then
     info "  Pega la URI de MongoDB, por ejemplo: mongodb+srv://usuario:clave@cluster0.xxxxx.mongodb.net/kitdev"
     info "  Cómo conseguirla en Atlas (gratis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html"
@@ -424,15 +437,19 @@ configure_database() {
     env_set DATABASE_URL "$REPLY"
     run "Instalando el cliente de MongoDB (pymongo)" "$DIR/venv/bin/python" -m pip install pymongo \
       || warn "No se instaló pymongo y sin él KitDev no arranca con MongoDB. Prueba: $DIR/venv/bin/python -m pip install pymongo"
-    if [ -f "$DIR/data/kitdev.sqlite3" ] || [ -f "$DIR/data/state.json" ]; then
-      if confirm "Encontré datos de SQLite en $DIR/data. ¿Pasarlos a MongoDB ahora?" s; then
-        (cd "$DIR" && "$DIR/venv/bin/python" -m kitdev.migrate) \
-          || warn "La migración no terminó. Puedes repetirla con: cd $DIR && venv/bin/python -m kitdev.migrate"
-      fi
-    fi
+    offer_migration MongoDB
+  elif [ "$CHOICE" = 3 ]; then
+    info "  Pega la URI de PostgreSQL, por ejemplo: postgresql://usuario:clave@host:5432/postgres"
+    info "  Si la clave tiene símbolos (@ / : # ?) escríbelos codificados (%40 %2F %3A %23 %3F)."
+    info "  Cómo conseguirla en Supabase o Neon (gratis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html"
+    ask_valid "DATABASE_URL" valid_postgres_url "Debe empezar por postgresql:// o postgres://" "" secret
+    env_set DATABASE_URL "$REPLY"
+    run "Instalando el cliente de PostgreSQL (pg8000)" "$DIR/venv/bin/python" -m pip install pg8000 \
+      || warn "No se instaló pg8000 y sin él KitDev no arranca con PostgreSQL. Prueba: $DIR/venv/bin/python -m pip install pg8000"
+    offer_migration PostgreSQL
   elif [ -n "$current" ]; then
     env_set DATABASE_URL ""
-    ok "Base de datos: SQLite (quité la URI de MongoDB del .env)"
+    ok "Base de datos: SQLite (quité la URI de la base remota del .env)"
   fi
 }
 

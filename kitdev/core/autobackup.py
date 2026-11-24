@@ -48,7 +48,7 @@ _lock = asyncio.Lock()
 
 
 def remote():
-    """Con MongoDB los datos no están en data/: no hay nada que copiar ni restaurar."""
+    """Con una base remota (MongoDB o PostgreSQL) los datos no están en data/: no hay nada que copiar ni restaurar."""
     return store.is_remote()
 
 

@@ -161,8 +161,8 @@ DEV_KEY=
 | `SESSION_STRING` | Sí | Sesión generada con `gen_session.py` |
 | `PREFIX` | No | Prefijo de los comandos (por defecto `.`) |
 | `SUDO_PREFIX` | No | Prefijo que usan las personas con [sudo](sudo.md) (por defecto `!`) |
-| `DATABASE_URL` | No | Base de datos: vacía usa SQLite; `mongodb://...` o `mongodb+srv://...` usa MongoDB, local o Atlas (mira [Base de datos](base-de-datos.md)) |
-| `DATABASE_NAME` | No | Nombre de la base en MongoDB (por defecto, el de la URI o `kitdev`) |
+| `DATABASE_URL` | No | Base de datos: vacía usa SQLite; `mongodb://...` o `mongodb+srv://...` usa MongoDB, local o Atlas; `postgresql://...` usa PostgreSQL, local, Supabase o Neon (mira [Base de datos](base-de-datos.md)) |
+| `DATABASE_NAME` | No | Nombre de la base en MongoDB (por defecto, el de la URI o `kitdev`); en PostgreSQL va en la URI |
 | `AUTO_RESTORE` | No | Con el disco vacío y `LOG_CHAT_ID` fijo, restaura la última [copia automática](backup.md#copias-automáticas) del grupo de logs (por defecto `true`; `false` la desactiva) |
 | `LOG_CHAT_ID` | No | ID de un grupo propio para los logs. Si lo dejas vacío, KitDev crea uno automáticamente |
 | `BOT_TOKEN` | No | Token de un bot propio. Si lo dejas vacío, KitDev crea el [bot asistente](asistente.md) solo |
@@ -226,7 +226,7 @@ El instalador te guía paso a paso, con la misma barra de progreso de la consola
 1. Instala los paquetes de Termux y descarga KitDev en `~/KitDev`.
 2. Crea el entorno virtual e instala las dependencias (si `pip` falla, prueba solo lo mínimo).
 3. Te pide el `API_ID` y el `API_HASH` y **genera tu sesión** ahí mismo, sin que copies nada. Si ya tienes una, eliges **Omitir** (se queda la del `.env`) o **pegarla**.
-4. Te pregunta el prefijo, si activas los addons, si quieres tu propio bot y grupo de logs y qué [base de datos](base-de-datos.md) usar (SQLite o MongoDB con una URI; instala `pymongo` y pasa tus datos si hace falta).
+4. Te pregunta el prefijo, si activas los addons, si quieres tu propio bot y grupo de logs y qué [base de datos](base-de-datos.md) usar (SQLite, MongoDB o PostgreSQL con una URI; instala `pymongo` o `pg8000` y pasa tus datos si hace falta).
 5. Te deja iniciar KitDev o dejarlo en segundo plano con `tmux` y `termux-wake-lock`.
 
 Cuando termina, `bash ~/KitDev/install-termux.sh` vuelve a abrir el menú: ahí puedes **generar la sesión**, **configurar el `.env`**, **actualizar** KitDev, iniciarlo o editar el `.env` con `nano`. Lo puedes ejecutar las veces que quieras: no borra nada y, si pulsas Enter, conserva lo que ya tengas en el `.env`.
