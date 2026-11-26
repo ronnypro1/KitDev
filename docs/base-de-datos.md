@@ -47,6 +47,8 @@ El nombre de la base es el que va al final de la URI. Si no hay ninguno, se llam
 4. En **Connect → Drivers**, copia la URI y cambia `<password>` por tu clave. Si la clave tiene caracteres como `@`, `/` o `:`, escríbelos codificados (`%40`, `%2F`, `%3A`).
 5. Añade el nombre de la base al final de la URI (`.../kitdev?...`).
 
+En Termux (Android) la URI `mongodb+srv://` también funciona: el sistema no tiene `/etc/resolv.conf`, que es lo que usa Python para resolverla, así que KitDev usa el DNS de Termux o, si no lo hay, los públicos `1.1.1.1` y `8.8.8.8`.
+
 ## Activar PostgreSQL
 
 1. El cliente de PostgreSQL (`pg8000`) ya viene en `requirements.txt`. Está escrito en Python puro, así que también se instala en Termux. Si instalaste KitDev a mano sin ese archivo, instálalo en el entorno de KitDev:
@@ -131,6 +133,7 @@ Si arrancas con una base remota sin migrar y tienes ajustes en `data/state.json`
 | --- | --- |
 | `No pude conectar con MongoDB` | Revisa la URI, tu conexión y que tu IP esté permitida en **Network Access** |
 | `No pude conectar con PostgreSQL` | Revisa la URI, tu conexión y el `sslmode`. Con Supabase desde una red IPv4, usa el **Session pooler** |
+| `cannot open /etc/resolv.conf` | Android y Termux no tienen ese archivo. Actualiza KitDev: ahora usa otro DNS para resolver `mongodb+srv://`. Si sigue fallando con un error de DNS, revisa que tu red permita consultas DNS |
 | `falta pymongo` | Ejecuta `pip install pymongo` en el entorno de KitDev |
 | `falta pg8000` | Ejecuta `pip install pg8000` en el entorno de KitDev |
 | `bad auth` o `Authentication failed` (MongoDB) | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos |
