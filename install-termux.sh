@@ -441,6 +441,7 @@ configure_database() {
   elif [ "$CHOICE" = 3 ]; then
     info "  Pega la URI de PostgreSQL, por ejemplo: postgresql://usuario:clave@host:5432/postgres"
     info "  Si la clave tiene símbolos (@ / : # ?) escríbelos codificados (%40 %2F %3A %23 %3F)."
+    info "  En Supabase: Connect → Direct Connection string → Session pooler → URI. Cambia [YOUR-DATABASE-PASSWORD] por tu clave, sin corchetes."
     info "  Cómo conseguirla en Supabase o Neon (gratis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html"
     ask_valid "DATABASE_URL" valid_postgres_url "Debe empezar por postgresql:// o postgres://" "" secret
     env_set DATABASE_URL "$REPLY"

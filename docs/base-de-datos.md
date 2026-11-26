@@ -47,6 +47,8 @@ El nombre de la base es el que va al final de la URI. Si no hay ninguno, se llam
 4. En **Connect → Drivers**, copia la URI y cambia `<password>` por tu clave. Si la clave tiene caracteres como `@`, `/` o `:`, escríbelos codificados (`%40`, `%2F`, `%3A`).
 5. Añade el nombre de la base al final de la URI (`.../kitdev?...`).
 
+En Termux (Android) la URI `mongodb+srv://` también funciona: el sistema no tiene `/etc/resolv.conf`, que es lo que usa Python para resolverla, así que KitDev usa el DNS de Termux o, si no lo hay, los públicos `1.1.1.1` y `8.8.8.8`.
+
 ## Activar PostgreSQL
 
 1. El cliente de PostgreSQL (`pg8000`) ya viene en `requirements.txt`. Está escrito en Python puro, así que también se instala en Termux. Si instalaste KitDev a mano sin ese archivo, instálalo en el entorno de KitDev:
@@ -79,9 +81,19 @@ Detalles de la URI:
 **Supabase** ([supabase.com](https://supabase.com)):
 
 1. Crea una cuenta y un proyecto; guarda la clave de la base de datos que eliges al crearlo.
-2. Arriba, pulsa **Connect** y elige **Session pooler**. La conexión directa (`db.<proyecto>.supabase.co`) usa IPv6 en el plan gratis; si tu servidor, tu Termux o Heroku solo tienen IPv4, el Session pooler sí funciona. El **Transaction pooler** (puerto 6543) debería servir también.
-3. Copia la URI y cambia `[YOUR-PASSWORD]` por tu clave (con los símbolos codificados). Con los pooler, el usuario tiene la forma `postgres.<proyecto>`.
+2. Arriba, pulsa **Connect**. En la pestaña **Direct Connection string** (A), en **Connection Method** elige **Session pooler** (B) y en **Type**, **URI** (C). La conexión directa (`db.<proyecto>.supabase.co`) usa IPv6 en el plan gratis; si tu servidor o tu Termux solo tienen IPv4, el Session pooler sí funciona. El **Transaction pooler** (puerto 6543) debería servir también.
+3. Copia la URI y reemplaza `[YOUR-DATABASE-PASSWORD]` (D) por tu clave, **quitando también los corchetes**: si tu clave es `abc123`, queda `postgres.<proyecto>:abc123@...`, no `:[abc123]@...`. Si la clave tiene símbolos, codifícalos. Con los pooler, el usuario tiene la forma `postgres.<proyecto>`.
 4. El plan gratis da 500 MB de base de datos por proyecto. Los proyectos gratis se pausan tras una semana de inactividad y hay que reactivarlos a mano desde el panel.
+
+Así se ve el panel de Supabase; las letras A a D marcan lo que se explica en los pasos 2 y 3. Puede cambiar con el tiempo: si un nombre ya no coincide, busca la cadena de conexión del **Session pooler** en **Connect**.
+
+<p align="center">
+  <img src="../assets/supabase-metodo.png" alt="Supabase, Connect: pestaña Direct Connection string (A), Session pooler (B) y Type URI (C)" width="560">
+</p>
+
+<p align="center">
+  <img src="../assets/supabase-uri.png" alt="Supabase: cadena de conexión del Session pooler con [YOUR-DATABASE-PASSWORD] (D)" width="560">
+</p>
 
 **Neon** ([neon.com](https://neon.com)):
 
@@ -121,10 +133,13 @@ Si arrancas con una base remota sin migrar y tienes ajustes en `data/state.json`
 | --- | --- |
 | `No pude conectar con MongoDB` | Revisa la URI, tu conexión y que tu IP esté permitida en **Network Access** |
 | `No pude conectar con PostgreSQL` | Revisa la URI, tu conexión y el `sslmode`. Con Supabase desde una red IPv4, usa el **Session pooler** |
+| `cannot open /etc/resolv.conf` | Android y Termux no tienen ese archivo. Actualiza KitDev: ahora usa otro DNS para resolver `mongodb+srv://`. Si sigue fallando con un error de DNS, revisa que tu red permita consultas DNS |
 | `falta pymongo` | Ejecuta `pip install pymongo` en el entorno de KitDev |
 | `falta pg8000` | Ejecuta `pip install pg8000` en el entorno de KitDev |
 | `bad auth` o `Authentication failed` (MongoDB) | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos |
 | `password authentication failed` (PostgreSQL) | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos. En Supabase con pooler, el usuario es `postgres.<proyecto>` |
+| `does not appear to be an IPv4 or IPv6 address` | Dejaste los corchetes `[ ]` alrededor de la clave en la URI: quítalos |
+| `Can't create a connection to host db.<proyecto>.supabase.co` | La conexión directa de Supabase usa IPv6 y tu red no lo tiene: usa el **Session pooler** |
 | `DATABASE_URL debe empezar por...` | La URI está mal escrita; copia la de tu proveedor entera |
 | `DATABASE_URL no es válida` | El puerto o el `sslmode` de la URI no son correctos |
 | Tus ajustes o datos aparecen vacíos | No migraste: ejecuta `python -m kitdev.migrate` y reinicia |

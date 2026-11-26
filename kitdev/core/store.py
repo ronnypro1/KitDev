@@ -342,6 +342,38 @@ class SqliteBackend:
 # ---------- MongoDB ----------
 
 
+DNS_FALLBACK = ("1.1.1.1", "8.8.8.8")
+
+
+def fix_srv_dns(resolv="/etc/resolv.conf", fallback=DNS_FALLBACK):
+    """Deja a dnspython resolver nombres cuando el sistema no tiene /etc/resolv.conf (Android, Termux).
+
+    Una URI mongodb+srv:// (la de Atlas) se resuelve con dnspython, que lee ese archivo; sin él, pymongo falla con
+    «cannot open /etc/resolv.conf». Si falta, se usa el resolv.conf de Termux ($PREFIX/etc) y, si tampoco está,
+    DNS públicos. No cambia nada si el archivo existe. Devuelve cómo quedó: None, «termux» o «publico».
+    """
+    if os.path.exists(resolv):
+        return None
+    try:
+        import dns.resolver
+    except ImportError:
+        return None
+    prefix = os.environ.get("PREFIX")
+    termux = Path(prefix) / "etc" / "resolv.conf" if prefix else None
+    resolver, how = None, "publico"
+    if termux is not None and termux.exists():
+        try:
+            resolver, how = dns.resolver.Resolver(filename=str(termux)), "termux"
+        except Exception:
+            resolver = None
+    if resolver is None or not resolver.nameservers:
+        resolver, how = dns.resolver.Resolver(configure=False), "publico"
+        resolver.nameservers = list(fallback)
+    dns.resolver.default_resolver = resolver
+    log.info("Sin /etc/resolv.conf: DNS para mongodb+srv:// con %s", "el de Termux" if how == "termux" else "servidores públicos")
+    return how
+
+
 def _make_client(url):
     try:
         from pymongo import MongoClient
@@ -349,6 +381,8 @@ def _make_client(url):
         raise SystemExit(
             'DATABASE_URL apunta a MongoDB pero falta pymongo. Instálalo con: pip install pymongo'
         ) from None
+    if url.lower().startswith("mongodb+srv://"):
+        fix_srv_dns()
     return MongoClient(url, serverSelectionTimeoutMS=10000, appname="KitDev")
 
 
@@ -1097,7 +1131,12 @@ def is_remote_url(url):
 def open_remote(url):
     """Abre el backend remoto de una URI (MongoDB o PostgreSQL) y comprueba que responde. Para bootstrap y migrate."""
     if is_mongo_url(url):
-        backend = MongoBackend(url)
+        try:
+            backend = MongoBackend(url)
+        except SystemExit:
+            raise
+        except Exception as e:  # p. ej. el DNS de mongodb+srv:// no responde
+            raise SystemExit(f"No pude conectar con MongoDB: {e}") from None
     elif is_postgres_url(url):
         try:
             backend = PostgresBackend(url)
