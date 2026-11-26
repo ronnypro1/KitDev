@@ -79,7 +79,7 @@ Detalles de la URI:
 **Supabase** ([supabase.com](https://supabase.com)):
 
 1. Crea una cuenta y un proyecto; guarda la clave de la base de datos que eliges al crearlo.
-2. Arriba, pulsa **Connect**. En la pestaña **Direct Connection string** (A), en **Connection Method** elige **Session pooler** (B) y en **Type**, **URI** (C). La conexión directa (`db.<proyecto>.supabase.co`) usa IPv6 en el plan gratis; si tu servidor, tu Termux o Heroku solo tienen IPv4, el Session pooler sí funciona. El **Transaction pooler** (puerto 6543) debería servir también.
+2. Arriba, pulsa **Connect**. En la pestaña **Direct Connection string** (A), en **Connection Method** elige **Session pooler** (B) y en **Type**, **URI** (C). La conexión directa (`db.<proyecto>.supabase.co`) usa IPv6 en el plan gratis; si tu servidor o tu Termux solo tienen IPv4, el Session pooler sí funciona. El **Transaction pooler** (puerto 6543) debería servir también.
 3. Copia la URI y reemplaza `[YOUR-DATABASE-PASSWORD]` (D) por tu clave, **quitando también los corchetes**: si tu clave es `abc123`, queda `postgres.<proyecto>:abc123@...`, no `:[abc123]@...`. Si la clave tiene símbolos, codifícalos. Con los pooler, el usuario tiene la forma `postgres.<proyecto>`.
 4. El plan gratis da 500 MB de base de datos por proyecto. Los proyectos gratis se pausan tras una semana de inactividad y hay que reactivarlos a mano desde el panel.
 
