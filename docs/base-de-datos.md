@@ -79,8 +79,8 @@ Detalles de la URI:
 **Supabase** ([supabase.com](https://supabase.com)):
 
 1. Crea una cuenta y un proyecto; guarda la clave de la base de datos que eliges al crearlo.
-2. Arriba, pulsa **Connect** y elige **Session pooler**. La conexión directa (`db.<proyecto>.supabase.co`) usa IPv6 en el plan gratis; si tu servidor, tu Termux o Heroku solo tienen IPv4, el Session pooler sí funciona. El **Transaction pooler** (puerto 6543) debería servir también.
-3. Copia la URI y cambia `[YOUR-PASSWORD]` por tu clave (con los símbolos codificados). Con los pooler, el usuario tiene la forma `postgres.<proyecto>`.
+2. Arriba, pulsa **Connect**. En la pestaña **Direct Connection string**, en **Connection Method** elige **Session pooler** y en **Type**, **URI**. La conexión directa (`db.<proyecto>.supabase.co`) usa IPv6 en el plan gratis; si tu servidor, tu Termux o Heroku solo tienen IPv4, el Session pooler sí funciona. El **Transaction pooler** (puerto 6543) debería servir también.
+3. Copia la URI y reemplaza `[YOUR-DATABASE-PASSWORD]` por tu clave, **quitando también los corchetes**: si tu clave es `abc123`, queda `postgres.<proyecto>:abc123@...`, no `:[abc123]@...`. Si la clave tiene símbolos, codifícalos. Con los pooler, el usuario tiene la forma `postgres.<proyecto>`.
 4. El plan gratis da 500 MB de base de datos por proyecto. Los proyectos gratis se pausan tras una semana de inactividad y hay que reactivarlos a mano desde el panel.
 
 **Neon** ([neon.com](https://neon.com)):
@@ -125,6 +125,8 @@ Si arrancas con una base remota sin migrar y tienes ajustes en `data/state.json`
 | `falta pg8000` | Ejecuta `pip install pg8000` en el entorno de KitDev |
 | `bad auth` o `Authentication failed` (MongoDB) | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos |
 | `password authentication failed` (PostgreSQL) | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos. En Supabase con pooler, el usuario es `postgres.<proyecto>` |
+| `does not appear to be an IPv4 or IPv6 address` | Dejaste los corchetes `[ ]` alrededor de la clave en la URI: quítalos |
+| `Can't create a connection to host db.<proyecto>.supabase.co` | La conexión directa de Supabase usa IPv6 y tu red no lo tiene: usa el **Session pooler** |
 | `DATABASE_URL debe empezar por...` | La URI está mal escrita; copia la de tu proveedor entera |
 | `DATABASE_URL no es válida` | El puerto o el `sslmode` de la URI no son correctos |
 | Tus ajustes o datos aparecen vacíos | No migraste: ejecuta `python -m kitdev.migrate` y reinicia |
