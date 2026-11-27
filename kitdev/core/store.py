@@ -24,6 +24,7 @@ Los módulos (users, warns, gban, pmpermit...) hablan con una API común, asínc
 import asyncio
 import logging
 import os
+import re
 import sqlite3
 import ssl
 import threading
@@ -1241,6 +1242,8 @@ def refresh_info():
     except Exception as e:
         log.debug("No pude leer la versión de la base de datos: %s", e)
         version = None
+    if version:
+        version = re.sub(r"-patch-[0-9a-f]+$", "", str(version))  # Atlas: «8.0.39-patch-a3d00565977» → «8.0.39»
     _info = f"{b.label} {version}" if version else b.label
     return _info
 
