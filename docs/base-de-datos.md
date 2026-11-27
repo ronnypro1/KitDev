@@ -5,7 +5,7 @@
 KitDev guarda sus datos (usuarios del bot, advertencias, gban, PM Permit, contactos, snips, sudo, AFK y tus ajustes) en una base de datos. Por defecto usa **SQLite**, sin configurar nada, en la carpeta `data/`. Si lo prefieres, puedes usar **MongoDB** (local o Atlas) o **PostgreSQL** (local, Supabase, Neon...), con una sola variable en el `.env`.
 
 > [!NOTE]
-> Está probado con SQLite, con un MongoDB simulado en memoria y con un PostgreSQL real (local, con SSL y detrás de un pgbouncer en modo transacción). Todavía no se ha probado contra un Atlas, un Supabase ni un Neon reales.
+> Está probado con SQLite, con un MongoDB simulado en memoria y con un PostgreSQL real (local, con SSL y detrás de un pgbouncer en modo transacción). También se ha probado desde Termux con un Atlas, un Supabase y un Neon reales (planes gratis).
 
 ## Cuál usar
 
@@ -42,12 +42,22 @@ El nombre de la base es el que va al final de la URI. Si no hay ninguno, se llam
 [MongoDB Atlas](https://www.mongodb.com/atlas) tiene un plan gratis (M0) con 512 MB y hasta 100 operaciones por segundo. KitDev usa mucho menos.
 
 1. Crea una cuenta y un cluster **M0**.
-2. En **Database Access**, crea un usuario con su clave.
-3. En **Network Access**, permite la IP de tu servidor. Si cambia (como en Heroku o Termux), permite `0.0.0.0/0`.
-4. En **Connect → Drivers**, copia la URI y cambia `<password>` por tu clave. Si la clave tiene caracteres como `@`, `/` o `:`, escríbelos codificados (`%40`, `%2F`, `%3A`).
-5. Añade el nombre de la base al final de la URI (`.../kitdev?...`).
+2. En **Database Access**, crea un usuario con su clave y el rol **Read and write to any database**: con un rol de solo lectura KitDev no podría guardar nada.
+3. En **Network Access** (**IP Access List**), pulsa **Add IP Address**, escribe la IP de tu servidor en **Access List Entry** (A) y pulsa **Confirm** (B). Si tu IP cambia (como en Heroku o Termux), escribe `0.0.0.0/0`: Atlas avisa de que permite todas las IPv4, así que usa una clave larga.
+4. En tu cluster pulsa **Connect** y elige conectar con una librería cliente (la pantalla se titula **Connecting with MongoDB Client Library**). Deja **Language: Python** (C), copia la URI con el botón de copiar (D) y reemplaza `<db_username>` y `<db_password>` (E) por tu usuario y tu clave, **quitando también los `<` y `>`**. Si la clave tiene caracteres como `@`, `/` o `:`, escríbelos codificados (`%40`, `%2F`, `%3A`).
+5. Añade el nombre de la base al final de la URI (`.../kitdev?...`); si no pones ninguno, KitDev usa `kitdev`. No hace falta crear la base ni las colecciones en Atlas: KitDev las crea solo.
 
 En Termux (Android) la URI `mongodb+srv://` también funciona: el sistema no tiene `/etc/resolv.conf`, que es lo que usa Python para resolverla, así que KitDev usa el DNS de Termux o, si no lo hay, los públicos `1.1.1.1` y `8.8.8.8`.
+
+Así se ven los paneles de Atlas; las letras A y B marcan el paso 3 y de la C a la E el paso 4. Pueden cambiar con el tiempo: si un nombre ya no coincide, busca la cadena de conexión de tu cluster en **Connect**.
+
+<p align="center">
+  <img src="../assets/atlas-ips.png" alt="Atlas, IP Access List: la entrada 0.0.0.0/0 (A) y Confirm (B)" width="560">
+</p>
+
+<p align="center">
+  <img src="../assets/atlas-conexion.png" alt="Atlas, Connect: Language Python (C), botón de copiar (D) y marcadores db_username y db_password (E)" width="560">
+</p>
 
 ## Activar PostgreSQL
 
@@ -73,7 +83,7 @@ Detalles de la URI:
 - Si la clave tiene caracteres como `@`, `/`, `:`, `#` o `?`, escríbelos codificados (`%40`, `%2F`, `%3A`, `%23`, `%3F`).
 - `?sslmode=` admite `disable`, `prefer` (por omisión: usa SSL si el servidor lo ofrece), `require`, `verify-ca` y `verify-full` (con `sslrootcert=ruta` si necesitas indicar el certificado). Supabase y Neon ya piden SSL; los parámetros que KitDev no usa (como `channel_binding`) se ignoran.
 - KitDev usa una sola conexión. Si el servidor la cierra por inactividad, se reconecta sola y repite la operación.
-- No usa sentencias preparadas con nombre, así que debería servir también a través de un pooler en modo transacción (probado con pgbouncer; no con los de Supabase o Neon).
+- No usa sentencias preparadas con nombre, así que debería servir también a través de un pooler en modo transacción (probado con pgbouncer y con el de Neon; no con el Transaction pooler de Supabase).
 - KitDev activa la seguridad por filas (RLS, sin políticas) en sus tablas. En Supabase evita que su API REST las exponga con la clave `anon`; tu conexión de KitDev, que es la dueña de las tablas, sigue leyéndolas y escribiéndolas con normalidad. Si lees esas tablas con otro rol, tendrá que poder saltarse la RLS.
 
 ## Supabase y Neon (planes gratis)
