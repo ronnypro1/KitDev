@@ -8,11 +8,12 @@ Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot
 >
 > 👤 **User:** tu nombre
 > 🤖 **Asistente:** @tu_bot
+> 🗄 **Base de datos:** PostgreSQL 17.5
 > 💬 **Soporte:** @kitDev_userbot
 
 En la animación solo se mueve la barra de progreso: se llena y, ya llena, le pasa un destello de luz una y otra vez. Lo demás queda quieto. Dura unos 17 segundos y se repite desde el principio, así que cada vuelta la barra vuelve a llenarse.
 
-Todo va en un solo mensaje, y si hay actualizaciones, el botón queda debajo. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda.
+La línea **Base de datos** dice cuál usas (SQLite, MongoDB o PostgreSQL) y su versión; es la misma que muestra `.alive` y la que aparece en el registro al arrancar. Todo va en un solo mensaje, y si hay actualizaciones, el botón queda debajo. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda.
 
 ## Calidad de la animación
 

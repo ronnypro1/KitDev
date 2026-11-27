@@ -201,7 +201,11 @@ def _check(table, *fields):
 
 class SqliteBackend:
     name = "sqlite"
+    label = "SQLite"
     remote = False
+
+    def version(self):
+        return sqlite3.sqlite_version
 
     def __init__(self, path=None):
         self.path = Path(path) if path else DB_FILE
@@ -411,6 +415,9 @@ class MongoBackend:
 
     def ping(self):
         self.client.admin.command("ping")
+
+    def version(self):
+        return self.client.server_info().get("version")
 
     def ensure_indexes(self):
         if self._indexed:
@@ -823,6 +830,13 @@ class PostgresBackend:
     def ping(self):
         self._do(lambda cur: cur.execute("SELECT 1"))
 
+    def version(self):
+        def work(cur):
+            cur.execute("SHOW server_version")
+            return cur.fetchone()[0]
+
+        return str(self._do(work)).split()[0]  # «17.5 (Debian ...)» → «17.5»
+
     def init_sync(self):
         """Crea las tablas que falten y activa la seguridad por filas en todas (ver rls)."""
 
@@ -1118,6 +1132,7 @@ class PostgresBackend:
 # ---------- API que usan los módulos ----------
 
 _backend = None
+_info = None  # «PostgreSQL 17.5»; lo rellena refresh_info() al arrancar
 
 
 def is_mongo_url(url):
@@ -1178,10 +1193,11 @@ def bootstrap(url=None):
         from kitdev.core import state
 
         state.use_remote(backend.state_collection())
-        log.info("Base de datos: %s (%s)", backend.label, getattr(backend, "database", None) or backend.db.name)
+        log.info("Base de datos: %s (%s)", refresh_info(), getattr(backend, "database", None) or backend.db.name)
     else:
         _backend = SqliteBackend()
         _backend.init_sync()
+        log.info("Base de datos: %s", refresh_info())
     return _backend
 
 
@@ -1198,17 +1214,42 @@ def is_remote():
 
 def set_backend(new):
     """Solo para pruebas y herramientas: cambia el backend activo."""
-    global _backend
+    global _backend, _info
     _backend = new
+    _info = None
     return new
 
 
 def reset():
     """Solo para pruebas: cierra y olvida el backend."""
-    global _backend
+    global _backend, _info
     if _backend is not None:
         _backend.close()
     _backend = None
+    _info = None
+
+
+def refresh_info():
+    """Pregunta al servidor su versión y la guarda («PostgreSQL 17.5»). Si no puede, queda solo el nombre.
+
+    Es síncrono y puede tardar con una base remota: se llama al arrancar, nunca al contestar un comando.
+    """
+    global _info
+    b = backend()
+    try:
+        version = b.version()
+    except Exception as e:
+        log.debug("No pude leer la versión de la base de datos: %s", e)
+        version = None
+    _info = f"{b.label} {version}" if version else b.label
+    return _info
+
+
+def db_label():
+    """«SQLite 3.46.1», «MongoDB 8.0.12» o «PostgreSQL 17.5» (solo el nombre si no se conoce la versión)."""
+    if _info is not None:
+        return _info
+    return _backend.label if _backend is not None else "SQLite"
 
 
 async def init():

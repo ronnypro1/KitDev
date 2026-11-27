@@ -24,7 +24,7 @@ from pyrogram.handlers import CallbackQueryHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import banner, carbon, consolepic, loader, sudo
+from kitdev.core import banner, carbon, consolepic, loader, store, sudo
 from kitdev.core.assistant import get_assistant
 from kitdev.core.errors import safe
 from kitdev.core.i18n import t
@@ -181,6 +181,7 @@ async def announce(client):
     lines = [t("deploy.user", mention=f'<a href="tg://user?id={me.id}">{html.escape(name)}</a>')]
     if bot_username:
         lines.append(t("deploy.assistant", bot=bot_username))
+    lines.append(t("deploy.db", db=html.escape(store.db_label())))
     lines.append(t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]))
     caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>"
     plugins = banner.LOADED or len(loader.plugin_names()) + len(list(loader.addon_files()))

@@ -98,8 +98,14 @@ Así se ve el panel de Supabase; las letras A a D marcan lo que se explica en lo
 **Neon** ([neon.com](https://neon.com)):
 
 1. Crea una cuenta y un proyecto.
-2. Pulsa **Connect** y copia la cadena de conexión. Termina en `?sslmode=require&channel_binding=require`; KitDev la acepta tal cual. Sirve la cadena normal y la de pooler (la que tiene `-pooler` en el host).
+2. Pulsa **Connect**. Elige la base de datos y el rol (A). El interruptor **Connection pooling** (B) es opcional: sirven las dos cadenas (la de pooler lleva `-pooler` en el host). Pulsa **Show password** (C) para ver la clave y copia la cadena (D), por ejemplo con **Copy snippet** (E); al pegarla, comprueba que lleva tu clave y no asteriscos. Termina en `?sslmode=require&channel_binding=require`; KitDev la acepta tal cual.
 3. El plan gratis da 1 GB por proyecto. El servidor se suspende tras 5 minutos sin actividad y se reanuda en la siguiente consulta; KitDev se reconecta solo.
+
+Así se ve el panel de Neon; las letras A a E marcan lo que explica el paso 2. Puede cambiar con el tiempo: si un nombre ya no coincide, busca la cadena de conexión de Postgres en **Connect**.
+
+<p align="center">
+  <img src="../assets/neon-conexion.png" alt="Neon, Connect: base de datos y rol (A), Connection pooling (B), Show password (C), cadena de conexión (D) y Copy snippet (E)" width="560">
+</p>
 
 ## Migrar tus datos
 

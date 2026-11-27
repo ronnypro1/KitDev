@@ -9,7 +9,7 @@ from pathlib import Path
 from pyrogram import __version__ as KURIGRAM_VERSION
 
 from kitdev import __version__
-from kitdev.core import settings, tz
+from kitdev.core import settings, store, tz
 from kitdev.core.decorators import cmd
 from kitdev.core.emoji import EMOJIS, e, is_premium
 from kitdev.core.i18n import t
@@ -37,6 +37,7 @@ async def render(client, template):
         "uptime": fmt(time.time() - START),
         "python": platform.python_version(),
         "kurigram": KURIGRAM_VERSION,
+        "db": store.db_label(),
         "version": __version__,
         "name": " ".join(filter(None, [me.first_name, me.last_name])).strip(),
         "username": f"@{me.username}" if me.username else "",

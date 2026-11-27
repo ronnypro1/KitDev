@@ -72,12 +72,13 @@ En **⚙️ Ajustes → 🟢 Alive** personalizas lo que muestra `.alive`:
 | `{uptime}` | Tiempo encendido |
 | `{python}` | Versión de Python |
 | `{kurigram}` | Versión de Kurigram |
+| `{db}` | Base de datos que usas y su versión, por ejemplo `PostgreSQL 17.5` |
 | `{version}` | Versión de KitDev |
 | `{name}`, `{username}` | Tu nombre y tu usuario |
 | `{time}` | La fecha y hora en tu [zona horaria](#zona-horaria) |
 | `{e:alive}`, `{e:uptime}`, `{e:python}`, `{e:kurigram}` | Emojis. Son premium si tu cuenta tiene Telegram Premium; si no, el emoji normal. Mira [Emojis premium](emojis-premium.md) |
 
-El texto por defecto no lleva `{time}`: añádelo tú si quieres ver la hora.
+El texto por defecto no lleva `{time}`: añádelo tú si quieres ver la hora. Si ya habías cambiado el texto antes de que existiera `{db}`, añádelo también para ver la base de datos.
 
 ## Stats
 
