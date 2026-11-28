@@ -21,7 +21,7 @@ import time
 from pyrogram import filters
 
 from kitdev.config import SUDO_PREFIX
-from kitdev.core import decorators, store
+from kitdev.core import cmdfilter, decorators, store
 from kitdev.core.i18n import t
 
 log = logging.getLogger("kitdev")
@@ -276,7 +276,7 @@ async def on_message(client, message):
     if not allowed(user_level, name) or (user_level != FULL and not from_plugin):
         await _deny(message, name)
         message.stop_propagation()
-    if not await filters.command(name, prefixes=SUDO_PREFIX)(client, message):
+    if not await cmdfilter.command(name, prefixes=SUDO_PREFIX)(client, message):
         return  # p. ej. ".ban@otrobot": no es para este userbot
     await func(client, SudoMessage(message, user_level))  # la función ya trae su propio manejo de errores
     message.stop_propagation()
