@@ -16,7 +16,7 @@ Solo funcionan en grupos. Las advertencias se comparten: si adviertes con uno, e
 
 **Tiempo.** En `ban` y `mute` puedes poner un tiempo después de la persona: `30m`, `2h`, `1d` o `1w` (segundos `s`, minutos `m`, horas `h`, días `d`, semanas `w`). Sin tiempo, es para siempre. Ejemplos: `.mute @usuario 30m ruido`, o respondiendo: `.mute 2h`.
 
-**Protecciones.** No actúan sobre ti ni sobre otros admins del grupo. Si Telegram rechaza una acción por falta de permisos, el comando lo explica en lugar de fallar.
+**Protecciones y jerarquía.** No actúan sobre ti ni sobre el propietario del grupo. Con los admins manda la jerarquía de Telegram: si tu cuenta es la **propietaria** del grupo, puede banear, expulsar, silenciar y advertir a cualquier admin; si solo es admin, puede hacerlo con los admins que ella ascendió (directa o indirectamente) y no con los demás. Quien tiene sudo normal no puede actuar sobre admins; un fullsudo sí, con la jerarquía de tu cuenta. Si Telegram rechaza una acción, el comando lo explica en lugar de fallar.
 
 ## Comandos
 

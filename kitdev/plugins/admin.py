@@ -29,7 +29,6 @@ from kitdev.core.i18n import t
 GROUPS = (ChatType.GROUP, ChatType.SUPERGROUP, ChatType.FORUM)
 SUPERGROUPS = (ChatType.SUPERGROUP, ChatType.FORUM)  # solo ahí se pueden ascender admins
 GONE = (ChatMemberStatus.LEFT, ChatMemberStatus.BANNED)
-ADMINS = (ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR)
 TIME = re.compile(r"^(\d+)([smhdw])$", re.I)
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 MODES = ("ban", "kick", "mute")
@@ -134,7 +133,11 @@ async def _resolve(client, message, args=None):
 
 
 async def _check_target(client, message, user, must_be_member=True):
-    """No se actúa sobre ti mismo, sobre admins del grupo ni (con sudo normal) sobre otros sudos."""
+    """No se actúa sobre ti mismo, sobre el propietario del grupo ni (con sudo normal) sobre otros sudos.
+
+    Sobre los admins manda la jerarquía de Telegram: el propietario del grupo puede con cualquier admin y un admin
+    solo con los que ascendió él (directa o indirectamente: `can_be_edited`). Con sudo normal no se toca a los admins.
+    Si Telegram no dice nada claro (`can_be_edited` vacío), se intenta y que decida Telegram: `_call` explica el rechazo."""
     if user.is_self:
         await message.edit_text(t("admin.not_self"))
         return False
@@ -149,9 +152,21 @@ async def _check_target(client, message, user, must_be_member=True):
             await message.edit_text(t("admin.not_member"))
             return False
         return True
-    if member.status in ADMINS:
-        await message.edit_text(t("admin.target_admin"))
+    if member.status == ChatMemberStatus.OWNER:
+        await message.edit_text(t("admin.owner_untouchable"))
         return False
+    if member.status == ChatMemberStatus.ADMINISTRATOR:
+        if user_level and user_level != sudo.FULL:
+            await message.edit_text(t("admin.target_admin_sudo"))  # un sudo normal no toca a los admins
+            return False
+        try:
+            mine = await client.get_chat_member(message.chat.id, "me")
+        except Exception:
+            mine = None
+        i_am_owner = mine is not None and mine.status == ChatMemberStatus.OWNER
+        if not i_am_owner and getattr(member, "can_be_edited", None) is False:
+            await message.edit_text(t("admin.target_admin"))
+            return False
     return True
 
 
