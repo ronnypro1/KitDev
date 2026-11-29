@@ -2,7 +2,7 @@
 
 import html
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import loader, scanner
 from kitdev.core.addons import NAME_RE, name_from as _name_from, mark_removed
 from kitdev.core.decorators import HELP, PLUGINS, cmd
@@ -20,7 +20,7 @@ def _review(name, findings):
         lines.append(t("install.review_line", icon=ICON[level], line=line, text=html.escape(text)))
     if len(findings) > MAX_SHOWN:
         lines.append(t("more", count=len(findings) - MAX_SHOWN))
-    lines += ["", t("install.review_footer", prefix=PREFIX), t("install.review_legend")]
+    lines += ["", t("install.review_footer", prefix=cmdprefix.current()), t("install.review_legend")]
     return "\n".join(lines)
 
 
@@ -31,7 +31,7 @@ async def install(client, message):
     reply = message.reply_to_message
     doc = reply.document if reply else None
     if not doc or not (doc.file_name or "").lower().endswith(".py"):
-        await message.edit_text(t("install.reply_hint", prefix=PREFIX))
+        await message.edit_text(t("install.reply_hint", prefix=cmdprefix.current()))
         return
     name = _name_from(doc.file_name)
     if not name:
@@ -39,7 +39,7 @@ async def install(client, message):
         return
     path = loader.ADDONS_DIR / f"{name}.py"
     if name in loader.plugin_names() or path.exists():
-        await message.edit_text(t("install.exists", name=name, prefix=PREFIX))
+        await message.edit_text(t("install.exists", name=name, prefix=cmdprefix.current()))
         return
     if (doc.file_size or 0) > scanner.MAX_SIZE:
         await message.edit_text(t("install.too_big"))
@@ -54,7 +54,7 @@ async def install(client, message):
         return
     taken = [c for c in result["commands"] if c in HELP]
     if taken:
-        used = ", ".join(f"<code>{PREFIX}{c}</code>" for c in taken)
+        used = ", ".join(f"<code>{cmdprefix.current()}{c}</code>" for c in taken)
         await message.edit_text(t("install.taken", commands=used))
         return
     findings = result["findings"]
@@ -72,7 +72,7 @@ async def install(client, message):
         return
 
     commands = sorted(PLUGINS.get(name, {}).get("commands", {}))
-    shown = " ".join(f"<code>{PREFIX}{c}</code>" for c in commands) or t("none")
+    shown = " ".join(f"<code>{cmdprefix.current()}{c}</code>" for c in commands) or t("none")
     note = t("install.forced_note") if findings else ""
     await message.edit_text(t("install.done", name=name, commands=shown, note=note))
     await send_log(client, f"📦 **Addon instalado:** {name}")
@@ -84,7 +84,7 @@ async def uninstall(client, message):
     parts = (message.text or "").split()
     if len(parts) < 2:
         installed = ", ".join(p.stem for p in loader.addon_files()) or t("none")
-        await message.edit_text(t("uninstall.usage", prefix=PREFIX, installed=installed))
+        await message.edit_text(t("uninstall.usage", prefix=cmdprefix.current(), installed=installed))
         return
     name = parts[1].lower()
     path = loader.ADDONS_DIR / f"{name}.py"

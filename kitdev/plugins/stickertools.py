@@ -18,7 +18,7 @@ from pyrogram.errors import (
 from pyrogram.file_id import FileId
 from pyrogram.types import LinkPreviewOptions, ReplyParameters
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import db, stickerpacks, stickers
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
@@ -380,7 +380,7 @@ async def kang(client, message):
             await message.edit_text(t("kang.bad_emoji"))
             return
         except (StickersTooMuch, StickerpackStickersTooMuch):
-            await message.edit_text(t("kang.full", next=(number or 1) + 1, prefix=PREFIX))
+            await message.edit_text(t("kang.full", next=(number or 1) + 1, prefix=cmdprefix.current()))
             return
         except (ShortNameOccupied, PackShortNameOccupied):
             await message.edit_text(t("kang.occupied"))
@@ -457,7 +457,7 @@ async def packinfo(client, message):
             await message.edit_text(t("stk.sticker_no_pack"))
             return
     else:
-        await message.edit_text(t("stk.pack_usage", prefix=PREFIX))
+        await message.edit_text(t("stk.pack_usage", prefix=cmdprefix.current()))
         return
     try:
         info = await stickerpacks.get_set(client, short)
@@ -537,7 +537,7 @@ async def delsticker(client, message):
 async def stickername(client, message):
     title = " ".join(message.command[1:]).strip()
     if message.reply_to_message is None or not message.reply_to_message.sticker or not title:
-        await message.edit_text(t("stk.rename_usage", prefix=PREFIX))
+        await message.edit_text(t("stk.rename_usage", prefix=cmdprefix.current()))
         return
     if len(title) > 64:
         await message.edit_text(t("stk.title_long"))

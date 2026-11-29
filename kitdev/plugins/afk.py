@@ -11,7 +11,7 @@ from pyrogram.errors import RPCError
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import ReplyParameters
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import afk, autosend
 from kitdev.core.assistant import get_assistant
 from kitdev.core.client import app
@@ -29,7 +29,6 @@ CHAT_TYPES = (ChatType.PRIVATE, ChatType.GROUP, ChatType.SUPERGROUP, ChatType.FO
 GROUP_NUM = 9  # grupos de manejadores propios: no estorban a los demás plugins
 
 _TAG = re.compile(r"(?<!\w)#afk(?!\w)", re.I)  # "#afk" en un mensaje: no te saca del modo AFK
-_COMMAND = re.compile(rf"^{re.escape(PREFIX)}\w")  # ".ping", ".afk razón"... pero no "..." ni un "." suelto
 
 _last_reply = {}  # (chat, usuario) -> momento de la última respuesta
 _own = set()  # (chat, id) de los mensajes que envía el propio AFK
@@ -38,6 +37,11 @@ _me_user = None
 
 
 # ---------- ayudas ----------
+
+
+def _is_command(text):
+    """«.ping», «.afk razón»... pero no «...» ni un «.» suelto (con el prefijo que esté en uso)."""
+    return re.match(rf"{re.escape(cmdprefix.current())}\w", text) is not None
 
 
 def _media(message):
@@ -89,7 +93,7 @@ def _mention(user):
 # ---------- comandos ----------
 
 
-@cmd("afk", f"Modo AFK: {PREFIX}afk [razón]. Responde a una foto, video, GIF o sticker para usarlo al responder")
+@cmd("afk", f"Modo AFK: {cmdprefix.current()}afk [razón]. Responde a una foto, video, GIF o sticker para usarlo al responder")
 async def afk_cmd(client, message):
     parts = (message.text or "").split(maxsplit=1)
     reason = parts[1].strip()[:MAX_REASON] if len(parts) > 1 else ""
@@ -211,7 +215,7 @@ async def _on_outgoing(client, message):
     if (message.chat.id, message.id) in _own or autosend.is_auto(message.chat.id, message.id):
         return  # respuesta del propio AFK o aviso de PM Permit
     text = message.text or message.caption or ""
-    if AFK_MARK in text or _COMMAND.match(text) or _TAG.search(text):
+    if AFK_MARK in text or _is_command(text) or _TAG.search(text):
         return  # un comando, o un mensaje con #afk, no cuenta como escribir
     token, _ = await get_assistant(client)
     if token and message.chat.id == int(token.split(":")[0]):

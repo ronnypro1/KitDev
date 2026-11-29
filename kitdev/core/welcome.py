@@ -15,7 +15,7 @@ from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import (
     adminbot,
     afk,
@@ -115,8 +115,31 @@ _ctx = {
 # ---------- teclados ----------
 
 
-def _btn(text, data):
-    return InlineKeyboardButton(text, callback_data=data)
+RED, GREEN, BLUE, PLAIN = (
+    enums.ButtonStyle.DANGER,
+    enums.ButtonStyle.SUCCESS,
+    enums.ButtonStyle.PRIMARY,
+    enums.ButtonStyle.DEFAULT,
+)
+_RE_BACK = re.compile(r"^(menu:home|set:home|tz:home)$")
+_RE_RED = re.compile(r":(off|clear|reset|reset_all|delmedia|del|stop|cancel|no)(:|$)")
+_RE_GREEN = re.compile(r":(on|add|yes|go|save|now)(:|$)")
+
+
+def _style(text, data):
+    """Color del botón según lo que hace: verde = activar/añadir/confirmar, rojo = desactivar/borrar/cancelar,
+    sin color = volver, azul = el resto (entrar a una sección, cambiar un valor)."""
+    if _RE_BACK.match(data) or text in (t("back"), t("return")):
+        return PLAIN
+    if _RE_RED.search(data) or text == t("cancel"):
+        return RED
+    if _RE_GREEN.search(data) or (data.startswith("lang:") and text.startswith("✅")):
+        return GREEN
+    return BLUE
+
+
+def _btn(text, data, style=None):
+    return InlineKeyboardButton(text, callback_data=data, style=style or _style(text, data))
 
 
 def _menu():
@@ -155,8 +178,8 @@ def _settings_menu(user=None):
         [_btn(t("settings.help"), "set:help"), _btn(t("settings.emojis"), "set:emoji")],
         [_btn(t("settings.afk"), "set:afk"), _btn(t("settings.backup"), "set:bk")],
     ]
-    if user is None or _is_owner(user):  # el panel de sudo es solo del dueño: un fullsudo no lo ve
-        rows[-1].append(_btn(t("settings.sudo"), "set:sudo"))
+    if user is None or _is_owner(user):  # prefijo y sudo son solo del dueño: un fullsudo no los ve
+        rows.append([_btn(t("settings.prefix"), "set:prefix"), _btn(t("settings.sudo"), "set:sudo")])
     rows.append([_btn(t("back"), "menu:home")])
     return InlineKeyboardMarkup(rows)
 
@@ -237,7 +260,7 @@ def _help_menu():
 
 
 def _help_status():
-    status = t("help.settings_status", prefix=PREFIX, media=_media_label("help_media"))
+    status = t("help.settings_status", prefix=cmdprefix.current(), media=_media_label("help_media"))
     ephemeral = t("eph.status", state=t("state.on") if settings.get("ephemeral_enabled") else t("state.off"))
     return f"{status}\n\n{ephemeral}"
 
@@ -353,7 +376,30 @@ def _uptime():
     return f"{days}d {hours}h {rest // 60}m"
 
 
+def _rich(text, markup):
+    """(mensaje rico, teclado que va debajo) con los botones dentro y con color, o None si no se puede."""
+    from kitdev.core import inline  # import tardío: inline importa este módulo
+
+    if not inline.rich_available():
+        return None
+    try:
+        return inline.rich_message(text, markup, inside=True)
+    except Exception as e:
+        log.debug("No pude armar el menú como mensaje rico, se usa texto normal: %s", e)
+        return None
+
+
 async def _edit(callback_query, text, markup):
+    """Edita el menú: como mensaje rico (botones dentro, con color) y, si no se puede, como texto normal."""
+    pair = _rich(text, markup)
+    if pair:
+        try:
+            await callback_query.edit_message_text(rich_message=pair[0], reply_markup=pair[1])
+            return
+        except Exception as e:
+            if getattr(e, "ID", "") == "MESSAGE_NOT_MODIFIED":
+                return
+            log.debug("El menú no se pudo editar como mensaje rico, se usa texto normal: %s", e)
     try:
         await callback_query.edit_message_text(text, reply_markup=markup)
     except Exception as e:
@@ -362,13 +408,38 @@ async def _edit(callback_query, text, markup):
         message = callback_query.message
         if not (message and getattr(message, "rich_message", None)):
             raise
-        # El mensaje es rico (p. ej. el panel de sudo) y no se editó a texto normal: se reemplaza por uno nuevo
+        # El mensaje es rico y no se editó a texto normal: se reemplaza por uno nuevo
         log.debug("No se pudo editar un mensaje rico a texto normal (%s); se envía uno nuevo", e)
         await message.reply_text(text, reply_markup=markup)
         try:
             await message.delete()
         except Exception:
             pass
+
+
+async def _edit_message(message, text, markup):
+    """Igual que _edit, para un mensaje que ya tenemos (p. ej. el de «enviando…» de la difusión)."""
+    pair = _rich(text, markup)
+    if pair:
+        try:
+            await message.edit_text(rich_message=pair[0], reply_markup=pair[1])
+            return
+        except Exception as e:
+            if getattr(e, "ID", "") == "MESSAGE_NOT_MODIFIED":
+                return
+            log.debug("El mensaje no se pudo editar como rico, se usa texto normal: %s", e)
+    await message.edit_text(text, reply_markup=markup)
+
+
+async def _reply(message, text, markup=None):
+    """Responde con un menú nuevo: mensaje rico con los botones dentro y, si no se puede, texto normal."""
+    pair = _rich(text, markup) if markup is not None else None
+    if pair:
+        try:
+            return await message.reply_rich(pair[0], reply_markup=pair[1])
+        except Exception as e:
+            log.debug("El menú no se pudo enviar como mensaje rico, se usa texto normal: %s", e)
+    return await message.reply_text(text, reply_markup=markup)
 
 
 def _should_ack(user_id):
@@ -580,9 +651,9 @@ async def _on_start(client, message):
         return
     _reset_wait()
     if message.command[1:2] == [SETTINGS_PAYLOAD]:
-        await message.reply_text(t("settings.title"), reply_markup=_settings_menu(message.from_user))
+        await _reply(message, t("settings.title"), _settings_menu(message.from_user))
         return
-    await message.reply_text(t("welcome"), reply_markup=_menu())
+    await _reply(message, t("welcome"), _menu())
 
 
 @safe("menú del asistente", reply="alert")
@@ -700,16 +771,67 @@ async def _save_timezone(message):
         return
     if len(matches) > 1:
         rows = [[_btn(zone, f"tz:set:{zone}")] for zone in matches]
-        await message.reply_text(
-            t("tz.choose", query=shown), reply_markup=InlineKeyboardMarkup(rows)
-        )
+        await _reply(message, t("tz.choose", query=shown), InlineKeyboardMarkup(rows))
         return
     zone = matches[0]
     settings.put("timezone", zone)
     _reset_wait()
-    await message.reply_text(
-        t("tz.saved", zone=zone, now=tz.local_time()),
-        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "tz:home")]]),
+    await _reply(message, t("tz.saved", zone=zone, now=tz.local_time()), InlineKeyboardMarkup([[_btn(t("return"), "tz:home")]]))
+
+
+# ---------- prefijo de los comandos ----------
+
+
+def _prefix_text():
+    custom = cmdprefix.custom()
+    return t(
+        "prefix.settings",
+        prefix=html.escape(cmdprefix.current()),
+        source=t("prefix.src_set") if custom else t("prefix.src_env"),
+        env=html.escape(cmdprefix.default()),
+    )
+
+
+def _prefix_menu():
+    first = [_btn(t("prefix.change_btn"), "set:prefix:change")]
+    if cmdprefix.custom():
+        first.append(_btn(t("prefix.reset_btn", env=cmdprefix.default()), "set:prefix:reset"))
+    return InlineKeyboardMarkup([first, [_btn(t("back"), "set:home")]])
+
+
+async def _prefix(callback_query, action):
+    toast = None
+    if action == "change":
+        _wait_for("prefix")
+        await _edit(
+            callback_query,
+            t("prefix.prompt", prefix=html.escape(cmdprefix.current())),
+            _prompt_keyboard("set:prefix"),
+        )
+        return None
+    if action == "reset":
+        cmdprefix.reset()
+        toast = t("prefix.reset_done", prefix=cmdprefix.current())
+    await _edit(callback_query, _prefix_text(), _prefix_menu())
+    return toast
+
+
+async def _save_prefix(message):
+    if not _is_owner(message.from_user):  # solo el dueño cambia cómo se escriben sus comandos
+        return
+    text = str(message.text or "").strip()
+    if not cmdprefix.valid(text):
+        await message.reply_text(t("prefix.err"))  # sigue esperando otro prefijo
+        return
+    if text == cmdprefix.default():
+        cmdprefix.reset()  # es el del .env: no hace falta guardar nada aparte
+    else:
+        cmdprefix.set_custom(text)
+    _reset_wait()
+    await _reply(
+        message,
+        t("prefix.saved", prefix=html.escape(text)),
+        InlineKeyboardMarkup([[_btn(t("return"), "set:prefix")]]),
     )
 
 
@@ -755,10 +877,7 @@ async def _save_afk_cooldown(message):
         return
     settings.put("afk_cooldown", seconds)
     _reset_wait()
-    await message.reply_text(
-        t("afk.saved", seconds=seconds),
-        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:afk")]]),
-    )
+    await _reply(message, t("afk.saved", seconds=seconds), InlineKeyboardMarkup([[_btn(t("return"), "set:afk")]]))
 
 
 def _fmt_state(value):
@@ -956,7 +1075,7 @@ async def _save_btns(message):
     text = t("btns.saved", count=len(added))
     if notes:
         text += "\n\n" + "\n\n".join(notes)
-    await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:btns")]]))
+    await _reply(message, text, InlineKeyboardMarkup([[_btn(t("return"), "set:btns")]]))
 
 
 async def _save_pmp_expire(message):
@@ -966,10 +1085,7 @@ async def _save_pmp_expire(message):
         return
     settings.put("pmp_expire_days", int(text))
     _reset_wait()
-    await message.reply_text(
-        t("pmp.expire_saved", value=_expire_label()),
-        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:pmp")]]),
-    )
+    await _reply(message, t("pmp.expire_saved", value=_expire_label()), InlineKeyboardMarkup([[_btn(t("return"), "set:pmp")]]))
 
 
 async def _check_pmf(bot, chat):
@@ -995,10 +1111,7 @@ async def _save_pmf_chat(client, message):
         return
     settings.put("pmf_chat", chat_id)
     _reset_wait()
-    await message.reply_text(
-        t("pmf.dest_saved", chat=chat_id),
-        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:pmp")]]),
-    )
+    await _reply(message, t("pmf.dest_saved", chat=chat_id), InlineKeyboardMarkup([[_btn(t("return"), "set:pmp")]]))
 
 
 # ---------- ajustes: PM Bot y Alive ----------
@@ -1244,9 +1357,10 @@ async def _save_emoji(message, name):
         return
     emoji.set_custom(name, *picked)
     _reset_wait()
-    await message.reply_text(
+    await _reply(
+        message,
         t("emoji.saved", section=t(emoji.INFO_LABELS[name]), emoji=_emoji_label(name)),
-        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), "set:emoji")]]),
+        InlineKeyboardMarkup([[_btn(t("return"), "set:emoji")]]),
     )
 
 
@@ -1449,6 +1563,11 @@ async def _on_settings(client, callback_query):
             await callback_query.answer(t("sp.owner_only"), show_alert=True)
             return
         toast = await sudopanel.handle(callback_query, parts[1:], edit=_edit, wait_for=_wait_for)
+    elif section == "prefix":
+        if not _is_owner(callback_query.from_user):
+            await callback_query.answer(t("prefix.owner_only"), show_alert=True)
+            return
+        toast = await _prefix(callback_query, action)
     elif section == "bk":
         toast = await autobackup.handle(callback_query, action, userbot=_ctx["userbot"], edit=_edit)
     elif section == "home":
@@ -1485,10 +1604,7 @@ async def _save_text(message, mode):
         return
     settings.put(mode, message.text.html)
     _reset_wait()
-    await message.reply_text(
-        t("saved"),
-        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), TEXT_BACK[mode])]]),
-    )
+    await _reply(message, t("saved"), InlineKeyboardMarkup([[_btn(t("return"), TEXT_BACK[mode])]]))
 
 
 async def _save_media(message, mode):
@@ -1509,9 +1625,10 @@ async def _save_media(message, mode):
     settings.put(key, {"type": media_type, "path": str(path or target)})
     _reset_wait()
     back = {"welcome_media": "set:pm", "alive_media": "set:alive", "pmp_media": "set:pmp", "help_media": "set:help"}[mode]
-    await status.edit_text(
+    await _edit_message(
+        status,
         t("media.saved", kind=t(f"media.{media_type}")),
-        reply_markup=InlineKeyboardMarkup([[_btn(t("return"), back)]]),
+        InlineKeyboardMarkup([[_btn(t("return"), back)]]),
     )
 
 
@@ -1526,13 +1643,10 @@ async def _on_avatar(client, callback_query):
     action = callback_query.data.split(":", 1)[1]
     if action == "change":
         _wait_for("avatar")
-        await callback_query.edit_message_text(
-            t("avatar.prompt"),
-            reply_markup=_cancel("avatar:cancel"),
-        )
+        await _edit(callback_query, t("avatar.prompt"), _cancel("avatar:cancel"))
     else:
         _reset_wait()
-        await callback_query.edit_message_text(t("welcome"), reply_markup=_menu())
+        await _edit(callback_query, t("welcome"), _menu())
     await callback_query.answer()
 
 
@@ -1569,29 +1683,26 @@ async def _ask_broadcast(callback_query):
         await callback_query.answer(t("bc.no_users"), show_alert=True)
         return
     _wait_for("broadcast")
-    await callback_query.edit_message_text(
-        t("bc.prompt", total=total),
-        reply_markup=_cancel("bc:cancel"),
-    )
+    await _edit(callback_query, t("bc.prompt", total=total), _cancel("bc:cancel"))
     await callback_query.answer()
 
 
 async def _confirm_broadcast(message):
     _ctx.update(mode=None, until=0, bc_msg=message.id)
-    await message.reply_text(
+    await _reply(
+        message,
         t("bc.confirm", total=await users.count()),
-        reply_markup=InlineKeyboardMarkup(
-            [[_btn(t("bc.send_btn"), "bc:go"), _btn(t("cancel"), "bc:cancel")]]
-        ),
+        InlineKeyboardMarkup([[_btn(t("bc.send_btn"), "bc:go"), _btn(t("cancel"), "bc:cancel")]]),
     )
 
 
 async def _run_broadcast(bot, status, message_id):
     async def progress(done, total, sent, blocked, failed):
         try:
-            await status.edit_text(
+            await _edit_message(
+                status,
                 t("bc.progress", done=done, total=total, sent=sent, blocked=blocked, failed=failed),
-                reply_markup=_stop(),
+                _stop(),
             )
         except Exception:
             pass
@@ -1611,7 +1722,7 @@ async def _run_broadcast(bot, status, message_id):
     finally:
         _ctx["running"] = False
     try:
-        await status.edit_text(text, reply_markup=_menu())
+        await _edit_message(status, text, _menu())
     except Exception as e:
         report(e, "resultado del broadcast", notify=False)
 
@@ -1628,9 +1739,7 @@ async def _on_broadcast(client, callback_query):
             await callback_query.answer(t("bc.no_pending"), show_alert=True)
             return
         _ctx.update(bc_msg=None, running=True)
-        await callback_query.edit_message_text(
-            t("bc.sending"), reply_markup=_stop()
-        )
+        await _edit(callback_query, t("bc.sending"), _stop())
         _ctx["task"] = asyncio.create_task(
             _run_broadcast(client, callback_query.message, message_id)
         )
@@ -1640,7 +1749,7 @@ async def _on_broadcast(client, callback_query):
         await callback_query.answer(t("bc.stopping"))
     else:
         _reset_wait()
-        await callback_query.edit_message_text(t("welcome"), reply_markup=_menu())
+        await _edit(callback_query, t("welcome"), _menu())
         await callback_query.answer()
 
 
@@ -1664,6 +1773,8 @@ async def _on_private(client, message):
         await _save_pmf_chat(client, message)
     elif mode == "afk_cooldown":
         await _save_afk_cooldown(message)
+    elif mode == "prefix":
+        await _save_prefix(message)
     elif mode == "pmp_expire":
         await _save_pmp_expire(message)
     elif mode == "btns_add":

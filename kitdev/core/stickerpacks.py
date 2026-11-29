@@ -14,7 +14,7 @@ from pyrogram.types import (
     InputTextMessageContent,
 )
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import sudo
 from kitdev.core.assistant import get_assistant
 from kitdev.core.errors import report, safe
@@ -112,7 +112,7 @@ def _esc(text):
 def menu_card(sets):
     """Texto y botones del menú principal: una sección por tipo de paquete."""
     if not sets:
-        return t("stk.no_packs", prefix=PREFIX), []
+        return t("stk.no_packs", prefix=cmdprefix.current()), []
     buttons = []
     for group in GROUPS:
         found = [s for s in sets if s["group"] == group]
@@ -231,7 +231,7 @@ async def _on_button(client, callback_query):
         found = [s for s in sets if s["group"] == parts[2]]
         index = int(parts[3])
         if index >= len(found):
-            await callback_query.answer(t("stk.stale", prefix=PREFIX), show_alert=True)
+            await callback_query.answer(t("stk.stale", prefix=cmdprefix.current()), show_alert=True)
             return
         text, rows = pack_card(found[index], back=f"stk:g:{parts[2]}")
     else:

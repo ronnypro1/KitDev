@@ -13,7 +13,7 @@ from pyrogram.types import (
     ReplyParameters,
 )
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import snips
 from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS, cmd
@@ -76,11 +76,11 @@ def _extract(message):
     return None
 
 
-@cmd("snip", f"Guarda un snip ({PREFIX}snip nombre); se envía con $nombre")
+@cmd("snip", f"Guarda un snip ({cmdprefix.current()}snip nombre); se envía con $nombre")
 async def snip_cmd(client, message):
     args = message.command[1:]
     if not args:
-        await message.edit_text(t("snips.usage", prefix=PREFIX))
+        await message.edit_text(t("snips.usage", prefix=cmdprefix.current()))
         return
     name = snips.clean_name(args[0])
     if not name:
@@ -105,7 +105,7 @@ async def snip_cmd(client, message):
     else:
         parts = message.text.html.split(None, 2)  # comando, nombre, resto (con formato)
         if len(parts) < 3:
-            await message.edit_text(t("snips.usage", prefix=PREFIX))
+            await message.edit_text(t("snips.usage", prefix=cmdprefix.current()))
             return
         data = ("text", parts[2], None)
     is_new = await snips.save(name, *data)
@@ -113,13 +113,13 @@ async def snip_cmd(client, message):
     await message.edit_text(t(key, name=name, kind=_label(data[0])))
 
 
-@cmd("snipadd", f"Agrega archivos a un snip: responde a un archivo con {PREFIX}snipadd nombre")
+@cmd("snipadd", f"Agrega archivos a un snip: responde a un archivo con {cmdprefix.current()}snipadd nombre")
 async def snipadd_cmd(client, message):
     args = message.command[1:]
     name = snips.clean_name(args[0]) if args else None
     reply = message.reply_to_message
     if not name or not reply:
-        await message.edit_text(t("snips.add_usage", prefix=PREFIX))
+        await message.edit_text(t("snips.add_usage", prefix=cmdprefix.current()))
         return
     found = await _album(client, reply) or _single_item(reply)
     if not found:
@@ -141,7 +141,7 @@ async def snipadd_cmd(client, message):
 async def snips_cmd(client, message):
     items = await snips.all_snips()
     if not items:
-        await message.edit_text(t("snips.empty", prefix=PREFIX))
+        await message.edit_text(t("snips.empty", prefix=cmdprefix.current()))
         return
     lines = [t("snips.list_title", count=len(items))]
     size = len(lines[0])
@@ -155,11 +155,11 @@ async def snips_cmd(client, message):
     await message.edit_text("\n".join(lines))
 
 
-@cmd("delsnip", f"Elimina un snip ({PREFIX}delsnip nombre)")
+@cmd("delsnip", f"Elimina un snip ({cmdprefix.current()}delsnip nombre)")
 async def delsnip_cmd(client, message):
     name = snips.clean_name(message.command[1]) if len(message.command) > 1 else None
     if not name:
-        await message.edit_text(t("snips.del_usage", prefix=PREFIX))
+        await message.edit_text(t("snips.del_usage", prefix=cmdprefix.current()))
         return
     if await snips.delete(name):
         await message.edit_text(t("snips.deleted", name=name))

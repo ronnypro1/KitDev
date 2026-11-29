@@ -2,7 +2,8 @@
 
 import html
 
-from kitdev.config import ADDONS_CHANNEL, PREFIX
+from kitdev.config import ADDONS_CHANNEL
+from kitdev.core import cmdprefix
 from kitdev.core import addons, loader
 from kitdev.core.decorators import cmd
 from kitdev.core.devmode import dev_only
@@ -15,14 +16,14 @@ def _line(name, kind, data):
     if kind == "updated":
         return t("addons.line_updated", name=name)
     why, extra = data
-    reason = t(f"addons.r_{why}", extra=html.escape(str(extra or "")), prefix=PREFIX)
+    reason = t(f"addons.r_{why}", extra=html.escape(str(extra or "")), prefix=cmdprefix.current())
     return t("addons.line_skip", name=html.escape(name), reason=reason)
 
 
 @dev_only
 async def _sync(client, message):
     if not addons.enabled():
-        await message.edit_text(t("addons.sync_off", prefix=PREFIX))
+        await message.edit_text(t("addons.sync_off", prefix=cmdprefix.current()))
         return
     await message.edit_text(t("addons.syncing", channel=ADDONS_CHANNEL))
     try:
@@ -57,7 +58,7 @@ async def addons_cmd(client, message):
         return
     if args[:1] == ["install"]:
         if len(args) < 2:
-            await message.edit_text(t("addons.install_usage", prefix=PREFIX))
+            await message.edit_text(t("addons.install_usage", prefix=cmdprefix.current()))
             return
         await _install(client, message)
         return
@@ -65,7 +66,7 @@ async def addons_cmd(client, message):
     names = [path.stem for path in loader.addon_files()]
     shown = ", ".join(f"<code>{n}</code>" + (" 🌐" if n in tracked else "") for n in names) or t("none")
     on = addons.enabled()
-    hint = "" if on else "\n\n" + t("addons.off_hint", prefix=PREFIX)
+    hint = "" if on else "\n\n" + t("addons.off_hint", prefix=cmdprefix.current())
     await message.edit_text(
         t(
             "addons.status",
@@ -73,7 +74,7 @@ async def addons_cmd(client, message):
             state=t("state.on") if on else t("state.off"),
             count=len(names),
             list=shown,
-            prefix=PREFIX,
+            prefix=cmdprefix.current(),
             hint=hint,
         )
     )

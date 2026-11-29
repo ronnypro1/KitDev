@@ -7,7 +7,7 @@ import re
 from pyrogram.enums import GiftType, UserStatus
 from pyrogram.types import LinkPreviewOptions, ReplyParameters
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import emoji
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
@@ -228,7 +228,7 @@ async def collect(client, user):
         lines.append(_row("info.stories", stories))
     gifts = getattr(chat, "gift_count", None)
     if gifts:
-        lines.append(_row("info.gifts", f"{gifts} · <code>{PREFIX}gifts</code>"))
+        lines.append(_row("info.gifts", f"{gifts} · <code>{cmdprefix.current()}gifts</code>"))
     rating = _rating(getattr(chat, "rating", None))
     if rating:
         lines.append(_row("info.rating", rating))

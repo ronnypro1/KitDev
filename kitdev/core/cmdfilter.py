@@ -16,6 +16,15 @@ from pyrogram import filters
 command_re = re.compile(r"([\"'])(.*?)(?<!\\)\1|(\S+)")
 
 
+def _prefixes(value):
+    """Los prefijos como conjunto; `value` puede ser una función que los dé en el momento (así cambiar el prefijo
+    en los ajustes vale sin reiniciar)."""
+    value = value() if callable(value) else value
+    value = [] if value is None else value
+    value = value if isinstance(value, (list, set, tuple)) else [value]
+    return set(value) if value else {""}
+
+
 def command(commands, prefixes="", case_sensitive=False):
     async def func(flt, client, message):
         escaped_username = re.escape(client.me.username or "")
@@ -26,7 +35,7 @@ def command(commands, prefixes="", case_sensitive=False):
             return False
         text = str(text)  # texto normal: así se corta por caracteres y no por unidades UTF-16
 
-        for prefix in flt.prefixes:
+        for prefix in _prefixes(flt.prefixes):
             if not text.startswith(prefix):
                 continue
 
@@ -63,8 +72,7 @@ def command(commands, prefixes="", case_sensitive=False):
     commands = commands if isinstance(commands, list) else [commands]
     commands = {c if case_sensitive else c.lower() for c in commands}
 
-    prefixes = [] if prefixes is None else prefixes
-    prefixes = prefixes if isinstance(prefixes, list) else [prefixes]
-    prefixes = set(prefixes) if prefixes else {""}
+    # Una función dentro de los atributos del filtro se convertiría en método: staticmethod la deja tal cual
+    prefixes = staticmethod(prefixes) if callable(prefixes) else _prefixes(prefixes)
 
     return filters.create(func, "CommandFilter", commands=commands, prefixes=prefixes, case_sensitive=case_sensitive)
