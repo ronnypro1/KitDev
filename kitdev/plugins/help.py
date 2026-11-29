@@ -4,7 +4,7 @@ import html
 
 from pyrogram.types import LinkPreviewOptions
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import loader
 from kitdev.core.decorators import HELP, PLUGINS, cmd
 from kitdev.core.i18n import lookup, t
@@ -13,7 +13,7 @@ from kitdev.core.inline import send_help
 
 def _find(query):
     """Plugin por su nombre (con o sin .py); si no, el plugin que tenga ese comando."""
-    query = query.lower().removesuffix(".py").lstrip(PREFIX)
+    query = query.lower().removesuffix(".py").lstrip(cmdprefix.current())
     if query in PLUGINS:
         return query
     for name, info in PLUGINS.items():
@@ -28,11 +28,11 @@ def plugin_text(name):
     commands = sorted(info["commands"].items())
     icon = "📦" if info["kind"] == "plugin" else "🧩"
     lines = [t("help.header", icon=icon, name=html.escape(name), count=len(commands)), ""]
-    note = loader.help_note(name, info["kind"], PREFIX)
+    note = loader.help_note(name, info["kind"], cmdprefix.current())
     if note:
         lines += [note, ""]
-    for names, desc in loader.command_groups(info["kind"], commands, PREFIX):
-        shown = " / ".join(f"<code>{PREFIX}{html.escape(c)}</code>" for c in names)
+    for names, desc in loader.command_groups(info["kind"], commands, cmdprefix.current()):
+        shown = " / ".join(f"<code>{cmdprefix.current()}{html.escape(c)}</code>" for c in names)
         lines.append(f"• {shown} — {html.escape(desc)}")
     credit = loader.help_credit(name, info["kind"])
     if credit:
@@ -49,7 +49,7 @@ async def help_cmd(client, message):
         else:
             names = ", ".join(f"<code>{html.escape(n)}</code>" for n in sorted(PLUGINS))
             await message.edit_text(
-                t("help.plugin_not_found", name=html.escape(message.command[1]), list=names, prefix=PREFIX)
+                t("help.plugin_not_found", name=html.escape(message.command[1]), list=names, prefix=cmdprefix.current())
             )
         return
     if not getattr(message, "sudo_level", None) and await send_help(client, message):
@@ -69,6 +69,6 @@ async def help_cmd(client, message):
             addons=len(addons),
             addon_list=addon_list,
             commands=len(HELP),
-            prefix=PREFIX,
+            prefix=cmdprefix.current(),
         )
     )

@@ -11,7 +11,7 @@ from pyrogram.enums import ChatMemberStatus, ChatType
 from pyrogram.errors import RPCError
 from pyrogram.handlers import ChatMemberUpdatedHandler, MessageHandler
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import gban, inline
 from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS, cmd
@@ -31,7 +31,7 @@ _recent = {}  # (chat, usuario) -> momento de la última acción
 
 
 def _prefix(message):
-    return getattr(message, "prefix", PREFIX)
+    return getattr(message, "prefix", cmdprefix.current())
 
 
 def _name(user):
@@ -94,7 +94,7 @@ async def _apply(client, user, reason, update):
     return text
 
 
-@cmd("gban", f"Banea a un usuario de todos tus grupos (pide confirmación): {PREFIX}gban [@usuario|ID] [motivo]")
+@cmd("gban", f"Banea a un usuario de todos tus grupos (pide confirmación): {cmdprefix.current()}gban [@usuario|ID] [motivo]")
 async def gban_cmd(client, message):
     user, rest = await _resolve(client, message)
     if user is None:
@@ -135,7 +135,7 @@ async def gban_cmd(client, message):
     await message.edit_text(await run(update))
 
 
-@cmd("ungban", f"Quita el baneo global y desbanea en tus grupos: {PREFIX}ungban [@usuario|ID]")
+@cmd("ungban", f"Quita el baneo global y desbanea en tus grupos: {cmdprefix.current()}ungban [@usuario|ID]")
 async def ungban_cmd(client, message):
     user, _ = await _resolve(client, message)
     if user is None:

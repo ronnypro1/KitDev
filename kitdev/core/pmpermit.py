@@ -17,7 +17,7 @@ from pyrogram.types import (
     InlineQueryResultCachedVideo,
     InputTextMessageContent,
 )
-from pyrogram import filters
+from pyrogram import enums, filters
 
 from kitdev.core import emoji, settings, state, store, sudo
 from kitdev.core.assistant import get_assistant, upload_media
@@ -262,10 +262,10 @@ def _keyboard(user_id, has_media, preview=False):
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(t("pmp.accept_btn"), callback_data=data("ok")),
-                InlineKeyboardButton(t("pmp.reject_btn"), callback_data=data("no")),
+                InlineKeyboardButton(t("pmp.accept_btn"), callback_data=data("ok"), style=enums.ButtonStyle.SUCCESS),
+                InlineKeyboardButton(t("pmp.reject_btn"), callback_data=data("no"), style=enums.ButtonStyle.DANGER),
             ],
-            [InlineKeyboardButton(t("pmp.block_btn"), callback_data=data("block"))],
+            [InlineKeyboardButton(t("pmp.block_btn"), callback_data=data("block"), style=enums.ButtonStyle.DANGER)],
         ]
     )
 

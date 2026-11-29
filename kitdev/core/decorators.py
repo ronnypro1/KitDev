@@ -3,7 +3,7 @@
 from pyrogram import filters
 from pyrogram.handlers import MessageHandler
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import cmdfilter
 from kitdev.core.client import app
 from kitdev.core.errors import safe
@@ -30,10 +30,10 @@ def cmd(name, desc=""):
         plugin, kind = _plugin_info(module)
         entry = PLUGINS.setdefault(plugin, {"kind": kind, "commands": {}})
         entry["commands"][name] = desc
-        wrapped = safe(f"{PREFIX}{name}", reply="edit")(func)
+        wrapped = safe(f"{cmdprefix.current()}{name}", reply="edit")(func)
         FUNCS.setdefault(name, wrapped)  # si dos módulos repiten el nombre, gana el primero, como en tus comandos
         handler = MessageHandler(
-            wrapped, filters.me & cmdfilter.command(name, prefixes=PREFIX)
+            wrapped, filters.me & cmdfilter.command(name, prefixes=cmdprefix.current)
         )
         app.add_handler(handler)
         HANDLERS.setdefault(module, []).append(handler)

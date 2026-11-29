@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from kitdev import __version__
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import backup, dbexport, inline, store, updater
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
@@ -17,7 +17,7 @@ MAX_DOWNLOAD = backup.MAX_UNPACKED
 
 
 def _prefix(message):
-    return getattr(message, "prefix", PREFIX)
+    return getattr(message, "prefix", cmdprefix.current())
 
 
 def _size(n):

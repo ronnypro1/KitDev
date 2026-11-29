@@ -2,7 +2,7 @@
 
 from pyrogram.handlers import MessageHandler
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import inline, sudo
 from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS, cmd
@@ -28,7 +28,7 @@ async def _grant(client, message, new_level):
     target = await _target(client, message)
     if target is None:
         name = "addsudo" if new_level == sudo.SUDO else "fullsudo"
-        await message.edit_text(t("sudo.no_target", prefix=PREFIX, command=name))
+        await message.edit_text(t("sudo.no_target", prefix=cmdprefix.current(), command=name))
         return
     user_id, name, username, is_bot = target
     if user_id == client.me.id:
@@ -41,17 +41,17 @@ async def _grant(client, message, new_level):
     await message.edit_text(t(key, who=sudo.who(user_id, name)))
 
 
-@cmd("addsudo", f"Da sudo a una persona: {PREFIX}addsudo [@usuario|ID] o respondiendo a su mensaje")
+@cmd("addsudo", f"Da sudo a una persona: {cmdprefix.current()}addsudo [@usuario|ID] o respondiendo a su mensaje")
 async def addsudo(client, message):
     await _grant(client, message, sudo.SUDO)
 
 
-@cmd("fullsudo", f"Da fullsudo (acceso completo) a una persona: {PREFIX}fullsudo [@usuario|ID] o respondiendo")
+@cmd("fullsudo", f"Da fullsudo (acceso completo) a una persona: {cmdprefix.current()}fullsudo [@usuario|ID] o respondiendo")
 async def fullsudo(client, message):
     await _grant(client, message, sudo.FULL)
 
 
-@cmd("delsudo", f"Quita el sudo o fullsudo a una persona: {PREFIX}delsudo [@usuario|ID] o respondiendo")
+@cmd("delsudo", f"Quita el sudo o fullsudo a una persona: {cmdprefix.current()}delsudo [@usuario|ID] o respondiendo")
 async def delsudo(client, message):
     target = await _target(client, message)
     args = message.command[1:]
@@ -59,7 +59,7 @@ async def delsudo(client, message):
         user_id = sudo.find_by_username(args[0])  # ya no se resuelve en Telegram, pero estaba en la lista
         target = (user_id, None, None, False) if user_id else None
     if target is None:
-        await message.edit_text(t("sudo.no_target", prefix=PREFIX, command="delsudo"))
+        await message.edit_text(t("sudo.no_target", prefix=cmdprefix.current(), command="delsudo"))
         return
     user_id, name, _, _ = target
     stored = {row[0]: row[2] for row in sudo.rows()}

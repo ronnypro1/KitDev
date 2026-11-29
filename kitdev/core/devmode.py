@@ -5,7 +5,8 @@ import hmac
 import logging
 import time
 
-from kitdev.config import DEV_KEY, DEV_MODE, PREFIX
+from kitdev.config import DEV_KEY, DEV_MODE
+from kitdev.core import cmdprefix
 from kitdev.core.i18n import t
 
 log = logging.getLogger("kitdev")
@@ -65,7 +66,7 @@ def locked_text():
         return t("devmode.off")
     if not DEV_KEY:
         return t("devmode.nokey")
-    return t("devmode.locked", prefix=PREFIX)
+    return t("devmode.locked", prefix=cmdprefix.current())
 
 
 def dev_only(func):

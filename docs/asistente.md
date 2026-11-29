@@ -22,11 +22,13 @@ Abre el chat privado del bot y pulsa **Iniciar** (`/start`):
 | Botón | Qué hace |
 | --- | --- |
 | 🌐 Idioma | Español o inglés ([más abajo](#idioma)) |
-| ⚙️ Ajustes | [PM Bot](pm-bot.md), [PM Permit](pm-permit.md), Help, [Emojis de `.info`](info.md#cambiar-los-emojis), Alive, Admin ([modo administrador](administracion.md#modo-administrador-del-bot-asistente)), Sudo ([panel de sudo](sudo.md#panel-de-sudo)) y Copias ([copias automáticas](backup.md#copias-automáticas)) |
+| ⚙️ Ajustes | [PM Bot](pm-bot.md), [PM Permit](pm-permit.md), Help, [Emojis de `.info`](info.md#cambiar-los-emojis), Alive, Admin ([modo administrador](administracion.md#modo-administrador-del-bot-asistente)), Sudo ([panel de sudo](sudo.md#panel-de-sudo)), [Prefijo](#prefijo-de-los-comandos) y Copias ([copias automáticas](backup.md#copias-automáticas)) |
 | ✨ Stats | Muestra tu cuenta y los datos de KitDev ([más abajo](#stats)) |
 | 📻 Broadcast | Envía un mensaje a todos los usuarios del bot ([más abajo](#broadcast)) |
 | 🌎 Zona horaria | Elige tu zona ([más abajo](#zona-horaria)) |
 | 🖼 Cambiar foto del bot | Pone una foto nueva al bot ([más abajo](#cambiar-su-foto-desde-telegram)) |
+
+Todos los menús son mensajes ricos con los botones dentro y de color: **verde** para activar, añadir o confirmar, **rojo** para desactivar, borrar, restablecer o cancelar, **azul** para entrar a una sección o cambiar un valor, y **sin color** para volver.
 
 ## Idioma
 
@@ -50,6 +52,15 @@ Se usa en la variable `{time}` de [`.alive`](#alive). Por defecto es UTC.
 - Si no encuentra la ciudad, prueba con una grande cercana. La lista completa está en [Wikipedia](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
 
 La hora sale con el formato `31/10/2026 14:05`. En Windows hace falta el paquete `tzdata`, que viene en `requirements.txt`.
+
+## Prefijo de los comandos
+
+En **Ajustes → ⌨️ Prefijo** (solo el dueño) cambias el prefijo con el que escribes tus comandos, sin tocar el `.env` ni reiniciar:
+
+- **✏️ Cambiar**: el bot te pide el nuevo prefijo. Puede ser un símbolo o un emoji (`!`, `🔥`, `𑂅`...), de 1 a 3 caracteres y sin espacios. Vale al instante: el anterior deja de funcionar.
+- **↩️ Usar el del .env**: vuelve al `PREFIX` del `.env` (por defecto `.`). Si eliges el mismo que el del `.env`, no se guarda nada aparte.
+- Lo que elijas aquí manda sobre el `.env`. Si te equivocas, el bot asistente no usa prefijo: entra a **Ajustes → ⌨️ Prefijo** y cámbialo.
+- El prefijo de quien tiene sudo (`SUDO_PREFIX`) no cambia: sigue en el `.env`.
 
 ## AFK
 

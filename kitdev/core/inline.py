@@ -28,7 +28,8 @@ from pyrogram.types import (
 )
 
 from kitdev import plugins as plugins_package
-from kitdev.config import API_HASH, API_ID, PREFIX
+from kitdev.config import API_HASH, API_ID
+from kitdev.core import cmdprefix
 from kitdev.core import loader, pmpermit, settings, state, stickerpacks, sudo, updater, whisper
 from kitdev.core.assistant import (
     enable_inline,
@@ -124,7 +125,7 @@ def _list(kind, page):
     if names:
         text = t("help.list", title=title, page=page + 1, pages=pages)
     else:
-        text = t("help.empty", title=title, prefix=PREFIX)
+        text = t("help.empty", title=title, prefix=cmdprefix.current())
     chunk = names[page * PER_PAGE : (page + 1) * PER_PAGE]
     rows = []
     for i in range(0, len(chunk), 2):
@@ -156,15 +157,15 @@ def _detail(kind, name, sent=False):
     lines = [header]
     used = len(header)
     # Los plugins incluidos pueden traer explicación y descripciones traducidas (plugin.* y cmd.*)
-    note = loader.help_note(name, kind, PREFIX)
+    note = loader.help_note(name, kind, cmdprefix.current())
     if note:
         lines.append(note + "\n")
         used += len(note) + 2
     credit = loader.help_credit(name, kind)
     if credit:
         used += len(credit) + 3  # se deja sitio para la firma del addon al final
-    groups = loader.command_groups(kind, commands, PREFIX)  # alias con la misma descripción, juntos
-    codes = [[f"<code>{PREFIX}{html.escape(c)}</code>" for c in names] for names, _ in groups]
+    groups = loader.command_groups(kind, commands, cmdprefix.current())  # alias con la misma descripción, juntos
+    codes = [[f"<code>{cmdprefix.current()}{html.escape(c)}</code>" for c in names] for names, _ in groups]
     items = [" ".join(group) for group in codes]
     described = 0
     for index, (names, desc) in enumerate(groups):
@@ -188,7 +189,7 @@ def _detail(kind, name, sent=False):
     if len(names) > len(shown):
         lines.append(t("help.more", count=len(names) - len(shown)))
     if sent:
-        lines.append(t("help.install_hint", prefix=PREFIX))
+        lines.append(t("help.install_hint", prefix=cmdprefix.current()))
     if credit:
         lines += ["", credit]
     if sent:
@@ -613,7 +614,7 @@ async def _unsend_plugin(callback_query, kind, name):
     token, _ = await get_assistant(_userbot)
     media = await _current_media(token) if token else None
     if not media or not media[1]:
-        return t("help.photo_fail", prefix=PREFIX)
+        return t("help.photo_fail", prefix=cmdprefix.current())
     text, markup = _detail(kind, name)
     await callback_query.edit_message_media(
         _input_media(media[0], media[1], text), reply_markup=markup

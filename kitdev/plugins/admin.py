@@ -21,7 +21,7 @@ from pyrogram.errors import (
 )
 from pyrogram.types import ChatPermissions, ChatPrivileges
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import inline, settings, sudo, warns
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
@@ -57,7 +57,7 @@ RIGHT_FIELDS = (
 
 def _prefix(message):
     """Prefijo para los ejemplos: el del userbot, o "/" si responde el bot asistente."""
-    return getattr(message, "prefix", PREFIX)
+    return getattr(message, "prefix", cmdprefix.current())
 
 
 def _limit_rights(privileges, message):
@@ -192,7 +192,7 @@ async def _punish(client, message, user, mode, until=None):
 # ---------- ban / kick / mute ----------
 
 
-@cmd("ban", f"Banea a un usuario: {PREFIX}ban [@usuario|ID] [tiempo] [motivo]")
+@cmd("ban", f"Banea a un usuario: {cmdprefix.current()}ban [@usuario|ID] [tiempo] [motivo]")
 async def ban(client, message):
     if not await _in_group(message):
         return
@@ -208,7 +208,7 @@ async def ban(client, message):
         )
 
 
-@cmd("unban", f"Desbanea a un usuario: {PREFIX}unban @usuario|ID")
+@cmd("unban", f"Desbanea a un usuario: {cmdprefix.current()}unban @usuario|ID")
 async def unban(client, message):
     if not await _in_group(message):
         return
@@ -231,7 +231,7 @@ async def kick(client, message):
         await message.edit_text(t("admin.kicked", user=_mention(user), reason=_reason(" ".join(rest))))
 
 
-@cmd("mute", f"Silencia a un usuario: {PREFIX}mute [@usuario|ID] [tiempo] [motivo]")
+@cmd("mute", f"Silencia a un usuario: {cmdprefix.current()}mute [@usuario|ID] [tiempo] [motivo]")
 async def mute(client, message):
     if not await _in_group(message):
         return
@@ -354,12 +354,12 @@ async def _promote(client, message, full):
     await message.edit_text(text)
 
 
-@cmd("promote", f"Hace admin (permisos normales): {PREFIX}promote [@usuario] [título]")
+@cmd("promote", f"Hace admin (permisos normales): {cmdprefix.current()}promote [@usuario] [título]")
 async def promote(client, message):
     await _promote(client, message, full=False)
 
 
-@cmd("fullpromote", f"Hace admin con todos los permisos: {PREFIX}fullpromote [@usuario] [título]")
+@cmd("fullpromote", f"Hace admin con todos los permisos: {cmdprefix.current()}fullpromote [@usuario] [título]")
 async def fullpromote(client, message):
     await _promote(client, message, full=True)
 
@@ -389,7 +389,7 @@ async def demote(client, message):
         await message.edit_text(t("admin.demoted", user=_mention(user)))
 
 
-@cmd("title", f"Cambia el título de un admin: {PREFIX}title [@usuario] título")
+@cmd("title", f"Cambia el título de un admin: {cmdprefix.current()}title [@usuario] título")
 async def title_cmd(client, message):
     if not await _in_supergroup(message):
         return
@@ -491,7 +491,7 @@ async def resetwarns(client, message):
     await message.edit_text(t("admin.warns_reset", user=_mention(user)))
 
 
-@cmd("warnlimit", f"Cambia el límite de advertencias: {PREFIX}warnlimit 3")
+@cmd("warnlimit", f"Cambia el límite de advertencias: {cmdprefix.current()}warnlimit 3")
 async def warnlimit(client, message):
     args = message.command[1:]
     if len(args) != 1 or not args[0].isdigit() or not 1 <= int(args[0]) <= 10:
@@ -501,7 +501,7 @@ async def warnlimit(client, message):
     await message.edit_text(t("admin.limit_set", limit=int(args[0])))
 
 
-@cmd("warnmode", f"Qué pasa al llegar al límite: {PREFIX}warnmode ban|kick|mute")
+@cmd("warnmode", f"Qué pasa al llegar al límite: {cmdprefix.current()}warnmode ban|kick|mute")
 async def warnmode(client, message):
     args = [a.lower() for a in message.command[1:]]
     if len(args) != 1 or args[0] not in MODES:
@@ -531,7 +531,7 @@ async def pin(client, message):
         await message.edit_text(t("admin.pinned"))
 
 
-@cmd("unpin", f"Desfija el mensaje al que respondes, o todos con {PREFIX}unpin all")
+@cmd("unpin", f"Desfija el mensaje al que respondes, o todos con {cmdprefix.current()}unpin all")
 async def unpin(client, message):
     if not await _in_group(message):
         return
@@ -615,7 +615,7 @@ async def _can_delete(client, chat_id):
     )
 
 
-@cmd("purgeuser", f"Borra todos los mensajes de una persona en el grupo (pide confirmación): {PREFIX}purgeuser [@usuario|ID]")
+@cmd("purgeuser", f"Borra todos los mensajes de una persona en el grupo (pide confirmación): {cmdprefix.current()}purgeuser [@usuario|ID]")
 async def purgeuser(client, message):
     if not await _in_supergroup(message):
         return

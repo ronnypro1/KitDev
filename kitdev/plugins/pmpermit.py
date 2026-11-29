@@ -8,7 +8,7 @@ import time
 from pyrogram import filters
 from pyrogram.handlers import MessageHandler
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import autosend, emoji, pmpermit, settings
 from kitdev.core.assistant import get_assistant
 from kitdev.core.client import app
@@ -147,7 +147,7 @@ async def _on_outgoing(client, message):
     chat = message.chat
     if chat is None or (message.from_user and chat.id == message.from_user.id):
         return  # mensajes guardados
-    if (message.text or "").startswith(PREFIX) or await pmpermit.is_manual(chat.id):
+    if (message.text or "").startswith(cmdprefix.current()) or await pmpermit.is_manual(chat.id):
         return  # un comando no cuenta, ni si lo desaprobaste tú (solo .aprobar o el botón)
     if (await pmpermit.get(chat.id))[0] != "approved":
         await pmpermit.approve(chat.id, *_info(chat))
@@ -300,7 +300,7 @@ async def _disapprove_all(client, message):
         working_text=t("pmp.all_working"),
     )
     if not asked:
-        await message.edit_text(t("pmp.all_need_yes", prefix=PREFIX, cmd=message.command[0]))
+        await message.edit_text(t("pmp.all_need_yes", prefix=cmdprefix.current(), cmd=message.command[0]))
 
 
 @cmd("approve", "Acepta a alguien (PM Permit): [@usuario|ID]")

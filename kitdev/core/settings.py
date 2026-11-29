@@ -42,6 +42,7 @@ DEFAULTS = {
     "start_btn_premium": True,  # emoji premium delante del texto de los botones de inicio que lo tengan
     "autobackup": True,  # copias automáticas de data/ al grupo de logs cuando cambian los datos
     "autobackup_minutes": 60,  # minutos mínimos entre una copia automática y la siguiente
+    "prefix": None,  # prefijo de los comandos elegido en los ajustes del asistente; None = el del .env
     "welcome_premium": True,  # emojis premium en la bienvenida (si Telegram no los acepta, se envía con los normales)
 }
 

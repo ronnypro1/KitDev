@@ -4,7 +4,7 @@ import asyncio
 import html
 import re
 
-from kitdev.config import PREFIX
+from kitdev.core import cmdprefix
 from kitdev.core import db
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
@@ -76,7 +76,7 @@ async def dev_cmd(client, message):
 async def setdb(client, message):
     parts = message.text.split(None, 2)
     if len(parts) < 3 or not KEY_RE.fullmatch(parts[1]):
-        await message.edit_text(t("dev.setdb_usage", prefix=PREFIX))
+        await message.edit_text(t("dev.setdb_usage", prefix=cmdprefix.current()))
         return
     key, value = parts[1], parts[2]
     if len(value) > MAX_VALUE:
@@ -91,7 +91,7 @@ async def setdb(client, message):
 async def getdb(client, message):
     parts = message.text.split(None, 1)
     if len(parts) < 2:
-        await message.edit_text(t("dev.getdb_usage", prefix=PREFIX))
+        await message.edit_text(t("dev.getdb_usage", prefix=cmdprefix.current()))
         return
     key = parts[1].strip()
     value = db.get_key(key)
@@ -107,7 +107,7 @@ async def getdb(client, message):
 async def deldb(client, message):
     parts = message.text.split(None, 1)
     if len(parts) < 2:
-        await message.edit_text(t("dev.deldb_usage", prefix=PREFIX))
+        await message.edit_text(t("dev.deldb_usage", prefix=cmdprefix.current()))
         return
     key = parts[1].strip()
     if db.del_key(key):

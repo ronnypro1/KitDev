@@ -159,7 +159,7 @@ DEV_KEY=
 | `API_ID` | Sí | ID numérico de my.telegram.org |
 | `API_HASH` | Sí | Hash de my.telegram.org (32 caracteres) |
 | `SESSION_STRING` | Sí | Sesión generada con `gen_session.py` |
-| `PREFIX` | No | Prefijo de los comandos (por defecto `.`). Vale cualquier símbolo o emoji, de 1 a 3 caracteres y sin espacios, por ejemplo `🔥` o `𑂅` |
+| `PREFIX` | No | Prefijo de los comandos (por defecto `.`). Vale cualquier símbolo o emoji, de 1 a 3 caracteres y sin espacios, por ejemplo `🔥` o `𑂅`. También se cambia desde los ajustes del [asistente](asistente.md#prefijo-de-los-comandos), sin reiniciar, y eso manda sobre el `.env` |
 | `SUDO_PREFIX` | No | Prefijo que usan las personas con [sudo](sudo.md) (por defecto `!`) |
 | `DATABASE_URL` | No | Base de datos: vacía usa SQLite; `mongodb://...` o `mongodb+srv://...` usa MongoDB, local o Atlas; `postgresql://...` usa PostgreSQL, local, Supabase o Neon (mira [Base de datos](base-de-datos.md)) |
 | `DATABASE_NAME` | No | Nombre de la base en MongoDB (por defecto, el de la URI o `kitdev`); en PostgreSQL va en la URI |
