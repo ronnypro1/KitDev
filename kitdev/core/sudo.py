@@ -21,7 +21,7 @@ import time
 from pyrogram import filters
 
 from kitdev.config import SUDO_PREFIX
-from kitdev.core import cmdfilter, decorators, store
+from kitdev.core import autodelete, cmdfilter, decorators, store
 from kitdev.core.i18n import t
 
 log = logging.getLogger("kitdev")
@@ -278,5 +278,5 @@ async def on_message(client, message):
         message.stop_propagation()
     if not await cmdfilter.command(name, prefixes=SUDO_PREFIX)(client, message):
         return  # p. ej. ".ban@otrobot": no es para este userbot
-    await func(client, SudoMessage(message, user_level))  # la función ya trae su propio manejo de errores
+    await autodelete.entry(func)(client, SudoMessage(message, user_level))  # la función ya trae su propio manejo de errores
     message.stop_propagation()

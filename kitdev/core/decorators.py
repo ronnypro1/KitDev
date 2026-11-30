@@ -3,7 +3,9 @@
 from pyrogram import filters
 from pyrogram.handlers import MessageHandler
 
-from kitdev.core import cmdprefix
+import functools
+
+from kitdev.core import autodelete, cmdprefix
 from kitdev.core import cmdfilter
 from kitdev.core.client import app
 from kitdev.core.errors import safe
@@ -22,7 +24,9 @@ def _plugin_info(module):
     return module.rsplit(".", 1)[-1], "plugin"
 
 
-def cmd(name, desc=""):
+def cmd(name, desc="", keep=None):
+    """Registra un comando. `keep`: True conserva su respuesta aunque esté activado el autoborrado, False la borra;
+    sin indicar, la conservan los comandos que muestran información (autodelete.KEEP) y los de los addons."""
     HELP[name] = desc
 
     def decorator(func):
@@ -30,10 +34,17 @@ def cmd(name, desc=""):
         plugin, kind = _plugin_info(module)
         entry = PLUGINS.setdefault(plugin, {"kind": kind, "commands": {}})
         entry["commands"][name] = desc
-        wrapped = safe(f"{cmdprefix.current()}{name}", reply="edit")(func)
+        keep_reply = autodelete.keeps(name, kind, keep)
+
+        @functools.wraps(func)
+        async def run(client, message):
+            await func(client, message)
+            autodelete.done(keep_reply, message)  # solo si terminó bien: safe atrapa los errores antes de llegar aquí
+
+        wrapped = safe(f"{cmdprefix.current()}{name}", reply="edit")(run)
         FUNCS.setdefault(name, wrapped)  # si dos módulos repiten el nombre, gana el primero, como en tus comandos
         handler = MessageHandler(
-            wrapped, filters.me & cmdfilter.command(name, prefixes=cmdprefix.current)
+            autodelete.entry(wrapped), filters.me & cmdfilter.command(name, prefixes=cmdprefix.current)
         )
         app.add_handler(handler)
         HANDLERS.setdefault(module, []).append(handler)

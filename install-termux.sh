@@ -10,6 +10,7 @@
 #   KITDEV_BRANCH  rama a descargar                (por defecto main)
 #   KITDEV_TOKEN   token de GitHub de solo lectura (solo si el repositorio es privado)
 #   KITDEV_PLAIN   cualquier valor: sin colores ni animación
+#   KITDEV_LANG    es, en o pt: idioma del instalador (si no, lo pregunta; propone el del teléfono)
 #   KITDEV_ANY_OS  cualquier valor: no exige Termux (solo para pruebas)
 
 REPO="${KITDEV_REPO:-https://github.com/ronnypro1/KitDev.git}"
@@ -19,6 +20,194 @@ TOKEN="${KITDEV_TOKEN:-}"
 LOG="${TMPDIR:-/tmp}/kitdev-install.log"
 ENV_FILE="$DIR/.env"
 SESSION_TMP=""
+
+# ---------- idioma: los textos viven en un catálogo clave|es|en|pt; {1}, {2}... son los valores que se insertan ----------
+
+shopt -u patsub_replacement 2>/dev/null || true # que «&» en un valor no se interprete
+declare -A MSG
+L="${KITDEV_LANG:-es}"
+
+load_messages() {
+  local key es en pt
+  while IFS='|' read -r key es en pt; do
+    [ -n "$key" ] || continue
+    MSG["es.$key"]=$es
+    MSG["en.$key"]=$en
+    MSG["pt.$key"]=$pt
+  done <<'MSGS'
+subtitle|Instalador para Termux · Userbot de Telegram modular con Kurigram|Installer for Termux · Modular Telegram userbot built on Kurigram|Instalador para Termux · Userbot de Telegram modular com Kurigram
+cancelled|Instalación cancelada.|Installation cancelled.|Instalação cancelada.
+reopen|Puedes volver a abrir el menú con: bash {1}|You can reopen the menu with: bash {1}|Você pode reabrir o menu com: bash {1}
+no_keyboard|No puedo leer el teclado. Ejecuta el instalador desde la terminal de Termux: bash install-termux|I can't read the keyboard. Run the installer from the Termux terminal: bash install-termux|Não consigo ler o teclado. Execute o instalador no terminal do Termux: bash install-termux
+hidden|(no se muestra)|(hidden)|(não é exibido)
+yes_hint|[S/n]|[Y/n]|[S/n]
+no_hint|[s/N]|[y/N]|[s/N]
+answer_yn|Responde s o n|Answer y or n|Responda s ou n
+choose|Elige una opción (1-{1})|Choose an option (1-{1})|Escolha uma opção (1-{1})
+choose_plain|Elige una opción|Choose an option|Escolha uma opção
+choose_warn|Escribe un número entre 1 y {1}|Type a number from 1 to {1}|Digite um número de 1 a {1}
+main_warn|Escribe un número del 0 al 7|Type a number from 0 to 7|Digite um número de 0 a 7
+log_full|Registro completo: {1}|Full log: {1}|Log completo: {1}
+lang_title|Idioma / Language / Idioma|Idioma / Language / Idioma|Idioma / Language / Idioma
+tok_none|No puedo descargar KitDev: el repositorio es privado (o ese nombre no existe).|I can't download KitDev: the repository is private (or that name doesn't exist).|Não consigo baixar o KitDev: o repositório é privado (ou esse nome não existe).
+tok_need|  Necesitas un token de GitHub de solo lectura:|  You need a read-only GitHub token:|  Você precisa de um token do GitHub somente leitura:
+tok_1|   1. Abre https://github.com/settings/personal-access-tokens/new|   1. Open https://github.com/settings/personal-access-tokens/new|   1. Abra https://github.com/settings/personal-access-tokens/new
+tok_2|   2. En «Repository access» elige solo KitDev y en «Permissions → Contents» pon Read-only.|   2. Under «Repository access» choose only KitDev and under «Permissions → Contents» set Read-only.|   2. Em «Repository access» escolha só o KitDev e em «Permissions → Contents» marque Read-only.
+tok_3|   3. Copia el token (empieza por github_pat_) y pégalo aquí. No se guarda en ningún archivo.|   3. Copy the token (it starts with github_pat_) and paste it here. It is not saved to any file.|   3. Copie o token (começa com github_pat_) e cole aqui. Ele não é salvo em nenhum arquivo.
+tok_ask|Token de GitHub (Enter para cancelar)|GitHub token (Enter to cancel)|Token do GitHub (Enter para cancelar)
+no_net|No hay conexión con GitHub. Revisa tu internet y vuelve a intentarlo.|Can't reach GitHub. Check your internet and try again.|Sem conexão com o GitHub. Confira sua internet e tente de novo.
+no_access|No se pudo acceder al repositorio con ese token.|The repository couldn't be accessed with that token.|Não foi possível acessar o repositório com esse token.
+tok_bad|GitHub no aceptó ese token (¿permiso de lectura de Contents? ¿es del repositorio KitDev?).|GitHub didn't accept that token (read access to Contents? is it for the KitDev repository?).|O GitHub não aceitou esse token (permissão de leitura em Contents? é do repositório KitDev?).
+tok_missing|Sin token no se puede descargar KitDev.|KitDev can't be downloaded without a token.|Sem token não dá para baixar o KitDev.
+not_installed|KitDev todavía no está instalado en {1}. Elige primero «Instalación completa».|KitDev isn't installed in {1} yet. Choose «Full installation» first.|O KitDev ainda não está instalado em {1}. Escolha primeiro «Instalação completa».
+pk_update|Actualizando la lista de paquetes|Updating the package list|Atualizando a lista de pacotes
+pk_update_w|No pude actualizar la lista (si falla la instalación, prueba con termux-change-repo).|I couldn't update the list (if the installation fails, try termux-change-repo).|Não consegui atualizar a lista (se a instalação falhar, tente termux-change-repo).
+pk_upgrade|Actualizando los paquetes instalados (puede tardar unos minutos)|Upgrading installed packages (this may take a few minutes)|Atualizando os pacotes instalados (pode levar alguns minutos)
+pk_upgrade_w|No pude actualizar los paquetes instalados; sigo con lo que hay.|I couldn't upgrade the installed packages; continuing with what is there.|Não consegui atualizar os pacotes instalados; sigo com o que há.
+pk_core|Instalando Python, Git y el compilador|Installing Python, Git and the compiler|Instalando Python, Git e o compilador
+pk_opt|Instalando ffmpeg, tmux y nano (opcionales)|Installing ffmpeg, tmux and nano (optional)|Instalando ffmpeg, tmux e nano (opcionais)
+pk_opt_w|Alguno de los paquetes opcionales no se instaló: sin ffmpeg no hay stickers de video, y sin tmux no se puede dejar en segundo plano.|Some optional package wasn't installed: without ffmpeg there are no video stickers, and without tmux it can't run in the background.|Algum pacote opcional não foi instalado: sem o ffmpeg não há stickers de vídeo e sem o tmux não dá para deixar em segundo plano.
+py_old|KitDev necesita Python 3.10 o superior (tienes {1}).|KitDev needs Python 3.10 or newer (you have {1}).|O KitDev precisa do Python 3.10 ou superior (você tem {1}).
+cloning|Descargando KitDev (rama {1})|Downloading KitDev (branch {1})|Baixando o KitDev (ramo {1})
+venv_has|El entorno virtual ya existe|The virtual environment already exists|O ambiente virtual já existe
+venv_make|Creando el entorno virtual|Creating the virtual environment|Criando o ambiente virtual
+deps_run|Instalando las dependencias de Python|Installing the Python dependencies|Instalando as dependências do Python
+deps_retry|Falló la instalación completa. tgcrypto y uvloop son opcionales: pruebo con lo mínimo.|The full installation failed. tgcrypto and uvloop are optional: trying the minimum.|A instalação completa falhou. tgcrypto e uvloop são opcionais: tento com o mínimo.
+deps_min|Instalando lo mínimo|Installing the minimum|Instalando o mínimo
+deps_pillow|Instalando Pillow (imágenes y stickers)|Installing Pillow (images and stickers)|Instalando o Pillow (imagens e stickers)
+deps_pillow_w|Sin Pillow no funcionan algunas imágenes de KitDev.|Without Pillow some KitDev images don't work.|Sem o Pillow algumas imagens do KitDev não funcionam.
+deps_tgc|Instalando tgcrypto (más velocidad)|Installing tgcrypto (more speed)|Instalando o tgcrypto (mais velocidade)
+deps_tgc_i|  tgcrypto no se pudo instalar: KitDev funciona sin él (el aviso «TgCrypto is missing» es inofensivo).|  tgcrypto couldn't be installed: KitDev works without it (the «TgCrypto is missing» notice is harmless).|  O tgcrypto não pôde ser instalado: o KitDev funciona sem ele (o aviso «TgCrypto is missing» é inofensivo).
+cred_title|Tus credenciales de Telegram|Your Telegram credentials|Suas credenciais do Telegram
+cred_info|  Entra a https://my.telegram.org, inicia sesión, abre «API development tools» y copia el api_id y el api_hash.|  Go to https://my.telegram.org, sign in, open «API development tools» and copy the api_id and the api_hash.|  Acesse https://my.telegram.org, entre, abra «API development tools» e copie o api_id e o api_hash.
+ask_api_id|API_ID (solo números)|API_ID (numbers only)|API_ID (só números)
+err_api_id|El API_ID son solo dígitos.|The API_ID is digits only.|O API_ID são só dígitos.
+ask_api_hash|API_HASH (32 letras y números)|API_HASH (32 letters and numbers)|API_HASH (32 letras e números)
+err_api_hash|El API_HASH tiene 32 caracteres hexadecimales (0-9, a-f).|The API_HASH has 32 hexadecimal characters (0-9, a-f).|O API_HASH tem 32 caracteres hexadecimais (0-9, a-f).
+sess_saved|SESSION_STRING guardada en el .env|SESSION_STRING saved in the .env|SESSION_STRING salva no .env
+sess_invalid|Esa sesión no parece válida (debe tener más de 200 caracteres, sin espacios ni comillas).|That session doesn't look valid (it must have more than 200 characters, with no spaces or quotes).|Essa sessão não parece válida (deve ter mais de 200 caracteres, sem espaços nem aspas).
+sess_need_api|Primero necesito tu API_ID y tu API_HASH.|I need your API_ID and API_HASH first.|Primeiro preciso do seu API_ID e do seu API_HASH.
+sess_info1|  Telegram te pedirá tu número (con el código del país, por ejemplo +593...), el código que te llega y, si lo tienes, tu contraseña de dos pasos.|  Telegram will ask for your number (with the country code, for example +593...), the code you receive and, if you have one, your two-step password.|  O Telegram vai pedir seu número (com o código do país, por exemplo +593...), o código que você recebe e, se tiver, sua senha de duas etapas.
+sess_info2|  También te mandará la sesión a tus Mensajes guardados.|  It will also send the session to your Saved Messages.|  Ele também vai enviar a sessão para suas Mensagens salvas.
+sess_fail|No se generó la sesión (¿número o código incorrecto?).|The session wasn't generated (wrong number or code?).|A sessão não foi gerada (número ou código incorreto?).
+sess_paste|  Pega la SESSION_STRING completa (la que te mandó gen_session.py a tus Mensajes guardados).|  Paste the full SESSION_STRING (the one gen_session.py sent to your Saved Messages).|  Cole a SESSION_STRING completa (a que o gen_session.py enviou às suas Mensagens salvas).
+sess_have|Ya hay una SESSION_STRING guardada en el .env|There is already a SESSION_STRING saved in the .env|Já existe uma SESSION_STRING salva no .env
+sess_keep|Mantenerla y continuar (omitir)|Keep it and continue (skip)|Mantê-la e continuar (pular)
+sess_new|Generar una nueva|Generate a new one|Gerar uma nova
+sess_other|Pegar otra|Paste another one|Colar outra
+sess_kept|Sesión conservada|Session kept|Sessão mantida
+sess_title|SESSION_STRING: tu acceso a Telegram|SESSION_STRING: your access to Telegram|SESSION_STRING: seu acesso ao Telegram
+sess_gen|Generarla ahora (recomendado)|Generate it now (recommended)|Gerá-la agora (recomendado)
+sess_paste_opt|Ya tengo una: pegarla|I already have one: paste it|Já tenho uma: colá-la
+sess_skip|Omitir (la pondré yo después en el .env)|Skip (I'll put it in the .env later)|Pular (vou colocá-la depois no .env)
+sess_skip_w|Sin SESSION_STRING KitDev no arranca. Ponla después con la opción 3 del menú o en {1}.|KitDev won't start without a SESSION_STRING. Add it later with menu option 3 or in {1}.|Sem a SESSION_STRING o KitDev não inicia. Coloque-a depois com a opção 3 do menu ou em {1}.
+retry|¿Intentarlo otra vez?|Try again?|Tentar de novo?
+mig_ask|Encontré datos de SQLite en {1}/data. ¿Pasarlos a {2} ahora?|I found SQLite data in {1}/data. Move it to {2} now?|Encontrei dados do SQLite em {1}/data. Passá-los para {2} agora?
+mig_fail|La migración no terminó. Puedes repetirla con: cd {1} && venv/bin/python -m kitdev.migrate|The migration didn't finish. You can repeat it with: cd {1} && venv/bin/python -m kitdev.migrate|A migração não terminou. Você pode repeti-la com: cd {1} && venv/bin/python -m kitdev.migrate
+db_title|Base de datos|Database|Banco de dados
+db_sqlite|SQLite (recomendada: no hay nada que configurar)|SQLite (recommended: nothing to configure)|SQLite (recomendado: nada para configurar)
+db_mongo|MongoDB (Atlas o local, con una URI)|MongoDB (Atlas or local, with a URI)|MongoDB (Atlas ou local, com uma URI)
+db_pg|PostgreSQL (Supabase, Neon o local, con una URI)|PostgreSQL (Supabase, Neon or local, with a URI)|PostgreSQL (Supabase, Neon ou local, com uma URI)
+mongo_i1|  Pega la URI de MongoDB, por ejemplo: mongodb+srv://usuario:clave@cluster0.xxxxx.mongodb.net/kitdev|  Paste the MongoDB URI, for example: mongodb+srv://user:password@cluster0.xxxxx.mongodb.net/kitdev|  Cole a URI do MongoDB, por exemplo: mongodb+srv://usuario:senha@cluster0.xxxxx.mongodb.net/kitdev
+mongo_i2|  Cómo conseguirla en Atlas (gratis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html|  How to get it on Atlas (free): https://darkangelbots.dev/kitdev/docs/base-de-datos.html|  Como obtê-la no Atlas (grátis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html
+mongo_err|Debe empezar por mongodb:// o mongodb+srv://|It must start with mongodb:// or mongodb+srv://|Deve começar com mongodb:// ou mongodb+srv://
+mongo_run|Instalando el cliente de MongoDB (pymongo)|Installing the MongoDB client (pymongo)|Instalando o cliente do MongoDB (pymongo)
+mongo_w|No se instaló pymongo y sin él KitDev no arranca con MongoDB. Prueba: {1}/venv/bin/python -m pip install pymongo|pymongo wasn't installed and KitDev can't start with MongoDB without it. Try: {1}/venv/bin/python -m pip install pymongo|O pymongo não foi instalado e sem ele o KitDev não inicia com o MongoDB. Tente: {1}/venv/bin/python -m pip install pymongo
+pg_i1|  Pega la URI de PostgreSQL, por ejemplo: postgresql://usuario:clave@host:5432/postgres|  Paste the PostgreSQL URI, for example: postgresql://user:password@host:5432/postgres|  Cole a URI do PostgreSQL, por exemplo: postgresql://usuario:senha@host:5432/postgres
+pg_i2|  Si la clave tiene símbolos (@ / : # ?) escríbelos codificados (%40 %2F %3A %23 %3F).|  If the password has symbols (@ / : # ?) write them encoded (%40 %2F %3A %23 %3F).|  Se a senha tiver símbolos (@ / : # ?) escreva-os codificados (%40 %2F %3A %23 %3F).
+pg_i3|  En Supabase: Connect → Direct Connection string → Session pooler → URI. Cambia [YOUR-DATABASE-PASSWORD] por tu clave, sin corchetes.|  On Supabase: Connect → Direct Connection string → Session pooler → URI. Replace [YOUR-DATABASE-PASSWORD] with your password, without the brackets.|  No Supabase: Connect → Direct Connection string → Session pooler → URI. Troque [YOUR-DATABASE-PASSWORD] pela sua senha, sem os colchetes.
+pg_i4|  Cómo conseguirla en Supabase o Neon (gratis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html|  How to get it on Supabase or Neon (free): https://darkangelbots.dev/kitdev/docs/base-de-datos.html|  Como obtê-la no Supabase ou no Neon (grátis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html
+pg_err|Debe empezar por postgresql:// o postgres://|It must start with postgresql:// or postgres://|Deve começar com postgresql:// ou postgres://
+pg_run|Instalando el cliente de PostgreSQL (pg8000)|Installing the PostgreSQL client (pg8000)|Instalando o cliente do PostgreSQL (pg8000)
+pg_w|No se instaló pg8000 y sin él KitDev no arranca con PostgreSQL. Prueba: {1}/venv/bin/python -m pip install pg8000|pg8000 wasn't installed and KitDev can't start with PostgreSQL without it. Try: {1}/venv/bin/python -m pip install pg8000|O pg8000 não foi instalado e sem ele o KitDev não inicia com o PostgreSQL. Tente: {1}/venv/bin/python -m pip install pg8000
+db_back|Base de datos: SQLite (quité la URI de la base remota del .env)|Database: SQLite (I removed the remote database URI from the .env)|Banco de dados: SQLite (removi a URI do banco remoto do .env)
+ask_prefix|Prefijo de tus comandos (máximo 3 caracteres)|Prefix for your commands (3 characters at most)|Prefixo dos seus comandos (no máximo 3 caracteres)
+err_prefix|El prefijo no puede estar vacío, tener espacios ni pasar de 3 caracteres.|The prefix can't be empty, have spaces or be longer than 3 characters.|O prefixo não pode estar vazio, ter espaços nem passar de 3 caracteres.
+addons_title|Addons oficiales del canal (se instalan y actualizan solos)|Official channel addons (installed and updated automatically)|Addons oficiais do canal (instalados e atualizados sozinhos)
+addons_no|No, por ahora|Not for now|Não, por enquanto
+addons_yes|Sí|Yes|Sim
+bot_title|Bot asistente y grupo de logs|Assistant bot and logs group|Bot assistente e grupo de logs
+bot_auto|Que KitDev los cree solo (recomendado)|Let KitDev create them (recommended)|Deixar o KitDev criá-los (recomendado)
+bot_own|Usar un bot y un grupo que ya tengo|Use a bot and a group I already have|Usar um bot e um grupo que eu já tenho
+ask_bot_token|BOT_TOKEN (de @BotFather)|BOT_TOKEN (from @BotFather)|BOT_TOKEN (do @BotFather)
+err_bot_token|El token debe verse como 123456789:ABC... |The token must look like 123456789:ABC... |O token deve ser parecido com 123456789:ABC... 
+ask_log_chat|LOG_CHAT_ID (el número del grupo, empieza por -100)|LOG_CHAT_ID (the group's number, starts with -100)|LOG_CHAT_ID (o número do grupo, começa com -100)
+err_log_chat|Debe ser un número entero, por ejemplo -1001234567890.|It must be a whole number, for example -1001234567890.|Deve ser um número inteiro, por exemplo -1001234567890.
+conf_saved|Configuración guardada en {1}|Configuration saved in {1}|Configuração salva em {1}
+no_session|Falta la SESSION_STRING: genérala con la opción 2 del menú.|The SESSION_STRING is missing: generate it with menu option 2.|Falta a SESSION_STRING: gere-a com a opção 2 do menu.
+fg_info|KitDev se ejecuta aquí. Para detenerlo pulsa Ctrl+C (en Termux, la tecla CTRL del teclado extra y la C).|KitDev runs here. To stop it press Ctrl+C (in Termux, the CTRL key of the extra keyboard and C).|O KitDev roda aqui. Para pará-lo pressione Ctrl+C (no Termux, a tecla CTRL do teclado extra e o C).
+stopped|KitDev se detuvo.|KitDev stopped.|O KitDev parou.
+no_tmux|Necesito tmux para dejarlo en segundo plano. Instálalo con: pkg install tmux|I need tmux to run it in the background. Install it with: pkg install tmux|Preciso do tmux para deixá-lo em segundo plano. Instale com: pkg install tmux
+wakelock|termux-wake-lock activado (Android no apagará Termux al bloquear la pantalla)|termux-wake-lock enabled (Android won't kill Termux when the screen locks)|termux-wake-lock ativado (o Android não vai encerrar o Termux ao bloquear a tela)
+tmux_has|Ya hay una sesión «kitdev» en tmux. ¿Reiniciarla?|There is already a «kitdev» session in tmux. Restart it?|Já existe uma sessão «kitdev» no tmux. Reiniciá-la?
+tmux_keep|Se queda como está. Para verla: tmux attach -t kitdev|It stays as it is. To see it: tmux attach -t kitdev|Fica como está. Para vê-la: tmux attach -t kitdev
+tmux_end|KitDev se detuvo. Pulsa Enter para cerrar.|KitDev stopped. Press Enter to close.|O KitDev parou. Pressione Enter para fechar.
+bg_ok|KitDev corre en segundo plano (tmux, sesión «kitdev»)|KitDev is running in the background (tmux, session «kitdev»)|O KitDev roda em segundo plano (tmux, sessão «kitdev»)
+bg_i1|  Ver lo que pasa:        tmux attach -t kitdev   (para salir sin detenerlo: Ctrl+B y luego D)|  See what happens:      tmux attach -t kitdev   (to leave without stopping it: Ctrl+B then D)|  Ver o que acontece:    tmux attach -t kitdev   (para sair sem pará-lo: Ctrl+B e depois D)
+bg_i2|  Detenerlo del todo:     tmux kill-session -t kitdev|  Stop it completely:    tmux kill-session -t kitdev|  Pará-lo por completo:  tmux kill-session -t kitdev
+bg_i3|  Desactiva la optimización de batería de Termux en los ajustes de Android.|  Turn off battery optimization for Termux in Android's settings.|  Desative a otimização de bateria do Termux nos ajustes do Android.
+bg_view|¿Verlo ahora?|View it now?|Vê-lo agora?
+upd_search|Buscando cambios|Looking for changes|Procurando mudanças
+upd_conflict|Tienes cambios propios en archivos de KitDev que chocan con la actualización.|You have your own changes in KitDev files that conflict with the update.|Você tem mudanças próprias em arquivos do KitDev que entram em conflito com a atualização.
+upd_stash|  Guárdalos o descártalos (cd {1} && git stash) y vuelve a intentarlo.|  Save or discard them (cd {1} && git stash) and try again.|  Guarde-as ou descarte-as (cd {1} && git stash) e tente de novo.
+upd_latest|Ya tienes la última versión|You already have the latest version|Você já tem a última versão
+upd_changes|Cambios:|Changes:|Mudanças:
+upd_done|KitDev actualizado. Reinícialo para aplicar los cambios.|KitDev updated. Restart it to apply the changes.|KitDev atualizado. Reinicie-o para aplicar as mudanças.
+nano_i|  En nano: Ctrl+O y Enter guardan, Ctrl+X sale.|  In nano: Ctrl+O and Enter save, Ctrl+X exits.|  No nano: Ctrl+O e Enter salvam, Ctrl+X sai.
+nano_w|No tengo nano. Instálalo con: pkg install nano|I don't have nano. Install it with: pkg install nano|Não tenho o nano. Instale com: pkg install nano
+fin_title|¿Qué quieres hacer ahora?|What do you want to do now?|O que você quer fazer agora?
+fin_start|Iniciar KitDev ahora|Start KitDev now|Iniciar o KitDev agora
+fin_bg|Dejarlo en segundo plano (recomendado)|Leave it in the background (recommended)|Deixá-lo em segundo plano (recomendado)
+fin_exit|Salir|Exit|Sair
+ready|KitDev instalado · ya puedes iniciarlo|KitDev installed · you can start it now|KitDev instalado · você já pode iniciá-lo
+step_n|Paso {1}/{2}|Step {1}/{2}|Passo {1}/{2}
+s_check|Comprobando tu dispositivo|Checking your device|Verificando seu dispositivo
+sys_ok|Sistema: {1}|System: {1}|Sistema: {1}
+dir_info|  Carpeta de instalación: {1}|  Install folder: {1}|  Pasta de instalação: {1}
+exists_title|Ya hay una instalación de KitDev en {1}|There is already a KitDev installation in {1}|Já existe uma instalação do KitDev em {1}
+exists_keep|Continuar con lo que ya hay (omitir la descarga)|Continue with what is there (skip the download)|Continuar com o que já há (pular o download)
+exists_upd|Actualizarla y continuar|Update it and continue|Atualizá-la e continuar
+exists_cancel|Cancelar|Cancel|Cancelar
+dir_busy|{1} existe y no está vacía, y no es una instalación de KitDev. No toco nada: elige otra carpeta con KITDEV_DIR=...|{1} exists, isn't empty and isn't a KitDev installation. I don't touch anything: pick another folder with KITDEV_DIR=...|{1} existe, não está vazia e não é uma instalação do KitDev. Não mexo em nada: escolha outra pasta com KITDEV_DIR=...
+s_pk|Instalando los paquetes de Termux|Installing the Termux packages|Instalando os pacotes do Termux
+pk_fail|No se pudieron instalar los paquetes. Detalle en {1}|The packages couldn't be installed. Details in {1}|Não foi possível instalar os pacotes. Detalhes em {1}
+s_dl|Descargando KitDev|Downloading KitDev|Baixando o KitDev
+dl_have|KitDev ya estaba descargado|KitDev was already downloaded|O KitDev já estava baixado
+s_env|Preparando el entorno de Python|Preparing the Python environment|Preparando o ambiente do Python
+s_deps|Instalando las dependencias de Python|Installing the Python dependencies|Instalando as dependências do Python
+deps_fail|No se pudieron instalar las dependencias. Detalle en {1}|The dependencies couldn't be installed. Details in {1}|Não foi possível instalar as dependências. Detalhes em {1}
+s_conf|Tu configuración|Your configuration|Sua configuração
+s_done|Listo|Done|Pronto
+files_in|  Archivos en: {1}|  Files in: {1}|  Arquivos em: {1}
+back_menu|  Para volver a este menú: bash {1}/install-termux.sh|  To come back to this menu: bash {1}/install-termux.sh|  Para voltar a este menu: bash {1}/install-termux.sh
+mm_title|Menú principal|Main menu|Menu principal
+mm_1|Instalación completa (recomendada)|Full installation (recommended)|Instalação completa (recomendada)
+mm_2|Generar la sesión (SESSION_STRING)|Generate the session (SESSION_STRING)|Gerar a sessão (SESSION_STRING)
+mm_3|Configurar el .env (API, sesión, prefijo, addons)|Configure the .env (API, session, prefix, addons)|Configurar o .env (API, sessão, prefixo, addons)
+mm_4|Actualizar KitDev|Update KitDev|Atualizar o KitDev
+mm_5|Iniciar KitDev|Start KitDev|Iniciar o KitDev
+mm_6|Dejarlo en segundo plano (tmux)|Leave it in the background (tmux)|Deixá-lo em segundo plano (tmux)
+mm_7|Editar el .env a mano (nano)|Edit the .env by hand (nano)|Editar o .env à mão (nano)
+mm_0|Salir|Exit|Sair
+bye|Hasta pronto.|See you soon.|Até logo.
+not_termux|Este instalador es para Termux (Android).|This installer is for Termux (Android).|Este instalador é para o Termux (Android).
+not_termux_i|  En Linux, Windows o con Docker sigue la guía: https://darkangelbots.dev/kitdev/docs/instalacion.html|  On Linux, Windows or with Docker follow the guide: https://darkangelbots.dev/kitdev/docs/instalacion.html|  No Linux, no Windows ou com Docker siga o guia: https://darkangelbots.dev/kitdev/docs/instalacion.html
+no_wget|No encuentro wget ni curl; si algo falla al descargar, instala uno con: pkg install wget|I can't find wget or curl; if downloading fails, install one with: pkg install wget|Não encontro wget nem curl; se algo falhar ao baixar, instale um com: pkg install wget
+MSGS
+}
+load_messages
+
+# m clave [valores...]: el texto en el idioma elegido (si falta, el de español)
+m() {
+  local key=$1 out i=1 a
+  shift
+  out=${MSG["$L.$key"]:-${MSG["es.$key"]}}
+  for a in "$@"; do
+    out=${out//\{$i\}/$a}
+    i=$((i + 1))
+  done
+  printf '%s' "$out"
+}
 
 # ---------- aspecto: colores, banner y animación (los mismos de la consola de KitDev) ----------
 
@@ -54,7 +243,7 @@ cleanup() {
 trap cleanup EXIT
 
 # Ctrl+C en el instalador lo cierra; mientras corre algo interactivo (KitDev, la sesión) solo lo detiene a ello y se vuelve al menú.
-int_exit() { trap 'cleanup; printf "\n%sInstalación cancelada.%s Puedes volver a abrir el menú con: bash %s\n" "$C_YELLOW" "$C_RESET" "$0"; exit 130' INT; }
+int_exit() { trap 'cleanup; printf "\n%s%s%s %s\n" "$C_YELLOW" "$(m cancelled)" "$C_RESET" "$(m reopen "$0")"; exit 130' INT; }
 int_stay() { trap ':' INT; }
 int_exit
 
@@ -64,6 +253,26 @@ ok() {
 warn() { printf '%s⚠%s %s\n' "$C_YELLOW" "$C_RESET" "$1"; }
 fail() { printf '%s✘%s %s\n' "$C_RED" "$C_RESET" "$1"; }
 info() { printf '%s%s%s\n' "$C_DIM" "$1" "$C_RESET"; }
+
+# Idioma: KITDEV_LANG=es|en|pt lo fija; si no, se pregunta y se propone el del teléfono
+pick_language() {
+  case "${KITDEV_LANG:-}" in es | en | pt) L=$KITDEV_LANG; return ;; esac
+  local sys="${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" def=1 pick
+  case "${sys%%[_.@-]*}" in en) def=2 ;; pt) def=3 ;; esac
+  L=es
+  printf '\n%s%s%s\n' "$C_BOLD" "$(m lang_title)" "$C_RESET"
+  printf '  %s1)%s Español\n  %s2)%s English\n  %s3)%s Português\n' "$C_CYAN" "$C_RESET" "$C_CYAN" "$C_RESET" "$C_CYAN" "$C_RESET"
+  while :; do
+    printf '%s›%s 1-3 %s[%s]%s: ' "$C_CYAN" "$C_RESET" "$C_DIM" "$def" "$C_RESET"
+    IFS= read -r pick || pick=$def
+    pick=${pick:-$def}
+    case "$pick" in
+      1) L=es; return ;;
+      2) L=en; return ;;
+      3) L=pt; return ;;
+    esac
+  done
+}
 
 banner() {
   echo
@@ -77,7 +286,7 @@ banner() {
     fi
     i=$((i + 1))
   done
-  printf '%sInstalador para Termux · Userbot de Telegram modular con Kurigram%s\n\n' "$C_DIM" "$C_RESET"
+  printf '%s%s%s\n\n' "$C_DIM" "$(m subtitle)" "$C_RESET"
 }
 
 # Cabecera de cada paso con una barra como la del arranque de KitDev: [████░░░░] 42% Paso 3/7 · Texto
@@ -88,7 +297,7 @@ step() {
   for ((i = 0; i < BAR_WIDTH; i++)); do
     if [ "$i" -lt "$filled" ]; then bar+="█"; else bar+="░"; fi
   done
-  printf '\n%s[%s]%s %3d%% %sPaso %d/%d%s · %s\n' "$C_CYAN" "$bar" "$C_RESET" "$((100 * n / total))" "$C_BOLD" "$n" "$total" "$C_RESET" "$text"
+  printf '\n%s[%s]%s %3d%% %s%s%s · %s\n' "$C_CYAN" "$bar" "$C_RESET" "$((100 * n / total))" "$C_BOLD" "$(m step_n "$n" "$total")" "$C_RESET" "$text"
 }
 
 # Ejecuta un comando con un spinner; el detalle se guarda en $LOG y, si falla, se muestran las últimas líneas.
@@ -116,7 +325,7 @@ run() {
     fail "$msg"
     printf '%s' "$C_DIM"
     tail -n 12 "$LOG" | sed 's/^/    /'
-    printf '%s    Registro completo: %s%s\n' "$C_RESET" "$LOG" ""
+    printf '%s    %s%s\n' "$C_RESET" "$(m log_full "$LOG")" ""
   fi
   return "$rc"
 }
@@ -125,7 +334,7 @@ run() {
 
 die_eof() {
   echo
-  fail "No puedo leer el teclado. Ejecuta el instalador desde la terminal de Termux: bash install-termux"
+  fail "$(m no_keyboard)"
   exit 1
 }
 
@@ -143,22 +352,23 @@ ask() {
 
 # ask_secret "Texto"  →  $REPLY  (no se ve lo que escribes)
 ask_secret() {
-  printf '%s›%s %s %s(no se muestra)%s: ' "$C_CYAN" "$C_RESET" "$1" "$C_DIM" "$C_RESET"
+  printf '%s›%s %s %s%s%s: ' "$C_CYAN" "$C_RESET" "$1" "$C_DIM" "$(m hidden)" "$C_RESET"
   IFS= read -rs REPLY || die_eof
   echo
 }
 
 # confirm "Pregunta" s|n  →  0 si dice sí
 confirm() {
-  local def="${2:-s}" hint="[S/n]"
-  [ "$def" = n ] && hint="[s/N]"
+  local def="${2:-s}" hint
+  hint=$(m yes_hint)
+  [ "$def" = n ] && hint=$(m no_hint)
   while :; do
     ask "$1 $hint" ""
     case "${REPLY:-$def}" in
-      s | S | si | Si | SI | sí | y | Y) return 0 ;;
-      n | N | no | No | NO) return 1 ;;
+      s | S | si | Si | SI | sí | sim | Sim | SIM | y | Y | yes | Yes | YES) return 0 ;;
+      n | N | no | No | NO | nao | Nao | NAO | não | Não) return 1 ;;
     esac
-    warn "Responde s o n"
+    warn "$(m answer_yn)"
   done
 }
 
@@ -173,12 +383,12 @@ menu() {
     i=$((i + 1))
   done
   while :; do
-    ask "Elige una opción (1-$n)" ""
+    ask "$(m choose "$n")" ""
     case "$REPLY" in
       '' | *[!0-9]*) ;;
       *) if [ "$REPLY" -ge 1 ] && [ "$REPLY" -le "$n" ]; then CHOICE=$REPLY; return; fi ;;
     esac
-    warn "Escribe un número entre 1 y $n"
+    warn "$(m choose_warn "$n")"
   done
 }
 
@@ -240,12 +450,12 @@ git_auth() {
 
 ask_token() {
   echo
-  warn "No puedo descargar KitDev: el repositorio es privado (o ese nombre no existe)."
-  info "  Necesitas un token de GitHub de solo lectura:"
-  info "   1. Abre https://github.com/settings/personal-access-tokens/new"
-  info "   2. En «Repository access» elige solo KitDev y en «Permissions → Contents» pon Read-only."
-  info "   3. Copia el token (empieza por github_pat_) y pégalo aquí. No se guarda en ningún archivo."
-  ask_secret "Token de GitHub (Enter para cancelar)"
+  warn "$(m tok_none)"
+  info "$(m tok_need)"
+  info "$(m tok_1)"
+  info "$(m tok_2)"
+  info "$(m tok_3)"
+  ask_secret "$(m tok_ask)"
   TOKEN="$REPLY"
   [ -n "$TOKEN" ]
 }
@@ -257,16 +467,16 @@ ensure_repo_access() {
     out=$(git_auth ls-remote --exit-code "$REPO" HEAD 2>&1) && return 0
     echo "$out" >>"$LOG"
     if echo "$out" | grep -qiE "could not resolve|unable to access.*(resolve|connect|timed out)|network is unreachable"; then
-      fail "No hay conexión con GitHub. Revisa tu internet y vuelve a intentarlo."
+      fail "$(m no_net)"
       return 1
     fi
     tries=$((tries + 1))
     if [ "$tries" -gt 3 ]; then
-      fail "No se pudo acceder al repositorio con ese token."
+      fail "$(m no_access)"
       return 1
     fi
-    [ -n "$TOKEN" ] && warn "GitHub no aceptó ese token (¿permiso de lectura de Contents? ¿es del repositorio KitDev?)."
-    ask_token || { fail "Sin token no se puede descargar KitDev."; return 1; }
+    [ -n "$TOKEN" ] && warn "$(m tok_bad)"
+    ask_token || { fail "$(m tok_missing)"; return 1; }
   done
 }
 
@@ -282,7 +492,7 @@ installed() {
 
 need_installed() {
   installed && return 0
-  warn "KitDev todavía no está instalado en $DIR. Elige primero «Instalación completa»."
+  warn "$(m not_installed "$DIR")"
   return 1
 }
 
@@ -290,14 +500,14 @@ need_installed() {
 
 install_packages() {
   export DEBIAN_FRONTEND=noninteractive
-  run "Actualizando la lista de paquetes" pkg update -y || warn "No pude actualizar la lista (si falla la instalación, prueba con termux-change-repo)."
-  run "Actualizando los paquetes instalados (puede tardar unos minutos)" pkg upgrade -y -o Dpkg::Options::=--force-confold \
-    || warn "No pude actualizar los paquetes instalados; sigo con lo que hay."
-  run "Instalando Python, Git y el compilador" pkg install -y python git clang make || return 1
-  run "Instalando ffmpeg, tmux y nano (opcionales)" pkg install -y ffmpeg tmux nano libjpeg-turbo \
-    || warn "Alguno de los paquetes opcionales no se instaló: sin ffmpeg no hay stickers de video, y sin tmux no se puede dejar en segundo plano."
+  run "$(m pk_update)" pkg update -y || warn "$(m pk_update_w)"
+  run "$(m pk_upgrade)" pkg upgrade -y -o Dpkg::Options::=--force-confold \
+    || warn "$(m pk_upgrade_w)"
+  run "$(m pk_core)" pkg install -y python git clang make || return 1
+  run "$(m pk_opt)" pkg install -y ffmpeg tmux nano libjpeg-turbo \
+    || warn "$(m pk_opt_w)"
   if ! python -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
-    fail "KitDev necesita Python 3.10 o superior (tienes $(python -V 2>&1))."
+    fail "$(m py_old "$(python -V 2>&1)")"
     return 1
   fi
   return 0
@@ -305,28 +515,28 @@ install_packages() {
 
 clone_repo() {
   ensure_repo_access || return 1
-  run "Descargando KitDev (rama $BRANCH)" git_auth clone --branch "$BRANCH" "$REPO" "$DIR" || return 1
+  run "$(m cloning "$BRANCH")" git_auth clone --branch "$BRANCH" "$REPO" "$DIR" || return 1
 }
 
 make_venv() {
   if [ -x "$DIR/venv/bin/python" ]; then
-    ok "El entorno virtual ya existe"
+    ok "$(m venv_has)"
     return 0
   fi
-  run "Creando el entorno virtual" python -m venv "$DIR/venv"
+  run "$(m venv_make)" python -m venv "$DIR/venv"
 }
 
 install_python_deps() {
   local py="$DIR/venv/bin/python" kuri
-  if run "Instalando las dependencias de Python" "$py" -m pip install -r "$DIR/requirements.txt"; then
+  if run "$(m deps_run)" "$py" -m pip install -r "$DIR/requirements.txt"; then
     return 0
   fi
-  warn "Falló la instalación completa. tgcrypto y uvloop son opcionales: pruebo con lo mínimo."
+  warn "$(m deps_retry)"
   kuri=$(grep -iE '^kurigram' "$DIR/requirements.txt" | head -n 1 | sed 's/\[[^]]*\]//')
-  run "Instalando lo mínimo" "$py" -m pip install "${kuri:-kurigram}" python-dotenv tzdata || return 1
-  run "Instalando Pillow (imágenes y stickers)" "$py" -m pip install Pillow || warn "Sin Pillow no funcionan algunas imágenes de KitDev."
-  run "Instalando tgcrypto (más velocidad)" "$py" -m pip install tgcrypto \
-    || info "  tgcrypto no se pudo instalar: KitDev funciona sin él (el aviso «TgCrypto is missing» es inofensivo)."
+  run "$(m deps_min)" "$py" -m pip install "${kuri:-kurigram}" python-dotenv tzdata || return 1
+  run "$(m deps_pillow)" "$py" -m pip install Pillow || warn "$(m deps_pillow_w)"
+  run "$(m deps_tgc)" "$py" -m pip install tgcrypto \
+    || info "$(m deps_tgc_i)"
   return 0
 }
 
@@ -335,23 +545,23 @@ install_python_deps() {
 configure_credentials() {
   local cur
   echo
-  printf '%sTus credenciales de Telegram%s\n' "$C_BOLD" "$C_RESET"
-  info "  Entra a https://my.telegram.org, inicia sesión, abre «API development tools» y copia el api_id y el api_hash."
+  printf '%s%s%s\n' "$C_BOLD" "$(m cred_title)" "$C_RESET"
+  info "$(m cred_info)"
   cur=$(env_get API_ID)
-  ask_valid "API_ID (solo números)" valid_api_id "El API_ID son solo dígitos." "$cur"
+  ask_valid "$(m ask_api_id)" valid_api_id "$(m err_api_id)" "$cur"
   env_set API_ID "$REPLY"
   cur=$(env_get API_HASH)
-  ask_valid "API_HASH (32 letras y números)" valid_api_hash "El API_HASH tiene 32 caracteres hexadecimales (0-9, a-f)." "$cur"
+  ask_valid "$(m ask_api_hash)" valid_api_hash "$(m err_api_hash)" "$cur"
   env_set API_HASH "$REPLY"
 }
 
 save_session() {
   if valid_session "$1"; then
     env_set SESSION_STRING "$1"
-    ok "SESSION_STRING guardada en el .env"
+    ok "$(m sess_saved)"
     return 0
   fi
-  fail "Esa sesión no parece válida (debe tener más de 200 caracteres, sin espacios ni comillas)."
+  fail "$(m sess_invalid)"
   return 1
 }
 
@@ -360,30 +570,30 @@ generate_session() {
   api_id=$(env_get API_ID)
   api_hash=$(env_get API_HASH)
   if ! valid_api_id "$api_id" || ! valid_api_hash "$api_hash"; then
-    warn "Primero necesito tu API_ID y tu API_HASH."
+    warn "$(m sess_need_api)"
     configure_credentials
     api_id=$(env_get API_ID)
     api_hash=$(env_get API_HASH)
   fi
   SESSION_TMP=$(mktemp "${TMPDIR:-/tmp}/kitdev-session.XXXXXX")
   echo
-  info "  Telegram te pedirá tu número (con el código del país, por ejemplo +593...), el código que te llega y, si lo tienes, tu contraseña de dos pasos."
-  info "  También te mandará la sesión a tus Mensajes guardados."
+  info "$(m sess_info1)"
+  info "$(m sess_info2)"
   int_stay
-  (cd "$DIR" && API_ID="$api_id" API_HASH="$api_hash" KITDEV_SESSION_FILE="$SESSION_TMP" "$DIR/venv/bin/python" gen_session.py)
+  (cd "$DIR" && API_ID="$api_id" API_HASH="$api_hash" KITDEV_LANG="$L" KITDEV_SESSION_FILE="$SESSION_TMP" "$DIR/venv/bin/python" gen_session.py)
   int_exit
   session=$(tr -d '[:space:]' <"$SESSION_TMP" 2>/dev/null)
   rm -f "$SESSION_TMP"
   SESSION_TMP=""
   if [ -z "$session" ]; then
-    fail "No se generó la sesión (¿número o código incorrecto?)."
+    fail "$(m sess_fail)"
     return 1
   fi
   save_session "$session"
 }
 
 paste_session() {
-  info "  Pega la SESSION_STRING completa (la que te mandó gen_session.py a tus Mensajes guardados)."
+  info "$(m sess_paste)"
   ask_secret "SESSION_STRING"
   save_session "$(printf '%s' "$REPLY" | tr -d '[:space:]`')"
 }
@@ -393,23 +603,23 @@ session_step() {
   cur=$(env_get SESSION_STRING)
   while :; do
     if valid_session "$cur"; then
-      menu "Ya hay una SESSION_STRING guardada en el .env" \
-        "Mantenerla y continuar (omitir)" "Generar una nueva" "Pegar otra"
+      menu "$(m sess_have)" \
+        "$(m sess_keep)" "$(m sess_new)" "$(m sess_other)"
       case $CHOICE in
-        1) ok "Sesión conservada"; return 0 ;;
+        1) ok "$(m sess_kept)"; return 0 ;;
         2) generate_session && return 0 ;;
         3) paste_session && return 0 ;;
       esac
     else
-      menu "SESSION_STRING: tu acceso a Telegram" \
-        "Generarla ahora (recomendado)" "Ya tengo una: pegarla" "Omitir (la pondré yo después en el .env)"
+      menu "$(m sess_title)" \
+        "$(m sess_gen)" "$(m sess_paste_opt)" "$(m sess_skip)"
       case $CHOICE in
         1) generate_session && return 0 ;;
         2) paste_session && return 0 ;;
-        3) warn "Sin SESSION_STRING KitDev no arranca. Ponla después con la opción 3 del menú o en $ENV_FILE."; return 0 ;;
+        3) warn "$(m sess_skip_w "$ENV_FILE")"; return 0 ;;
       esac
     fi
-    confirm "¿Intentarlo otra vez?" s || return 0
+    confirm "$(m retry)" s || return 0
   done
 }
 
@@ -417,9 +627,9 @@ session_step() {
 offer_migration() {
   local label=$1
   if [ -f "$DIR/data/kitdev.sqlite3" ] || [ -f "$DIR/data/state.json" ]; then
-    if confirm "Encontré datos de SQLite en $DIR/data. ¿Pasarlos a $label ahora?" s; then
+    if confirm "$(m mig_ask "$DIR" "$label")" s; then
       (cd "$DIR" && "$DIR/venv/bin/python" -m kitdev.migrate) \
-        || warn "La migración no terminó. Puedes repetirla con: cd $DIR && venv/bin/python -m kitdev.migrate"
+        || warn "$(m mig_fail "$DIR")"
     fi
   fi
 }
@@ -428,29 +638,29 @@ offer_migration() {
 configure_database() {
   local current
   current=$(env_get DATABASE_URL)
-  menu "Base de datos" "SQLite (recomendada: no hay nada que configurar)" "MongoDB (Atlas o local, con una URI)" \
-    "PostgreSQL (Supabase, Neon o local, con una URI)"
+  menu "$(m db_title)" "$(m db_sqlite)" "$(m db_mongo)" \
+    "$(m db_pg)"
   if [ "$CHOICE" = 2 ]; then
-    info "  Pega la URI de MongoDB, por ejemplo: mongodb+srv://usuario:clave@cluster0.xxxxx.mongodb.net/kitdev"
-    info "  Cómo conseguirla en Atlas (gratis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html"
-    ask_valid "DATABASE_URL" valid_mongo_url "Debe empezar por mongodb:// o mongodb+srv://" "" secret
+    info "$(m mongo_i1)"
+    info "$(m mongo_i2)"
+    ask_valid "DATABASE_URL" valid_mongo_url "$(m mongo_err)" "" secret
     env_set DATABASE_URL "$REPLY"
-    run "Instalando el cliente de MongoDB (pymongo)" "$DIR/venv/bin/python" -m pip install pymongo \
-      || warn "No se instaló pymongo y sin él KitDev no arranca con MongoDB. Prueba: $DIR/venv/bin/python -m pip install pymongo"
+    run "$(m mongo_run)" "$DIR/venv/bin/python" -m pip install pymongo \
+      || warn "$(m mongo_w "$DIR")"
     offer_migration MongoDB
   elif [ "$CHOICE" = 3 ]; then
-    info "  Pega la URI de PostgreSQL, por ejemplo: postgresql://usuario:clave@host:5432/postgres"
-    info "  Si la clave tiene símbolos (@ / : # ?) escríbelos codificados (%40 %2F %3A %23 %3F)."
-    info "  En Supabase: Connect → Direct Connection string → Session pooler → URI. Cambia [YOUR-DATABASE-PASSWORD] por tu clave, sin corchetes."
-    info "  Cómo conseguirla en Supabase o Neon (gratis): https://darkangelbots.dev/kitdev/docs/base-de-datos.html"
-    ask_valid "DATABASE_URL" valid_postgres_url "Debe empezar por postgresql:// o postgres://" "" secret
+    info "$(m pg_i1)"
+    info "$(m pg_i2)"
+    info "$(m pg_i3)"
+    info "$(m pg_i4)"
+    ask_valid "DATABASE_URL" valid_postgres_url "$(m pg_err)" "" secret
     env_set DATABASE_URL "$REPLY"
-    run "Instalando el cliente de PostgreSQL (pg8000)" "$DIR/venv/bin/python" -m pip install pg8000 \
-      || warn "No se instaló pg8000 y sin él KitDev no arranca con PostgreSQL. Prueba: $DIR/venv/bin/python -m pip install pg8000"
+    run "$(m pg_run)" "$DIR/venv/bin/python" -m pip install pg8000 \
+      || warn "$(m pg_w "$DIR")"
     offer_migration PostgreSQL
   elif [ -n "$current" ]; then
     env_set DATABASE_URL ""
-    ok "Base de datos: SQLite (quité la URI de la base remota del .env)"
+    ok "$(m db_back)"
   fi
 }
 
@@ -458,20 +668,20 @@ configure_extras() {
   local cur
   echo
   cur=$(env_get PREFIX)
-  ask_valid "Prefijo de tus comandos (máximo 3 caracteres)" valid_prefix "El prefijo no puede estar vacío, tener espacios ni pasar de 3 caracteres." "${cur:-.}"
+  ask_valid "$(m ask_prefix)" valid_prefix "$(m err_prefix)" "${cur:-.}"
   env_set PREFIX "$REPLY"
-  menu "Addons oficiales del canal (se instalan y actualizan solos)" "No, por ahora" "Sí"
+  menu "$(m addons_title)" "$(m addons_no)" "$(m addons_yes)"
   if [ "$CHOICE" = 2 ]; then env_set ADDONS true; else env_set ADDONS false; fi
-  menu "Bot asistente y grupo de logs" \
-    "Que KitDev los cree solo (recomendado)" "Usar un bot y un grupo que ya tengo"
+  menu "$(m bot_title)" \
+    "$(m bot_auto)" "$(m bot_own)"
   if [ "$CHOICE" = 2 ]; then
-    ask_valid "BOT_TOKEN (de @BotFather)" valid_token "El token debe verse como 123456789:ABC... " "" secret
+    ask_valid "$(m ask_bot_token)" valid_token "$(m err_bot_token)" "" secret
     env_set BOT_TOKEN "$REPLY"
-    ask_valid "LOG_CHAT_ID (el número del grupo, empieza por -100)" valid_chat "Debe ser un número entero, por ejemplo -1001234567890." ""
+    ask_valid "$(m ask_log_chat)" valid_chat "$(m err_log_chat)" ""
     env_set LOG_CHAT_ID "$REPLY"
   fi
   configure_database
-  ok "Configuración guardada en $ENV_FILE"
+  ok "$(m conf_saved "$ENV_FILE")"
 }
 
 configure_all() {
@@ -486,84 +696,84 @@ start_foreground() {
   need_installed || return 1
   local session
   session=$(env_get SESSION_STRING)
-  valid_session "$session" || { warn "Falta la SESSION_STRING: genérala con la opción 2 del menú."; return 1; }
+  valid_session "$session" || { warn "$(m no_session)"; return 1; }
   echo
-  info "KitDev se ejecuta aquí. Para detenerlo pulsa Ctrl+C (en Termux, la tecla CTRL del teclado extra y la C)."
+  info "$(m fg_info)"
   int_stay
   (cd "$DIR" && "$DIR/venv/bin/python" -m kitdev)
   int_exit
   echo
-  info "KitDev se detuvo."
+  info "$(m stopped)"
 }
 
 start_background() {
   need_installed || return 1
   local session
   session=$(env_get SESSION_STRING)
-  valid_session "$session" || { warn "Falta la SESSION_STRING: genérala con la opción 2 del menú."; return 1; }
+  valid_session "$session" || { warn "$(m no_session)"; return 1; }
   if ! command -v tmux >/dev/null 2>&1; then
-    warn "Necesito tmux para dejarlo en segundo plano. Instálalo con: pkg install tmux"
+    warn "$(m no_tmux)"
     return 1
   fi
   if command -v termux-wake-lock >/dev/null 2>&1; then
-    termux-wake-lock && ok "termux-wake-lock activado (Android no apagará Termux al bloquear la pantalla)"
+    termux-wake-lock && ok "$(m wakelock)"
   fi
   if tmux has-session -t kitdev 2>/dev/null; then
-    if confirm "Ya hay una sesión «kitdev» en tmux. ¿Reiniciarla?" n; then
+    if confirm "$(m tmux_has)" n; then
       tmux kill-session -t kitdev
     else
-      info "Se queda como está. Para verla: tmux attach -t kitdev"
+      info "$(m tmux_keep)"
       return 0
     fi
   fi
-  tmux new-session -d -s kitdev "cd '$DIR' && '$DIR/venv/bin/python' -m kitdev; echo; echo 'KitDev se detuvo. Pulsa Enter para cerrar.'; read -r _"
-  ok "KitDev corre en segundo plano (tmux, sesión «kitdev»)"
-  info "  Ver lo que pasa:        tmux attach -t kitdev   (para salir sin detenerlo: Ctrl+B y luego D)"
-  info "  Detenerlo del todo:     tmux kill-session -t kitdev"
-  info "  Desactiva la optimización de batería de Termux en los ajustes de Android."
-  if confirm "¿Verlo ahora?" n; then tmux attach -t kitdev; fi
+  tmux new-session -d -s kitdev "cd '$DIR' && '$DIR/venv/bin/python' -m kitdev; echo; echo '$(m tmux_end)'; read -r _"
+  ok "$(m bg_ok)"
+  info "$(m bg_i1)"
+  info "$(m bg_i2)"
+  info "$(m bg_i3)"
+  if confirm "$(m bg_view)" n; then tmux attach -t kitdev; fi
 }
 
 update_kitdev() {
   need_installed || return 1
   local old new
   old=$(git -C "$DIR" rev-parse HEAD)
-  if ! run "Buscando cambios" git_auth -C "$DIR" pull --ff-only; then
+  if ! run "$(m upd_search)" git_auth -C "$DIR" pull --ff-only; then
     if tail -n 20 "$LOG" | grep -qiE "overwritten|fast-forward|local changes|diverg"; then
-      warn "Tienes cambios propios en archivos de KitDev que chocan con la actualización."
-      info "  Guárdalos o descártalos (cd $DIR && git stash) y vuelve a intentarlo."
+      warn "$(m upd_conflict)"
+      info "$(m upd_stash "$DIR")"
       return 1
     fi
     if [ -z "$TOKEN" ] && ensure_repo_access; then
-      run "Buscando cambios" git_auth -C "$DIR" pull --ff-only || return 1
+      run "$(m upd_search)" git_auth -C "$DIR" pull --ff-only || return 1
     else
       return 1
     fi
   fi
   new=$(git -C "$DIR" rev-parse HEAD)
   if [ "$old" = "$new" ]; then
-    ok "Ya tienes la última versión"
+    ok "$(m upd_latest)"
     return 0
   fi
-  printf '%sCambios:%s\n' "$C_BOLD" "$C_RESET"
+  printf '%s%s%s\n' "$C_BOLD" "$(m upd_changes)" "$C_RESET"
   git -C "$DIR" log --oneline "$old..$new" | head -n 15 | sed 's/^/  /'
   install_python_deps
-  ok "KitDev actualizado. Reinícialo para aplicar los cambios."
+  ok "$(m upd_done)"
 }
 
 edit_env() {
   need_installed || return 1
   [ -f "$ENV_FILE" ] || { cp "$DIR/.env.example" "$ENV_FILE"; chmod 600 "$ENV_FILE"; }
   if command -v nano >/dev/null 2>&1; then
-    info "  En nano: Ctrl+O y Enter guardan, Ctrl+X sale."
+    info "$(m nano_i)"
     nano "$ENV_FILE"
   else
-    warn "No tengo nano. Instálalo con: pkg install nano"
+    warn "$(m nano_w)"
   fi
 }
 
 finish_menu() {
-  menu "¿Qué quieres hacer ahora?" "Iniciar KitDev ahora" "Dejarlo en segundo plano (recomendado)" "Salir"
+  menu "$(m fin_title)" "$(m fin_start)" "$(m fin_bg)" "$(m fin_exit)"
   case $CHOICE in
     1) start_foreground ;;
     2) start_background ;;
@@ -573,7 +783,8 @@ finish_menu() {
 # ---------- instalación completa ----------
 
 ready_pulse() {
-  local text="KitDev instalado · ya puedes iniciarlo" shade
+  local text shade
+  text=$(m ready)
   if [ "$ANIM" != 1 ]; then
     printf '● %s\n' "$text"
     return
@@ -591,46 +802,46 @@ full_install() {
   local total=7
   : >"$LOG"
 
-  step 1 $total "Comprobando tu dispositivo"
-  ok "Sistema: $(uname -m)${TERMUX_VERSION:+, Termux $TERMUX_VERSION}"
-  info "  Carpeta de instalación: $DIR"
+  step 1 $total "$(m s_check)"
+  ok "$(m sys_ok "$(uname -m)${TERMUX_VERSION:+, Termux $TERMUX_VERSION}")"
+  info "$(m dir_info "$DIR")"
   if [ -d "$DIR/.git" ]; then
-    menu "Ya hay una instalación de KitDev en $DIR" \
-      "Continuar con lo que ya hay (omitir la descarga)" "Actualizarla y continuar" "Cancelar"
+    menu "$(m exists_title "$DIR")" \
+      "$(m exists_keep)" "$(m exists_upd)" "$(m exists_cancel)"
     case $CHOICE in
       3) return 0 ;;
       2) UPDATE_FIRST=1 ;;
     esac
   elif [ -e "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
-    fail "$DIR existe y no está vacía, y no es una instalación de KitDev. No toco nada: elige otra carpeta con KITDEV_DIR=..."
+    fail "$(m dir_busy "$DIR")"
     return 1
   fi
 
-  step 2 $total "Instalando los paquetes de Termux"
-  install_packages || { fail "No se pudieron instalar los paquetes. Detalle en $LOG"; return 1; }
+  step 2 $total "$(m s_pk)"
+  install_packages || { fail "$(m pk_fail "$LOG")"; return 1; }
 
-  step 3 $total "Descargando KitDev"
+  step 3 $total "$(m s_dl)"
   if [ -d "$DIR/.git" ]; then
-    ok "KitDev ya estaba descargado"
+    ok "$(m dl_have)"
     [ "${UPDATE_FIRST:-}" = 1 ] && update_kitdev
   else
     clone_repo || return 1
   fi
 
-  step 4 $total "Preparando el entorno de Python"
+  step 4 $total "$(m s_env)"
   make_venv || return 1
 
-  step 5 $total "Instalando las dependencias de Python"
-  install_python_deps || { fail "No se pudieron instalar las dependencias. Detalle en $LOG"; return 1; }
+  step 5 $total "$(m s_deps)"
+  install_python_deps || { fail "$(m deps_fail "$LOG")"; return 1; }
 
-  step 6 $total "Tu configuración"
+  step 6 $total "$(m s_conf)"
   configure_all
 
-  step 7 $total "Listo"
+  step 7 $total "$(m s_done)"
   echo
   ready_pulse
-  info "  Archivos en: $DIR"
-  info "  Para volver a este menú: bash $DIR/install-termux.sh"
+  info "$(m files_in "$DIR")"
+  info "$(m back_menu "$DIR")"
   finish_menu
 }
 
@@ -639,16 +850,16 @@ full_install() {
 main_menu() {
   local choice
   while :; do
-    printf '\n%sMenú principal%s\n' "$C_BOLD" "$C_RESET"
-    printf '  %s1)%s Instalación completa (recomendada)\n' "$C_CYAN" "$C_RESET"
-    printf '  %s2)%s Generar la sesión (SESSION_STRING)\n' "$C_CYAN" "$C_RESET"
-    printf '  %s3)%s Configurar el .env (API, sesión, prefijo, addons)\n' "$C_CYAN" "$C_RESET"
-    printf '  %s4)%s Actualizar KitDev\n' "$C_CYAN" "$C_RESET"
-    printf '  %s5)%s Iniciar KitDev\n' "$C_CYAN" "$C_RESET"
-    printf '  %s6)%s Dejarlo en segundo plano (tmux)\n' "$C_CYAN" "$C_RESET"
-    printf '  %s7)%s Editar el .env a mano (nano)\n' "$C_CYAN" "$C_RESET"
-    printf '  %s0)%s Salir\n' "$C_CYAN" "$C_RESET"
-    ask "Elige una opción" ""
+    printf '\n%s%s%s\n' "$C_BOLD" "$(m mm_title)" "$C_RESET"
+    printf '  %s1)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_1)"
+    printf '  %s2)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_2)"
+    printf '  %s3)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_3)"
+    printf '  %s4)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_4)"
+    printf '  %s5)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_5)"
+    printf '  %s6)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_6)"
+    printf '  %s7)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_7)"
+    printf '  %s0)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_0)"
+    ask "$(m choose_plain)" ""
     choice=$REPLY
     case $choice in
       1) full_install ;;
@@ -658,8 +869,8 @@ main_menu() {
       5) start_foreground ;;
       6) start_background ;;
       7) edit_env ;;
-      0) echo; info "Hasta pronto."; return 0 ;;
-      *) warn "Escribe un número del 0 al 7" ;;
+      0) echo; info "$(m bye)"; return 0 ;;
+      *) warn "$(m main_warn)" ;;
     esac
   done
 }
@@ -668,19 +879,20 @@ main_menu() {
 
 case "${1:-}" in
   -h | --help)
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
 esac
 
 : >"$LOG" 2>/dev/null || LOG="/tmp/kitdev-install.log"
+pick_language
 banner
 if ! is_termux && [ -z "${KITDEV_ANY_OS:-}" ]; then
-  fail "Este instalador es para Termux (Android)."
-  info "  En Linux, Windows o con Docker sigue la guía: https://darkangelbots.dev/kitdev/docs/instalacion.html"
+  fail "$(m not_termux)"
+  info "$(m not_termux_i)"
   exit 1
 fi
 if ! command -v wget >/dev/null 2>&1 && ! command -v curl >/dev/null 2>&1; then
-  warn "No encuentro wget ni curl; si algo falla al descargar, instala uno con: pkg install wget"
+  warn "$(m no_wget)"
 fi
 main_menu

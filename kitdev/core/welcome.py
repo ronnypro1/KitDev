@@ -20,6 +20,7 @@ from kitdev.core import (
     adminbot,
     afk,
     antispam,
+    autodelete,
     autobackup,
     broadcast,
     contacts,
@@ -179,7 +180,9 @@ def _settings_menu(user=None):
         [_btn(t("settings.afk"), "set:afk"), _btn(t("settings.backup"), "set:bk")],
     ]
     if user is None or _is_owner(user):  # prefijo y sudo son solo del dueño: un fullsudo no los ve
-        rows.append([_btn(t("settings.prefix"), "set:prefix"), _btn(t("settings.sudo"), "set:sudo")])
+        rows.append(
+            [_btn(t("settings.prefix"), "set:prefix"), _btn(t("settings.autodel"), "set:autodel"), _btn(t("settings.sudo"), "set:sudo")]
+        )
     rows.append([_btn(t("back"), "menu:home")])
     return InlineKeyboardMarkup(rows)
 
@@ -777,6 +780,50 @@ async def _save_timezone(message):
     settings.put("timezone", zone)
     _reset_wait()
     await _reply(message, t("tz.saved", zone=zone, now=tz.local_time()), InlineKeyboardMarkup([[_btn(t("return"), "tz:home")]]))
+
+
+# ---------- autoborrado de las respuestas de tus comandos ----------
+
+
+def _autodel_text():
+    current = autodelete.seconds()
+    prefix = html.escape(cmdprefix.current())
+    kept = ", ".join(f"<code>{prefix}{name}</code>" for name in ("alive", "help", "info", "id", "snip"))
+    return t(
+        "autodel.settings",
+        state=t("autodel.state_on", seconds=current) if current else t("autodel.state_off"),
+        prefix=prefix,
+        kept=kept,
+    )
+
+
+def _autodel_menu():
+    current = autodelete.seconds()
+
+    def option(label, data, selected, color):
+        return _btn(("✅ " if selected else "") + label, data, style=GREEN if selected else color)
+
+    return InlineKeyboardMarkup(
+        [
+            [
+                option(t("autodel.off_btn"), "set:autodel:off", current == 0, RED),
+                *[option(t("autodel.sec_btn", seconds=n), f"set:autodel:{n}", current == n, BLUE) for n in autodelete.OPTIONS],
+            ],
+            [_btn(t("back"), "set:home")],
+        ]
+    )
+
+
+async def _autodel(callback_query, action):
+    toast = None
+    if action == "off":
+        autodelete.set_seconds(0)
+        toast = t("autodel.set_off")
+    elif action and action.isdigit() and int(action) in autodelete.OPTIONS:
+        autodelete.set_seconds(int(action))
+        toast = t("autodel.set_on", seconds=int(action))
+    await _edit(callback_query, _autodel_text(), _autodel_menu())
+    return toast
 
 
 # ---------- prefijo de los comandos ----------
@@ -1563,6 +1610,11 @@ async def _on_settings(client, callback_query):
             await callback_query.answer(t("sp.owner_only"), show_alert=True)
             return
         toast = await sudopanel.handle(callback_query, parts[1:], edit=_edit, wait_for=_wait_for)
+    elif section == "autodel":
+        if not _is_owner(callback_query.from_user):
+            await callback_query.answer(t("autodel.owner_only"), show_alert=True)
+            return
+        toast = await _autodel(callback_query, action)
     elif section == "prefix":
         if not _is_owner(callback_query.from_user):
             await callback_query.answer(t("prefix.owner_only"), show_alert=True)
