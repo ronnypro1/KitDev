@@ -149,6 +149,7 @@ Si arrancas con una base remota sin migrar y tienes ajustes en `data/state.json`
 | --- | --- |
 | `No pude conectar con MongoDB` | Revisa la URI, tu conexión y que tu IP esté permitida en **Network Access** |
 | `No pude conectar con PostgreSQL` | Revisa la URI, tu conexión y el `sslmode`. Con Supabase desde una red IPv4, usa el **Session pooler** |
+| `No replica set members found yet` | MongoDB no contestó. KitDev prueba la red y te dice la causa probable: tu IP no está permitida en **Network Access** (permite `0.0.0.0/0`), el cluster está pausado en Atlas o tu red bloquea el puerto 27017 (prueba con otra red o con una VPN) |
 | `cannot open /etc/resolv.conf` | Android y Termux no tienen ese archivo. Actualiza KitDev: ahora usa otro DNS para resolver `mongodb+srv://`. Si sigue fallando con un error de DNS, revisa que tu red permita consultas DNS |
 | `falta pymongo` | Ejecuta `pip install pymongo` en el entorno de KitDev |
 | `falta pg8000` | Ejecuta `pip install pg8000` en el entorno de KitDev |

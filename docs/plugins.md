@@ -21,6 +21,8 @@ Reinicia el userbot con `.restart`. El plugin se carga solo y el comando aparece
 
 **Convención:** pon un comentario con la ruta del archivo en la primera línea de cada archivo nuevo, como en el ejemplo (`# kitdev/plugins/hola.py`).
 
+**Autoborrado.** Si el dueño activa el [autoborrado](asistente.md#autoborrado-de-las-respuestas), la respuesta de tu comando se borra sola cuando termina bien. Los comandos de los addons no se borran por omisión y los de los plugins del proyecto sí, salvo los que muestran información. Para cambiarlo en tu comando, usa `keep`: `@cmd("hola", "Saluda", keep=False)` la borra y `keep=True` la conserva.
+
 ## Traducir tu plugin
 
 KitDev habla español e inglés, y el idioma lo elige el dueño en el [bot asistente](asistente.md#idioma). Los textos viven en `kitdev/locales/es.json` y `kitdev/locales/en.json`, y se usan con `t()`:

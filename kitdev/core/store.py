@@ -25,6 +25,7 @@ import asyncio
 import logging
 import os
 import re
+import socket
 import sqlite3
 import ssl
 import threading
@@ -377,6 +378,53 @@ def fix_srv_dns(resolv="/etc/resolv.conf", fallback=DNS_FALLBACK):
     dns.resolver.default_resolver = resolver
     log.info("Sin /etc/resolv.conf: DNS para mongodb+srv:// con %s", "el de Termux" if how == "termux" else "servidores públicos")
     return how
+
+
+def _probe_port(address, timeout=4):
+    """¿Se puede abrir una conexión TCP a (host, puerto)? «ok», «dns» (no resuelve), «timeout» o «closed»."""
+    try:
+        with socket.create_connection(address, timeout=timeout):
+            return "ok"
+    except socket.gaierror:
+        return "dns"
+    except (socket.timeout, TimeoutError):
+        return "timeout"
+    except OSError:
+        return "closed"
+
+
+def mongo_diagnosis(error, addresses=(), timeout=4):
+    """La causa más probable de que MongoDB no conteste, mirando desde esta máquina (o None si no se puede saber).
+
+    Una URI mongodb+srv:// ya resolvió el DNS cuando llegamos aquí: lo que falla es abrir el puerto de los nodos
+    (la red lo bloquea) o que Atlas, tras abrirlo, no deje entrar (tu IP no está permitida, el cluster está pausado).
+    """
+    text = str(error)
+    if "Authentication failed" in text or "bad auth" in text:
+        return (
+            "Usuario o clave incorrectos. Revisa los de la URI; si la clave tiene @ / : # ? escríbelos "
+            "codificados (%40 %2F %3A %23 %3F)."
+        )
+    addresses = [a for a in addresses if isinstance(a, tuple) and len(a) == 2][:3]
+    if not addresses:
+        return None
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=len(addresses)) as pool:
+        results = list(pool.map(lambda a: _probe_port(a, timeout), addresses))
+    if all(r == "dns" for r in results):
+        return "No se pueden resolver los nombres de los servidores: revisa tu internet y tu DNS."
+    if "ok" in results:
+        return (
+            "El puerto de los servidores abre, pero MongoDB no te deja entrar. Lo más probable: tu IP no está permitida "
+            "en Atlas → Network Access (si cambia, permite 0.0.0.0/0). Si ya lo está, mira si el cluster está pausado "
+            "(Atlas lo reanuda con un clic) y que la fecha y la hora de este equipo sean correctas."
+        )
+    return (
+        "Esta red no llega a los servidores de MongoDB por el puerto 27017. Algunas redes lo bloquean (datos móviles de "
+        "ciertos operadores, wifis públicas, universidades, algunos hostings): prueba con otra red, con una VPN o "
+        "desde otro servidor."
+    )
 
 
 def _make_client(url):
@@ -1168,7 +1216,16 @@ def open_remote(url):
     except SystemExit:
         raise
     except Exception as e:
-        raise SystemExit(f"No pude conectar con {backend.label}: {e}") from None
+        detail = f"No pude conectar con {backend.label}: {e}"
+        if backend.name == "mongo":
+            try:
+                servers = backend.client.topology_description.server_descriptions()
+                hint = mongo_diagnosis(e, list(servers))
+            except Exception:  # el diagnóstico es una ayuda: nunca debe tapar el error de verdad
+                hint = None
+            if hint:
+                detail = f"No pude conectar con MongoDB: {hint}\n\nDetalle: {str(e)[:300]}"
+        raise SystemExit(detail) from None
     return backend
 
 

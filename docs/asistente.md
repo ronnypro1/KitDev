@@ -22,7 +22,7 @@ Abre el chat privado del bot y pulsa **Iniciar** (`/start`):
 | Botón | Qué hace |
 | --- | --- |
 | 🌐 Idioma | Español o inglés ([más abajo](#idioma)) |
-| ⚙️ Ajustes | [PM Bot](pm-bot.md), [PM Permit](pm-permit.md), Help, [Emojis de `.info`](info.md#cambiar-los-emojis), Alive, Admin ([modo administrador](administracion.md#modo-administrador-del-bot-asistente)), Sudo ([panel de sudo](sudo.md#panel-de-sudo)), [Prefijo](#prefijo-de-los-comandos) y Copias ([copias automáticas](backup.md#copias-automáticas)) |
+| ⚙️ Ajustes | [PM Bot](pm-bot.md), [PM Permit](pm-permit.md), Help, [Emojis de `.info`](info.md#cambiar-los-emojis), Alive, Admin ([modo administrador](administracion.md#modo-administrador-del-bot-asistente)), Sudo ([panel de sudo](sudo.md#panel-de-sudo)), [Autoborrado](#autoborrado-de-las-respuestas), [Prefijo](#prefijo-de-los-comandos) y Copias ([copias automáticas](backup.md#copias-automáticas)) |
 | ✨ Stats | Muestra tu cuenta y los datos de KitDev ([más abajo](#stats)) |
 | 📻 Broadcast | Envía un mensaje a todos los usuarios del bot ([más abajo](#broadcast)) |
 | 🌎 Zona horaria | Elige tu zona ([más abajo](#zona-horaria)) |
@@ -52,6 +52,15 @@ Se usa en la variable `{time}` de [`.alive`](#alive). Por defecto es UTC.
 - Si no encuentra la ciudad, prueba con una grande cercana. La lista completa está en [Wikipedia](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
 
 La hora sale con el formato `31/10/2026 14:05`. En Windows hace falta el paquete `tzdata`, que viene en `requirements.txt`.
+
+## Autoborrado de las respuestas
+
+En **Ajustes → 🧹 Autoborrado** (solo el dueño) eliges que la respuesta de tus comandos se borre sola a los **2 o 5 segundos**, o lo apagas (es lo normal).
+
+- Se borra el mensaje del comando cuando **termina bien**: en tu cuenta es el mismo que editas con el resultado (por ejemplo, `.ban` → «Baneado»). Si el comando falla, no se borra, para que alcances a leer el error.
+- Con [sudo](sudo.md), se borra la respuesta de tu userbot y, en grupos (si puedes borrar mensajes), también el comando de quien tiene sudo.
+- **No se borran** los comandos que muestran información o contenido que quieres conservar: `alive`, `help`, `info`, `id`, `gifts`, `dev`, `getdb`, `listdb`, `snip`, `snips`, `gbans`, `warns`, `approved` (`aprobados`), `listsudo`, `addons`, `install`, `mypacks`, `packinfo`, `stickerinfo`, `getsticker`, `kang`, `tiny`, `tosticker` y `toimg`. Tampoco los de los addons, salvo que su autor lo pida (mira [Plugins](plugins.md#crear-un-plugin)).
+- Lo que escribe el bot asistente (`/ban` y demás) no se borra.
 
 ## Prefijo de los comandos
 

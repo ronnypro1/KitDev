@@ -232,6 +232,7 @@ El instalador te guía paso a paso, con la misma barra de progreso de la consola
 Cuando termina, `bash ~/KitDev/install-termux.sh` vuelve a abrir el menú: ahí puedes **generar la sesión**, **configurar el `.env`**, **actualizar** KitDev, iniciarlo o editar el `.env` con `nano`. Lo puedes ejecutar las veces que quieras: no borra nada y, si pulsas Enter, conserva lo que ya tengas en el `.env`.
 
 - Si el repositorio es privado, el instalador te pide un token de GitHub de solo lectura al descargar y al actualizar. No se guarda en ningún archivo.
+- Lo primero que pregunta es el **idioma** del instalador: español, inglés o portugués (propone el de tu teléfono). Para fijarlo sin preguntar: `KITDEV_LANG=en bash install-termux` (`es`, `en` o `pt`).
 - Para otra carpeta o rama: `KITDEV_DIR=~/mi-kitdev KITDEV_BRANCH=dev bash install-termux`.
 - Es solo para Termux: en otros sistemas sigue los pasos de las secciones de arriba.
 
