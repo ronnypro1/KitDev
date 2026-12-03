@@ -43,7 +43,7 @@ El nombre de la base es el que va al final de la URI. Si no hay ninguno, se llam
 
 1. Crea una cuenta y un cluster **M0**.
 2. En **Database Access**, crea un usuario con su clave y el rol **Read and write to any database**: con un rol de solo lectura KitDev no podría guardar nada.
-3. En **Network Access** (**IP Access List**), pulsa **Add IP Address**, escribe la IP de tu servidor en **Access List Entry** (A) y pulsa **Confirm** (B). Si tu IP cambia (como en Heroku o Termux), escribe `0.0.0.0/0`: Atlas avisa de que permite todas las IPv4, así que usa una clave larga.
+3. En **Network Access** (**IP Access List**), pulsa **Add IP Address**, escribe la IP de tu servidor en **Access List Entry** (A) y pulsa **Confirm** (B). Si tu IP cambia (como en Heroku o Termux), escribe `0.0.0.0/0`: Atlas avisa de que permite todas las IPv4, así que usa una clave larga. Tras **Confirm**, espera a que la entrada pase a **Active**: Atlas tarda un momento en aplicarla.
 4. En tu cluster pulsa **Connect** y elige conectar con una librería cliente (la pantalla se titula **Connecting with MongoDB Client Library**). Deja **Language: Python** (C), copia la URI con el botón de copiar (D) y reemplaza `<db_username>` y `<db_password>` (E) por tu usuario y tu clave, **quitando también los `<` y `>`**. Si la clave tiene caracteres como `@`, `/` o `:`, escríbelos codificados (`%40`, `%2F`, `%3A`).
 5. Añade el nombre de la base al final de la URI (`.../kitdev?...`); si no pones ninguno, KitDev usa `kitdev`. No hace falta crear la base ni las colecciones en Atlas: KitDev las crea solo.
 
@@ -149,7 +149,7 @@ Si arrancas con una base remota sin migrar y tienes ajustes en `data/state.json`
 | --- | --- |
 | `No pude conectar con MongoDB` | Revisa la URI, tu conexión y que tu IP esté permitida en **Network Access** |
 | `No pude conectar con PostgreSQL` | Revisa la URI, tu conexión y el `sslmode`. Con Supabase desde una red IPv4, usa el **Session pooler** |
-| `No replica set members found yet` | MongoDB no contestó. KitDev prueba la red y te dice la causa probable: tu IP no está permitida en **Network Access** (permite `0.0.0.0/0`), el cluster está pausado en Atlas o tu red bloquea el puerto 27017 (prueba con otra red o con una VPN) |
+| `No replica set members found yet` | MongoDB no contestó. KitDev prueba la red y te dice la causa probable. Si dice que el puerto abre pero Atlas no contesta al saludo seguro (TLS), tu IP no está permitida: añádela en **Network Access** (o `0.0.0.0/0` si cambia, como en datos móviles) y espera a que esté **Active**. Si dice que la red no llega al puerto 27017, prueba con otra red o con una VPN. Si el saludo TLS funciona, revisa si el cluster está pausado, la hora del equipo y el usuario y la clave |
 | `cannot open /etc/resolv.conf` | Android y Termux no tienen ese archivo. Actualiza KitDev: ahora usa otro DNS para resolver `mongodb+srv://`. Si sigue fallando con un error de DNS, revisa que tu red permita consultas DNS |
 | `falta pymongo` | Ejecuta `pip install pymongo` en el entorno de KitDev |
 | `falta pg8000` | Ejecuta `pip install pg8000` en el entorno de KitDev |

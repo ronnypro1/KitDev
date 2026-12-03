@@ -393,6 +393,26 @@ def _probe_port(address, timeout=4):
         return "closed"
 
 
+def _probe_tls(address, timeout=5):
+    """Con el puerto ya abierto: ¿contesta el servidor al saludo TLS? «ok», «timeout» (no contesta) o «reset» (lo corta).
+
+    No verifica el certificado: solo mira si Atlas habla con esta máquina. Atlas deja sin respuesta (o corta) el saludo
+    a las IP que no están en su lista de acceso.
+    """
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection(address, timeout=timeout) as raw:
+            raw.settimeout(timeout)
+            with context.wrap_socket(raw, server_hostname=address[0]):
+                return "ok"
+    except (socket.timeout, TimeoutError):
+        return "timeout"
+    except OSError:  # incluye ssl.SSLError (alertas, cortes en mitad del saludo) y conexiones reiniciadas
+        return "reset"
+
+
 def mongo_diagnosis(error, addresses=(), timeout=4):
     """La causa más probable de que MongoDB no conteste, mirando desde esta máquina (o None si no se puede saber).
 
@@ -410,15 +430,28 @@ def mongo_diagnosis(error, addresses=(), timeout=4):
         return None
     from concurrent.futures import ThreadPoolExecutor
 
+    def probe(address):
+        port = _probe_port(address, timeout)
+        return port, (_probe_tls(address, timeout + 1) if port == "ok" else None)
+
     with ThreadPoolExecutor(max_workers=len(addresses)) as pool:
-        results = list(pool.map(lambda a: _probe_port(a, timeout), addresses))
-    if all(r == "dns" for r in results):
+        results = list(pool.map(probe, addresses))
+    ports = [r[0] for r in results]
+    handshakes = [r[1] for r in results if r[1]]
+    if all(r == "dns" for r in ports):
         return "No se pueden resolver los nombres de los servidores: revisa tu internet y tu DNS."
-    if "ok" in results:
+    if "ok" in handshakes:
         return (
-            "El puerto de los servidores abre, pero MongoDB no te deja entrar. Lo más probable: tu IP no está permitida "
-            "en Atlas → Network Access (si cambia, permite 0.0.0.0/0). Si ya lo está, mira si el cluster está pausado "
-            "(Atlas lo reanuda con un clic) y que la fecha y la hora de este equipo sean correctas."
+            "Esta red sí llega a los servidores de MongoDB y el saludo seguro (TLS) funciona, así que no parece la lista de "
+            "IPs. Revisa que el cluster no esté pausado en Atlas (se reanuda con un clic), que la fecha y la hora de este "
+            "equipo sean correctas y que el usuario y la clave de la URI sean los de un usuario de la base de datos."
+        )
+    if handshakes:
+        return (
+            "El puerto de los servidores abre, pero Atlas no contesta al saludo seguro (TLS), o lo corta: es el síntoma "
+            "típico de que tu IP no está permitida en Atlas → Network Access. Añádela (si cambia, como en datos móviles, "
+            "permite 0.0.0.0/0) y espera a que la entrada pase a Active. Si ya está, mira si el cluster está pausado y "
+            "que la fecha y la hora de este equipo sean correctas."
         )
     return (
         "Esta red no llega a los servidores de MongoDB por el puerto 27017. Algunas redes lo bloquean (datos móviles de "
