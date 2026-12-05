@@ -4,13 +4,14 @@
 
 Hay dos niveles, guardados en la tabla `sudo` de data/kitdev.sqlite3:
 
-- `sudo`: solo los comandos de la lista ALLOWED (consultas y moderación). Nunca los addons.
+- `sudo`: solo los comandos que tú elijas (Ajustes → 🔑 Sudo → 🛠 Comandos de sudo; por defecto, la lista
+  DEFAULT_ALLOWED: consultas y moderación). Nunca los addons.
 - `full` (fullsudo): todos los comandos, addons incluidos, y los ajustes del asistente.
 
 Escriben los comandos con su propio prefijo (SUDO_PREFIX, por defecto "!"), distinto del tuyo. Solo tú
 puedes añadir o quitar sudos (OWNER_ONLY). Se identifica a la persona por su ID, nunca por
 su @usuario, que se puede cambiar. Un comando de sudo se ejecuta con tu cuenta, así que lleva tus
-permisos de admin en cada grupo: por eso la lista ALLOWED es corta.
+permisos de admin en cada grupo: por eso la lista por defecto es corta.
 """
 
 import html
@@ -21,15 +22,15 @@ import time
 from pyrogram import filters
 
 from kitdev.config import SUDO_PREFIX
-from kitdev.core import autodelete, cmdfilter, decorators, store
+from kitdev.core import autodelete, cmdfilter, decorators, settings, store
 from kitdev.core.i18n import t
 
 log = logging.getLogger("kitdev")
 
 SUDO, FULL = "sudo", "full"
 
-# Comandos que un sudo normal puede usar: consultas y moderación de grupos.
-ALLOWED = frozenset(
+# Comandos que un sudo normal puede usar mientras no elijas otra lista: consultas y moderación de grupos.
+DEFAULT_ALLOWED = frozenset(
     {
         "ping", "id", "info", "gifts", "help", "alive", "gbans", "warns",
         "toimg", "getsticker", "stickerinfo", "packinfo",
@@ -40,6 +41,13 @@ ALLOWED = frozenset(
 
 # Comandos que ni un fullsudo puede usar: así uno comprometido no crea más sudos ni te quita de en medio.
 OWNER_ONLY = frozenset({"addsudo", "delsudo", "fullsudo"})
+
+# Comandos delicados: ejecutan código, tocan tus datos o reinician el userbot. Darlos a los sudo pide confirmación.
+RISKY = frozenset(
+    {"install", "uninstall", "backup", "restore", "restart", "dev", "setdb", "getdb", "deldb", "listdb"}
+)  # fmt: skip
+
+KEY = "sudo_commands"  # ajuste con la lista elegida (None = DEFAULT_ALLOWED)
 
 _rows = {}  # user_id -> (user_id, nivel, nombre, @usuario, fecha): la lista, en memoria
 
@@ -61,11 +69,51 @@ def is_full(user_id):
     return level(user_id) == FULL
 
 
+# ---------- qué comandos puede usar un sudo (lo eliges tú) ----------
+
+
+def allowed_commands():
+    """Comandos que puede usar un sudo normal: tu lista o, si no has elegido, DEFAULT_ALLOWED."""
+    saved = settings.get(KEY)
+    return frozenset(DEFAULT_ALLOWED if saved is None else saved) - OWNER_ONLY
+
+
+def is_custom():
+    """¿Has elegido tu propia lista?"""
+    return settings.get(KEY) is not None
+
+
+def eligible():
+    """[(plugin, [comandos])] que se pueden dar a un sudo: solo los de plugins incluidos y sin OWNER_ONLY."""
+    groups = {}
+    for name, func in decorators.FUNCS.items():
+        module = getattr(func, "__module__", "")
+        if name not in OWNER_ONLY and module.startswith("kitdev.plugins."):
+            groups.setdefault(module.rsplit(".", 1)[-1], []).append(name)
+    return sorted((plugin, sorted(names)) for plugin, names in groups.items())
+
+
+def toggle(name):
+    """Da o quita un comando a los sudo. Devuelve True si queda dado, False si queda quitado y None si no se puede darlo."""
+    if not any(name in names for _, names in eligible()):
+        return None
+    current = set(allowed_commands())
+    now_on = name not in current
+    current.symmetric_difference_update({name})
+    settings.put(KEY, sorted(current))
+    return now_on
+
+
+def reset_commands():
+    """Vuelve a la lista por defecto."""
+    settings.reset(KEY)
+
+
 def allowed(user_level, name):
     """¿Puede alguien de este nivel usar el comando `name`?"""
     if name in OWNER_ONLY or user_level not in (SUDO, FULL):
         return False
-    return user_level == FULL or name in ALLOWED
+    return user_level == FULL or name in allowed_commands()
 
 
 async def add(user_id, user_level, name=None, username=None):

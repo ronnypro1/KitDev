@@ -6,6 +6,8 @@ Es un mensaje rico con una tabla compacta y botones con color (verde = añadir, 
 o quitar). Si Telegram no lo admite se usa el mismo panel con texto normal y botones inline de color.
 Solo lo puede usar el dueño: un fullsudo entra al resto de los ajustes pero no a esta sección.
 Los comandos `.addsudo`, `.fullsudo`, `.delsudo` y `.listsudo` hacen lo mismo y comparten la lógica (core/sudo.py).
+Desde «🛠 Comandos de sudo» eliges qué comandos puede usar un sudo normal (un fullsudo puede todos); la lista se
+guarda en el ajuste `sudo_commands` y la leen tanto el userbot como el modo administrador del asistente.
 """
 
 import logging
@@ -60,6 +62,7 @@ def main_screen():
     ]
     rows = [people[i : i + 2] for i in range(0, len(people), 2)]
     rows.append([_btn(t("sp.add_sudo"), "set:sudo:add:sudo", GREEN), _btn(t("sp.add_full"), "set:sudo:add:full", RED)])
+    rows.append([_btn(t("sp.cmds_btn"), "set:sudo:cmds", BLUE)])
     rows.append([_btn(t("back"), "set:home")])
     return body, plain, InlineKeyboardMarkup(rows)
 
@@ -96,6 +99,61 @@ def prompt_screen(new_level):
     text = t("sp.prompt_full" if new_level == sudo.FULL else "sp.prompt_sudo")
     markup = InlineKeyboardMarkup([[_btn(t("cancel"), "set:sudo", RED)]])
     return f"<p>{text}</p>", text, markup
+
+
+# ---------- comandos que puede usar un sudo ----------
+
+
+def _counts():
+    """(activados, total) de todos los comandos que se pueden dar."""
+    groups = sudo.eligible()
+    names = {name for _, commands in groups for name in commands}
+    return len(names & sudo.allowed_commands()), len(names)
+
+
+def cmds_screen():
+    on, total = _counts()
+    title = t("sp.cmds_title", on=on, total=total)
+    mode = t("sp.cmds_custom" if sudo.is_custom() else "sp.cmds_default")
+    intro = t("sp.cmds_intro", prefix=SUDO_PREFIX, mode=mode)
+    allowed = sudo.allowed_commands()
+    buttons = [
+        _btn(f"{plugin} · {len(allowed.intersection(names))}/{len(names)}", f"set:sudo:cp:{plugin}", BLUE)
+        for plugin, names in sudo.eligible()
+    ]
+    rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
+    if sudo.is_custom():
+        rows.append([_btn(t("sp.cmds_reset"), "set:sudo:rs", RED)])
+    rows.append([_btn(t("back"), "set:sudo")])
+    return f"<p>{title}</p><p>{intro}</p>", f"{title}\n\n{intro}", InlineKeyboardMarkup(rows)
+
+
+def group_screen(plugin):
+    names = next((commands for name, commands in sudo.eligible() if name == plugin), None)
+    if names is None:
+        return cmds_screen()
+    allowed = sudo.allowed_commands()
+    title = t("sp.cmds_group_title", plugin=plugin, on=len(allowed.intersection(names)), total=len(names))
+    intro = t("sp.cmds_group_intro", prefix=SUDO_PREFIX)
+    buttons = [
+        _btn(("✅ " if name in allowed else "▫️ ") + name, f"set:sudo:tg:{name}", GREEN if name in allowed else PLAIN)
+        for name in names
+    ]
+    rows = [buttons[i : i + 3] for i in range(0, len(buttons), 3)]
+    rows.append([_btn(t("back"), "set:sudo:cmds")])
+    return f"<p>{title}</p><p>{intro}</p>", f"{title}\n\n{intro}", InlineKeyboardMarkup(rows)
+
+
+def risky_screen(command, plugin):
+    text = t("sp.cmds_risky", command=f"{SUDO_PREFIX}{command}")
+    markup = InlineKeyboardMarkup(
+        [[_btn(t("sp.cmds_yes"), f"set:sudo:ok:{command}", GREEN), _btn(t("cancel"), f"set:sudo:cp:{plugin}", RED)]]
+    )
+    return f"<p>{text}</p>", text, markup
+
+
+def _plugin_of(command):
+    return next((plugin for plugin, names in sudo.eligible() if command in names), None)
 
 
 # ---------- mostrar ----------
@@ -148,6 +206,31 @@ async def handle(callback_query, args, *, edit, wait_for):
     if action == "u" and user_id is not None:
         await show(callback_query, person_screen(user_id), edit)
         return None
+    if action == "cmds":
+        await show(callback_query, cmds_screen(), edit)
+        return None
+    if action == "cp" and arg:
+        await show(callback_query, group_screen(arg), edit)
+        return None
+    if action in ("tg", "ok") and arg:
+        plugin = _plugin_of(arg)
+        if plugin is None:
+            await show(callback_query, cmds_screen(), edit)
+            return t("sp.toast_cmd_gone")
+        if action == "tg" and arg in sudo.RISKY and arg not in sudo.allowed_commands():
+            await show(callback_query, risky_screen(arg, plugin), edit)  # darlo pide confirmación
+            return None
+        was_on = arg in sudo.allowed_commands()
+        if action == "tg" or not was_on:  # "ok" confirma darlo: si ya estaba dado (doble toque) no se cambia nada
+            sudo.toggle(arg)
+        now_on = (not was_on) if action == "tg" else True
+        toast = t("sp.toast_cmd_on" if now_on else "sp.toast_cmd_off", command=arg)
+        await show(callback_query, group_screen(plugin), edit)
+        return toast
+    if action == "rs":
+        sudo.reset_commands()
+        await show(callback_query, cmds_screen(), edit)
+        return t("sp.toast_cmd_reset")
     if action == "add" and arg in (sudo.SUDO, sudo.FULL):
         wait_for(f"sudo_add:{arg}")
         await show(callback_query, prompt_screen(arg), edit)

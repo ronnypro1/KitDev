@@ -44,6 +44,7 @@ DEFAULTS = {
     "autobackup_minutes": 60,  # minutos mínimos entre una copia automática y la siguiente
     "autodelete": 0,  # segundos tras los que se borra la respuesta de tus comandos (2 o 5); 0 = apagado
     "prefix": None,  # prefijo de los comandos elegido en los ajustes del asistente; None = el del .env
+    "sudo_commands": None,  # comandos que puede usar un sudo (no un fullsudo): lista de nombres; None = la lista por defecto de core/sudo.py
     "welcome_premium": True,  # emojis premium en la bienvenida (si Telegram no los acepta, se envía con los normales)
 }
 

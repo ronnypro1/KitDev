@@ -6,7 +6,7 @@ Dan a otras personas acceso a tu userbot y a tu [bot asistente](asistente.md) si
 
 | Nivel | Qué puede hacer |
 | --- | --- |
-| **sudo** | Solo la lista de comandos de más abajo: consultas y moderación de grupos |
+| **sudo** | Solo los comandos que tú elijas (por defecto, consultas y moderación de grupos) |
 | **fullsudo** | **Todos** los comandos (addons incluidos), los ajustes del asistente y sus botones. Es peligroso |
 
 > ⚠️ Un comando de sudo **se ejecuta con tu cuenta**, así que lleva tus permisos de admin en cada grupo donde seas admin. Un fullsudo puede hacer casi todo lo que haces tú, incluido `.install` (ejecutar código en tu cuenta), `.backup`, `.restore` o `.restart`. Dáselo solo a quien confíes del todo.
@@ -31,6 +31,7 @@ Funcionan con un `@usuario`, con un ID o **respondiendo a un mensaje** de la per
 Todo lo que hacen los comandos también se puede hacer desde el asistente: **`/start` → ⚙️ Ajustes → 🔑 Sudo**. Es un mensaje rico con una tabla compacta (nombre, ID, usuario y nivel) y botones de color: 🔑 azul para sudo, 👑 rojo para fullsudo y verde para añadir.
 
 - **Tocar a una persona** abre su ficha, con **⬆️ Pasar a fullsudo**, **⬇️ Pasar a sudo** o **🗑 Quitar**.
+- **🛠 Comandos de sudo** abre la lista de plugins y, dentro de cada uno, sus comandos: toca uno para **darlo** (✅ verde) o **quitarlo** (▫️) a todos los sudo. Los delicados (`install`, `uninstall`, `backup`, `restore`, `restart` y los del modo dev) piden confirmación al darlos. **↩️ Restablecer** vuelve a la lista por defecto. Un fullsudo siempre puede usarlos todos, y `addsudo`, `delsudo` y `fullsudo` nunca se pueden dar.
 - **➕ Sudo** y **➕ Fullsudo** te piden el `@usuario` o el ID de la persona, o que le **reenvíes un mensaje suyo** (si tiene oculto el reenvío, no sirve).
 - **Dar fullsudo desde el panel siempre pide confirmación**, con botones verde (**Sí, dar fullsudo**) y rojo (**Cancelar**), tanto con ➕ Fullsudo como con ⬆️. Los comandos, en cambio, lo dan en el acto: `.fullsudo` no pregunta.
 - **Solo el dueño** ve el botón 🔑 Sudo y puede usar esta sección: un fullsudo entra a los demás ajustes, pero no a esta.
@@ -40,21 +41,21 @@ Los comandos y el panel usan la misma lista, así que se pueden combinar.
 
 ## Qué puede usar un sudo
 
-La persona escribe el comando con el **prefijo de sudo**, que es `!` por defecto (se cambia con `SUDO_PREFIX` en el `.env`), por ejemplo `!ban @usuario spam`. Así no se confunde con tus comandos, que siguen con `.`: si un sudo escribe `.ban`, no pasa nada. Lo escribe en un grupo o en tu privado; tu userbot lo ejecuta y **responde** a su mensaje (no puede editarlo).
+La persona escribe el comando con el **prefijo de sudo**, que es `!` por defecto (se cambia con `SUDO_PREFIX` en el `.env`), por ejemplo `!ban @usuario spam`. Así no se confunde con tus comandos, que siguen con `.`: si un sudo escribe `.ban`, no pasa nada. Lo escribe en un grupo o en tu privado; tu userbot lo ejecuta y **responde** a su mensaje (no puede editarlo).  Esta tabla es la **lista por defecto**: puedes cambiarla desde el panel (🛠 Comandos de sudo).
 
 | Tipo | Comandos |
 | --- | --- |
 | Consulta | `ping`, `id`, `info`, `gifts`, `help`, `alive`, `gbans`, `warns`, `toimg`, `getsticker`, `stickerinfo`, `packinfo` |
 | Moderación | `ban`, `unban`, `kick`, `mute`, `unmute`, `warn`, `unwarn`, `resetwarns`, `pin`, `unpin`, `del`, `title` |
 
-Todo lo demás se le niega con un aviso (`purge`, `purgeuser`, `promote`, `gban`, `install`, `restart`, `backup`, `restore`, `snip`, ajustes, PM Permit…), y **nunca** puede usar los comandos de un addon. Además:
+Todo lo que no esté en la lista se le niega con un aviso (con la lista por defecto: `purge`, `purgeuser`, `promote`, `gban`, `install`, `restart`, `backup`, `restore`, `snip`, ajustes, PM Permit…), y **nunca** puede usar los comandos de un addon. Además:
 
 - Un sudo normal **no puede actuar sobre otras personas con sudo** (por ejemplo banear a un fullsudo).
 - Nadie puede banearte a ti: el comando se niega si el objetivo es tu cuenta.
 - Si pide `!help`, recibe el resumen en texto, no el menú con botones (los botones son solo tuyos). Ese resumen y algunos avisos de los comandos muestran el prefijo `.`: es el tuyo, no el que debe escribir.
 - Si el comando falla, el aviso de error se le envía a él como respuesta.
 
-La lista está en `ALLOWED` de `kitdev/core/sudo.py`; si quieres darle otro comando, añádelo ahí.
+La lista que elijas se guarda en los ajustes (`sudo_commands`), así que entra en `.backup`, y la usan tanto tu userbot como el modo administrador del asistente. Solo se pueden dar comandos de los plugins incluidos. La lista por defecto está en `DEFAULT_ALLOWED` de `kitdev/core/sudo.py`.
 
 ## Con el asistente
 
