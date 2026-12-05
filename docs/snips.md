@@ -58,6 +58,8 @@ En la base de datos SQLite `data/kitdev.sqlite3`, en una tabla propia. No necesi
 
 De los archivos multimedia se guarda la referencia de Telegram (`file_id`), no el archivo. Esa referencia es de tu cuenta de userbot: **si cambias de cuenta o de sesión, los snips con multimedia dejan de enviarse** y los de texto siguen funcionando. En ese caso, vuelve a guardarlos.
 
+**Referencias caducadas.** Telegram hace caducar con el tiempo la referencia de los archivos (el error `FILE_REFERENCE_X_EXPIRED`). Para que un snip no se rompa, al guardar un archivo KitDev **lo copia a tus Mensajes guardados** y recuerda de qué mensaje salió. Si al enviarlo Telegram dice que la referencia caducó, KitDev vuelve a pedir ese mensaje, guarda las referencias nuevas y lo reenvía solo. Esas copias las borra KitDev cuando borras o sustituyes el snip; lo que tú tengas en Mensajes guardados no se toca. **Si borras a mano esas copias, el snip ya no podrá renovarse.** Los snips guardados con una versión anterior no recuerdan su origen: si caducan, KitDev lo avisa y hay que guardarlos otra vez, respondiendo al archivo. En un chat que no permite reenviar no se puede copiar: ahí el origen es el propio mensaje, y mientras exista también se renueva.
+
 ---
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)

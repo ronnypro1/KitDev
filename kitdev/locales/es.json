@@ -193,6 +193,8 @@
   "snips.more": "… y {count} más",
   "snips.empty": "No hay snips guardados.\nGuarda uno respondiendo a un mensaje con `{prefix}snip nombre`.",
   "snips.deleted": "🗑 Snip `{name}` eliminado.",
+  "snips.gone": "⚠️ No pude renovar los archivos de ${name}: el mensaje de donde salieron ya no existe o no se puede abrir. Vuelve a guardarlo con {prefix}snip {name} respondiendo al archivo.",
+  "snips.old": "⚠️ ${name} se guardó con una versión anterior y Telegram ya no acepta sus archivos (caducaron). Vuelve a guardarlo con {prefix}snip {name} respondiendo al archivo: así queda guardado de forma que no caduca.",
   "snips.not_found": "No existe el snip `{name}`.",
   "snips.del_usage": "Uso: `{prefix}delsnip nombre`",
   "snips.kind.text": "texto",

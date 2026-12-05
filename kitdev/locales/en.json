@@ -193,6 +193,8 @@
   "snips.more": "… and {count} more",
   "snips.empty": "No snips saved.\nSave one by replying to a message with `{prefix}snip name`.",
   "snips.deleted": "🗑 Snip `{name}` deleted.",
+  "snips.gone": "⚠️ I couldn't renew the files of ${name}: the message they came from no longer exists or can't be opened. Save it again with {prefix}snip {name}, replying to the file.",
+  "snips.old": "⚠️ ${name} was saved with an earlier version and Telegram no longer accepts its files (they expired). Save it again with {prefix}snip {name}, replying to the file: that way it is stored so it doesn't expire.",
   "snips.not_found": "There is no snip called `{name}`.",
   "snips.del_usage": "Usage: `{prefix}delsnip name`",
   "snips.kind.text": "text",
