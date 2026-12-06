@@ -48,6 +48,9 @@ RISKY = frozenset(
     {"install", "uninstall", "backup", "restore", "restart", "dev", "setdb", "getdb", "deldb", "listdb"}
 )  # fmt: skip
 
+# Enviar un snip con `$nombre` no es un comando con prefijo, pero se da o se quita como uno más (plugin snips)
+SNIP_SEND = "$nombre"
+
 KEY = "sudo_commands"  # ajuste con la lista general elegida (None = DEFAULT_ALLOWED)
 KEY_USER = "sudo_user_commands"  # ajuste con las listas propias de cada persona: {"<ID>": [comandos]}
 
@@ -112,6 +115,7 @@ def eligible():
         module = getattr(func, "__module__", "")
         if name not in OWNER_ONLY and module.startswith("kitdev.plugins."):
             groups.setdefault(module.rsplit(".", 1)[-1], []).append(name)
+    groups.setdefault("snips", []).append(SNIP_SEND)
     return sorted((plugin, sorted(names)) for plugin, names in groups.items())
 
 
@@ -327,7 +331,7 @@ class SudoMessage:
 async def _is_sudo_command(_, __, message):
     user = message.from_user
     text = message.text or message.caption
-    return bool(user and not user.is_bot and not message.outgoing and text and text.startswith(SUDO_PREFIX) and level(user.id))
+    return bool(user and not user.is_bot and not message.outgoing and text and (text.startswith(SUDO_PREFIX) or text.startswith("$")) and level(user.id))
 
 
 def command_filter():
@@ -343,8 +347,24 @@ async def _deny(message, name):
         log.debug("No pude avisar de un comando no permitido: %s", e)
 
 
+async def _send_snip(client, message):
+    """`$nombre` de un sudo con permiso: envía tu snip con tu cuenta. True si lo atendió; si no hay snip con ese
+    nombre o no tiene permiso no hace nada (puede ser un mensaje normal, como «$5»)."""
+    text = (message.text or "").strip()
+    if not text.startswith("$"):
+        return False
+    user_level = level(message.from_user.id)
+    if not allowed(user_level, SNIP_SEND, message.from_user.id):
+        return False
+    from kitdev.plugins import snips as snips_plugin  # al usarlo ya está cargado
+
+    return await snips_plugin.send_for_sudo(client, message, SudoMessage(message, user_level))
+
+
 async def on_message(client, message):
     """Ejecuta el comando de un sudo con tu cuenta. Corre antes que PM Permit, AFK y el resto."""
+    if await _send_snip(client, message):
+        message.stop_propagation()
     match = re.match(rf"{re.escape(SUDO_PREFIX)}(\w+)", message.text or message.caption or "")
     if not match:
         return
