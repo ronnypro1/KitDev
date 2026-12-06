@@ -201,6 +201,13 @@ def _check(table, *fields):
 # ---------- SQLite ----------
 
 
+def sqlite_state_path(path):
+    """Archivo de ajustes de una base SQLite: data/state.json junto a data/kitdev.sqlite3 y, para cualquier otro
+    archivo (una copia, por ejemplo), `<nombre>.state.json`, para que dos bases en una carpeta no compartan ajustes."""
+    path = Path(path)
+    return path.with_name("state.json") if path.name == DB_FILE.name else path.with_name(path.stem + ".state.json")
+
+
 class SqliteBackend:
     name = "sqlite"
     label = "SQLite"
@@ -232,6 +239,55 @@ class SqliteBackend:
 
     async def init(self):
         self.init_sync()
+
+    # --- para migrate (síncrono): SQLite como destino. Los ajustes viven en state.json, junto al archivo de la base.
+
+    def state_path(self):
+        return sqlite_state_path(self.path)
+
+    def counts(self):
+        counts = {name: self.conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0] for name in TABLES}
+        counts["_state"] = 1 if self.state_path().exists() else 0
+        return counts
+
+    def read_tables(self):
+        """{tabla: [filas]} de toda la base (los datos de la base, no los ajustes)."""
+        out = {}
+        for name in TABLES:
+            cursor = self.conn.execute(f"SELECT * FROM {name}")
+            names = [c[0] for c in cursor.description]
+            out[name] = [dict(zip(names, row)) for row in cursor.fetchall()]
+        return out
+
+    def read_state(self):
+        try:
+            return self.state_path().read_text()
+        except OSError:
+            return None
+
+    def import_rows(self, name, rows):
+        table = _table(name)
+        groups = {}
+        for row in rows:
+            _check(table, *row)
+            groups.setdefault(tuple(row), []).append(row)
+        for keys, group in groups.items():
+            self.conn.executemany(
+                f"INSERT OR REPLACE INTO {name} ({', '.join(keys)}) VALUES ({', '.join('?' * len(keys))})",
+                [[row[k] for k in keys] for row in group],
+            )
+        self.conn.commit()
+
+    def import_state(self, payload):
+        path = self.state_path()
+        path.parent.mkdir(exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(payload)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, path)
 
     @staticmethod
     def _where(table, where):
@@ -668,6 +724,14 @@ class MongoBackend:
 
     def import_state(self, payload):
         self.db["_state"].replace_one({"_id": "state"}, {"_id": "state", "json": payload}, upsert=True)
+
+    def read_tables(self):
+        """{tabla: [filas]} de toda la base (los datos de la base, no los ajustes)."""
+        return {name: self._find(name, None, None, None, 0, None) for name in TABLES}
+
+    def read_state(self):
+        doc = self.db["_state"].find_one({"_id": "state"})
+        return doc["json"] if doc else None
 
     def replace_all(self, tables, state=None):
         """Deja la base con exactamente estas tablas (y estos ajustes). MongoDB no garantiza una transacción
@@ -1205,6 +1269,14 @@ class PostgresBackend:
 
     def import_state(self, payload):
         self.state_put("state", payload)
+
+    def read_tables(self):
+        """{tabla: [filas]} de toda la base. No crea nada: una tabla que aún no existe se lee como vacía."""
+        have = self.counts()
+        return {name: (self._find(name, None, None, None, 0, None) if have[name] else []) for name in TABLES}
+
+    def read_state(self):
+        return self.state_get("state") if self.counts()["_state"] else None
 
     def close(self):
         with self.lock:

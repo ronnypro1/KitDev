@@ -125,13 +125,16 @@ Con tu SQLite actual y la URI en el `.env`, ejecuta desde la carpeta de KitDev:
 python -m kitdev.migrate --dry-run
 python -m kitdev.migrate
 python -m kitdev.migrate --to "postgresql://usuario:clave@host:5432/postgres" --force
+python -m kitdev.migrate --from env --to sqlite
+python -m kitdev.migrate --from "mongodb+srv://usuario:clave@cluster.mongodb.net/kitdev" --to "postgresql://usuario:clave@host:5432/postgres"
 ```
 
 - La primera línea solo cuenta lo que se pasaría, sin escribir nada.
-- La segunda pasa todas las tablas y tus ajustes (`state.json`) y comprueba al final que no falte ninguna fila. Sirve igual para MongoDB y para PostgreSQL, según la URI.
+- La segunda pasa todas las tablas y tus ajustes (`state.json`) y comprueba al final, fila por fila, que el destino quedó igual que el origen. Sirve igual para MongoDB y para PostgreSQL, según la URI.
+- Funciona **en cualquier dirección** entre SQLite, MongoDB y PostgreSQL: `--from` indica el origen y `--to` el destino. Cada uno puede ser una URI, un archivo SQLite (`.sqlite3`, `.sqlite` o `.db`) o la palabra `sqlite` (`data/kitdev.sqlite3`). En `--from`, `env` significa el `DATABASE_URL` de tu `.env`, para no escribir la clave en la terminal. Sin `--from` se lee tu SQLite de `data/`; sin `--to` se escribe en el `DATABASE_URL`. Las dos últimas líneas pasan la base del `.env` a SQLite y de MongoDB a PostgreSQL.
 - Si la base ya tiene datos, se detiene para no pisarlos con otros más viejos. Con `--force` los mezcla (se puede repetir sin duplicar nada).
-- `--to` indica la URI en vez de leerla del `.env`; `--db` y `--state` cambian los archivos de origen.
-- No modifica ni borra tu `data/`.
+- `--to` indica el destino en vez de leerlo del `.env`; `--db` y `--state` cambian los archivos SQLite de origen.
+- No modifica ni borra el origen. Si el destino es SQLite, para KitDev antes de migrar: sus ajustes en memoria pisarían `data/state.json`. Después, quita `DATABASE_URL` del `.env` y reinicia.
 
 Si arrancas con una base remota sin migrar y tienes ajustes en `data/state.json`, KitDev empieza sin ellos y te avisa en los logs: migra y reinicia.
 
@@ -160,7 +163,7 @@ Si arrancas con una base remota sin migrar y tienes ajustes en `data/state.json`
 | `DATABASE_URL debe empezar por...` | La URI está mal escrita; copia la de tu proveedor entera |
 | `DATABASE_URL no es válida` | El puerto o el `sslmode` de la URI no son correctos |
 | Tus ajustes o datos aparecen vacíos | No migraste: ejecuta `python -m kitdev.migrate` y reinicia |
-| Quieres volver a SQLite | Quita `DATABASE_URL` del `.env`; tus archivos de `data/` siguen ahí |
+| Quieres volver a SQLite | Quita `DATABASE_URL` del `.env`; tus archivos de `data/` siguen ahí. Para llevarte lo que guardaste en la base remota, ejecuta antes `python -m kitdev.migrate --from env --to sqlite --force` |
 
 ---
 
