@@ -134,7 +134,7 @@ def _make_handler(name):
         sudo_level = None
         if user.id != _ctx["owner_id"]:
             user_level = sudo.level(user.id)
-            if sudo.allowed(user_level, name):
+            if sudo.allowed(user_level, name, user.id):
                 sudo_level = user_level  # sudo: usa el comando con los permisos del bot, como tú
             elif owner_only or not settings.get("admin_members"):
                 return  # sin respuesta: así el bot no se da a conocer a cualquiera

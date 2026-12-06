@@ -6,7 +6,7 @@ Dan a otras personas acceso a tu userbot y a tu [bot asistente](asistente.md) si
 
 | Nivel | Qué puede hacer |
 | --- | --- |
-| **sudo** | Solo los comandos que tú elijas (por defecto, consultas y moderación de grupos) |
+| **sudo** | Solo los comandos que tú elijas, los mismos para todos o distintos para cada persona (por defecto, consultas y moderación de grupos) |
 | **fullsudo** | **Todos** los comandos (addons incluidos), los ajustes del asistente y sus botones. Es peligroso |
 
 > ⚠️ Un comando de sudo **se ejecuta con tu cuenta**, así que lleva tus permisos de admin en cada grupo donde seas admin. Un fullsudo puede hacer casi todo lo que haces tú, incluido `.install` (ejecutar código en tu cuenta), `.backup`, `.restore` o `.restart`. Dáselo solo a quien confíes del todo.
@@ -31,7 +31,8 @@ Funcionan con un `@usuario`, con un ID o **respondiendo a un mensaje** de la per
 Todo lo que hacen los comandos también se puede hacer desde el asistente: **`/start` → ⚙️ Ajustes → 🔑 Sudo**. Es un mensaje rico con una tabla compacta (nombre, ID, usuario y nivel) y botones de color: 🔑 azul para sudo, 👑 rojo para fullsudo y verde para añadir.
 
 - **Tocar a una persona** abre su ficha, con **⬆️ Pasar a fullsudo**, **⬇️ Pasar a sudo** o **🗑 Quitar**.
-- **🛠 Comandos de sudo** abre la lista de plugins y, dentro de cada uno, sus comandos: toca uno para **darlo** (✅ verde) o **quitarlo** (▫️) a todos los sudo. Los delicados (`install`, `uninstall`, `backup`, `restore`, `restart` y los del modo dev) piden confirmación al darlos. **↩️ Restablecer** vuelve a la lista por defecto. Un fullsudo siempre puede usarlos todos, y `addsudo`, `delsudo`, `fullsudo` y `migrate` nunca se pueden dar.
+- **🛠 Comandos de sudo** abre la lista **general**, la que usan todos los sudo que no tengan lista propia: toca un plugin y, dentro, un comando para **darlo** (✅ verde) o **quitarlo** (▫️).
+- **Tocar a una persona → 🛠 Comandos de esta persona** abre su lista **propia**: al cambiar un comando, esa persona parte de la general de ese momento y deja de seguir sus cambios; **↩️ Usar la lista general** la devuelve. Si la quitas con `.delsudo`, su lista propia se borra. Los delicados (`install`, `uninstall`, `backup`, `restore`, `restart` y los del modo dev) piden confirmación al darlos. **↩️ Restablecer** vuelve a la lista por defecto. Un fullsudo siempre puede usarlos todos, y `addsudo`, `delsudo`, `fullsudo` y `migrate` nunca se pueden dar.
 - **➕ Sudo** y **➕ Fullsudo** te piden el `@usuario` o el ID de la persona, o que le **reenvíes un mensaje suyo** (si tiene oculto el reenvío, no sirve).
 - **Dar fullsudo desde el panel siempre pide confirmación**, con botones verde (**Sí, dar fullsudo**) y rojo (**Cancelar**), tanto con ➕ Fullsudo como con ⬆️. Los comandos, en cambio, lo dan en el acto: `.fullsudo` no pregunta.
 - **Solo el dueño** ve el botón 🔑 Sudo y puede usar esta sección: un fullsudo entra a los demás ajustes, pero no a esta.
@@ -55,7 +56,7 @@ Todo lo que no esté en la lista se le niega con un aviso (con la lista por defe
 - Si pide `!help`, recibe el resumen en texto, no el menú con botones (los botones son solo tuyos). Ese resumen y algunos avisos de los comandos muestran el prefijo `.`: es el tuyo, no el que debe escribir.
 - Si el comando falla, el aviso de error se le envía a él como respuesta.
 
-La lista que elijas se guarda en los ajustes (`sudo_commands`), así que entra en `.backup`, y la usan tanto tu userbot como el modo administrador del asistente. Solo se pueden dar comandos de los plugins incluidos. La lista por defecto está en `DEFAULT_ALLOWED` de `kitdev/core/sudo.py`.
+Las listas que elijas se guardan en los ajustes (`sudo_commands` y `sudo_user_commands`), así que entran en `.backup`, y la usan tanto tu userbot como el modo administrador del asistente. Solo se pueden dar comandos de los plugins incluidos. La lista por defecto está en `DEFAULT_ALLOWED` de `kitdev/core/sudo.py`.
 
 ## Con el asistente
 
