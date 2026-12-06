@@ -43,6 +43,7 @@ Escribe `$nombre` en cualquier chat. KitDev envía el snip y borra tu mensaje. T
 
 - Si respondes a otro mensaje al escribir `$nombre`, el snip se envía como respuesta a ese mensaje.
 - En los grupos con temas, se envía en el mismo tema.
+- Las personas con **sudo** también pueden escribir `$nombre` si les das ese permiso (Ajustes → 🔑 Sudo → 🛠 Comandos, plugin `snips`; viene apagado). El snip sale con tu cuenta y, en los grupos donde puedas borrar mensajes, se borra lo que escribieron. Un fullsudo siempre puede.
 - Si el nombre no existe, no pasa nada: tu mensaje se queda como lo escribiste. Así puedes escribir cosas como `$5` sin problema.
 
 ## Ver y borrar

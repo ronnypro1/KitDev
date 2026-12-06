@@ -309,9 +309,23 @@ async def send_snip(client, message):
         pass  # el snip ya se envió; que no se pueda borrar el $nombre no es grave
 
 
+_send = safe("$snip", reply="edit")(send_snip)
+
+
+async def send_for_sudo(client, message, sudo_message):
+    """`$nombre` escrito por una persona con sudo y permiso (core/sudo.py): se envía con tu cuenta. Devuelve True si
+    había un snip con ese nombre; si no, no toca nada. Los avisos se responden y su `$nombre` se borra si se puede."""
+    found = re.match(TRIGGER, (message.text or "").strip())
+    name = snips.clean_name(found.group(1)) if found else None
+    if not name or not await snips.get(name):
+        return False
+    await _send(client, sudo_message)
+    return True
+
+
 # Manejador del $nombre: se registra aparte porque no es un comando con prefijo
 _handler = MessageHandler(
-    safe("$snip", reply="edit")(send_snip),
+    _send,
     filters.me & filters.text & filters.regex(TRIGGER),
 )
 app.add_handler(_handler)

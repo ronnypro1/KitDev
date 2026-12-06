@@ -56,7 +56,7 @@ Todo lo que no esté en la lista se le niega con un aviso (con la lista por defe
 - Si pide `!help`, recibe el resumen en texto, no el menú con botones (los botones son solo tuyos). Ese resumen y algunos avisos de los comandos muestran el prefijo `.`: es el tuyo, no el que debe escribir.
 - Si el comando falla, el aviso de error se le envía a él como respuesta.
 
-Las listas que elijas se guardan en los ajustes (`sudo_commands` y `sudo_user_commands`), así que entran en `.backup`, y la usan tanto tu userbot como el modo administrador del asistente. Solo se pueden dar comandos de los plugins incluidos. La lista por defecto está en `DEFAULT_ALLOWED` de `kitdev/core/sudo.py`.
+Las listas que elijas se guardan en los ajustes (`sudo_commands` y `sudo_user_commands`), así que entran en `.backup`, y la usan tanto tu userbot como el modo administrador del asistente. Solo se pueden dar comandos de los plugins incluidos. La lista por defecto está en `DEFAULT_ALLOWED` de `kitdev/core/sudo.py`. En el plugin `snips` hay además una opción `$nombre`: da permiso para enviar tus snips escribiendo `$nombre` (viene apagada).
 
 ## Con el asistente
 
