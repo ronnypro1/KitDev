@@ -48,8 +48,11 @@ RISKY = frozenset(
     {"install", "uninstall", "backup", "restore", "restart", "dev", "setdb", "getdb", "deldb", "listdb"}
 )  # fmt: skip
 
-# Enviar un snip con `$nombre` no es un comando con prefijo, pero se da o se quita como uno más (plugin snips)
-SNIP_SEND = "$nombre"
+# Enviar un snip con `$nombre` no es un comando con prefijo, pero se da o se quita como uno más (plugin snips).
+# Su identificador solo lleva letras: va dentro del callback_data de los botones y no debe llevar símbolos como `$`.
+SNIP_SEND = "sendsnip"
+SNIP_SEND_LABEL = "$nombre"  # cómo se ve en el panel
+LEGACY = {"$nombre": SNIP_SEND}  # nombre que se usó en una versión anterior
 
 KEY = "sudo_commands"  # ajuste con la lista general elegida (None = DEFAULT_ALLOWED)
 KEY_USER = "sudo_user_commands"  # ajuste con las listas propias de cada persona: {"<ID>": [comandos]}
@@ -77,10 +80,15 @@ def is_full(user_id):
 # ---------- qué comandos puede usar un sudo (lo eliges tú) ----------
 
 
+def _clean(names):
+    """Lista guardada → conjunto de comandos válidos (sin los de OWNER_ONLY y con los nombres antiguos al día)."""
+    return frozenset(LEGACY.get(name, name) for name in names) - OWNER_ONLY
+
+
 def personal(user_id):
     """Lista propia de comandos de esa persona (la que le diste a ella sola) o None si usa la general."""
     saved = (settings.get(KEY_USER) or {}).get(str(user_id))
-    return None if saved is None else frozenset(saved) - OWNER_ONLY
+    return None if saved is None else _clean(saved)
 
 
 def has_personal(user_id):
@@ -95,7 +103,7 @@ def allowed_commands(user_id=None):
         if own is not None:
             return own
     saved = settings.get(KEY)
-    return frozenset(DEFAULT_ALLOWED if saved is None else saved) - OWNER_ONLY
+    return _clean(DEFAULT_ALLOWED if saved is None else saved)
 
 
 def is_custom():
