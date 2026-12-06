@@ -20,10 +20,11 @@ from kitdev.core import (
     adminbot,
     afk,
     antispam,
-    autodelete,
     autobackup,
+    autodelete,
     broadcast,
     contacts,
+    dbpanel,
     emoji,
     i18n,
     pmforward,
@@ -179,10 +180,11 @@ def _settings_menu(user=None):
         [_btn(t("settings.help"), "set:help"), _btn(t("settings.emojis"), "set:emoji")],
         [_btn(t("settings.afk"), "set:afk"), _btn(t("settings.backup"), "set:bk")],
     ]
-    if user is None or _is_owner(user):  # prefijo y sudo son solo del dueño: un fullsudo no los ve
+    if user is None or _is_owner(user):  # prefijo, sudo y base de datos son solo del dueño: un fullsudo no los ve
         rows.append(
             [_btn(t("settings.prefix"), "set:prefix"), _btn(t("settings.autodel"), "set:autodel"), _btn(t("settings.sudo"), "set:sudo")]
         )
+        rows.append([_btn(t("settings.db"), "set:db")])
     rows.append([_btn(t("back"), "menu:home")])
     return InlineKeyboardMarkup(rows)
 
@@ -1610,6 +1612,11 @@ async def _on_settings(client, callback_query):
             await callback_query.answer(t("sp.owner_only"), show_alert=True)
             return
         toast = await sudopanel.handle(callback_query, parts[1:], edit=_edit, wait_for=_wait_for)
+    elif section == "db":
+        if not _is_owner(callback_query.from_user):  # solo el dueño: cambia tu base y tu .env
+            await callback_query.answer(t("dbp.owner_only"), show_alert=True)
+            return
+        toast = await dbpanel.handle(callback_query, parts[1:], edit=_edit, wait_for=_wait_for, userbot=_ctx["userbot"])
     elif section == "autodel":
         if not _is_owner(callback_query.from_user):
             await callback_query.answer(t("autodel.owner_only"), show_alert=True)
@@ -1840,6 +1847,9 @@ async def _on_private(client, message):
                 owner_id=_ctx["owner_id"],
                 reset_wait=_reset_wait,
             )
+    elif mode and mode.startswith("db_uri:"):
+        if _is_owner(message.from_user):  # solo el dueño
+            await dbpanel.save_uri(message, mode.split(":", 1)[1], reset_wait=_reset_wait)
     elif mode and mode.startswith("emoji:"):
         await _save_emoji(message, mode.split(":", 1)[1])
     elif mode in TEXT_BACK:

@@ -148,6 +148,7 @@ Con KitDev ya funcionando no necesitas la consola: el comando `.migrate` pasa la
 - Copia las tablas y tus ajustes, comprueba el resultado fila por fila y, solo si todo coincide, cambia `DATABASE_URL` en tu `.env` (queda vacío si vuelves a SQLite) y se reinicia. Tu base anterior no se modifica.
 - Si el destino ya tiene datos, se detiene; con `-f` los mezcla.
 - Si no hay un `.env` que se pueda editar (Heroku, Docker con variables), te dice el paso que falta: poner o quitar `DATABASE_URL` en las variables de tu servicio y reiniciar.
+- También lo tienes con botones en el asistente: **Ajustes → 🗄 Base de datos** ofrece los destinos (SQLite, MongoDB, PostgreSQL). Para MongoDB y PostgreSQL te pide la URI por el chat del asistente y borra tu mensaje al instante; si el destino ya tiene datos, un botón **Mezclar** lo permite. La confirmación caduca a los 5 minutos.
 - Solo lo puede usar el dueño: no se le puede dar a un sudo.
 
 ## Qué cambia con MongoDB o PostgreSQL

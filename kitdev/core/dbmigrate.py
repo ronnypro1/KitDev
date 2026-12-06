@@ -18,9 +18,11 @@ from urllib.parse import unquote, urlsplit
 from dotenv import find_dotenv
 
 from kitdev import config, migrate
-from kitdev.core import state, store
+from kitdev.core import state, store, updater
+from kitdev.core.i18n import t
 
 SQLITE_WORD = "sqlite"
+_tasks = set()
 
 
 class MigrateError(Exception):
@@ -237,3 +239,39 @@ async def execute(plan):
         raise MigrateError("write", error=scrub(" ".join(lines[-2:]), plan.spec))
     changed = await asyncio.to_thread(set_database_url, "" if is_sqlite(plan.spec) else plan.spec)
     return ("env" if changed else "manual"), plan.rows
+
+
+# ---------- textos y reinicio que comparten el comando y el panel ----------
+
+
+def confirm_text(plan):
+    """«¿Pasar tus datos a …?» con lo que se va a hacer (sin la clave)."""
+    return t(
+        "migrate.confirm",
+        dest=plan.dest,
+        src=current_label(),
+        rows=plan.rows,
+        tables=sum(1 for rows in plan.tables.values() if rows),
+        settings=plan.n_settings,
+        merge=t("migrate.merge") if plan.found else "",
+        after=t("migrate.after_env" if plan.env_editable else "migrate.after_manual"),
+    )
+
+
+def done_text(how, plan, rows):
+    """Resultado de una migración bien hecha: cambió el .env y reinicia, o falta un paso manual."""
+    if how == "env":
+        return t("migrate.done_env", rows=rows, settings=plan.n_settings, dest=plan.dest)
+    key = "migrate.done_manual_sqlite" if is_sqlite(plan.spec) else "migrate.done_manual"
+    return t(key, rows=rows, settings=plan.n_settings, dest=plan.dest)
+
+
+async def _restart_after(client):
+    await asyncio.sleep(2)  # deja que se muestre el último aviso
+    await updater.restart_process(client, "migrar la base de datos")
+
+
+def restart_soon(client):
+    task = asyncio.create_task(_restart_after(client))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
