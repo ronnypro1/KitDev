@@ -138,6 +138,18 @@ python -m kitdev.migrate --from "mongodb+srv://usuario:clave@cluster.mongodb.net
 
 Si arrancas con una base remota sin migrar y tienes ajustes en `data/state.json`, KitDev empieza sin ellos y te avisa en los logs: migra y reinicia.
 
+## Migrar desde Telegram
+
+Con KitDev ya funcionando no necesitas la consola: el comando `.migrate` pasa la base **que usas ahora** a otra.
+
+- Úsalo así: `.migrate sqlite`, `.migrate mongodb+srv://…` o `.migrate postgresql://…`, con la URI completa del destino.
+- Escríbelo en **Mensajes guardados**: la URI lleva tu clave. Si lo escribes en otro chat, KitDev borra tu mensaje y te avisa; si alguien pudo verlo, cambia la clave de esa base.
+- Antes de escribir nada, el asistente te pide confirmar con botones y te dice a qué base vas, cuántas filas pasan y qué cambiará. Con `-y` no pregunta.
+- Copia las tablas y tus ajustes, comprueba el resultado fila por fila y, solo si todo coincide, cambia `DATABASE_URL` en tu `.env` (queda vacío si vuelves a SQLite) y se reinicia. Tu base anterior no se modifica.
+- Si el destino ya tiene datos, se detiene; con `-f` los mezcla.
+- Si no hay un `.env` que se pueda editar (Heroku, Docker con variables), te dice el paso que falta: poner o quitar `DATABASE_URL` en las variables de tu servicio y reiniciar.
+- Solo lo puede usar el dueño: no se le puede dar a un sudo.
+
 ## Qué cambia con MongoDB o PostgreSQL
 
 - **Ajustes:** también pasan a la base. Se leen de memoria y se guardan en segundo plano; al cerrar KitDev se guarda lo pendiente.
