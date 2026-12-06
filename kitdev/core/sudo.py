@@ -4,8 +4,9 @@
 
 Hay dos niveles, guardados en la tabla `sudo` de data/kitdev.sqlite3:
 
-- `sudo`: solo los comandos que tú elijas (Ajustes → 🔑 Sudo → 🛠 Comandos de sudo; por defecto, la lista
-  DEFAULT_ALLOWED: consultas y moderación). Nunca los addons.
+- `sudo`: solo los comandos que tú elijas: una lista general (Ajustes → 🔑 Sudo → 🛠 Comandos de sudo; por defecto,
+  DEFAULT_ALLOWED: consultas y moderación) y, si quieres, una lista propia por persona (Ajustes → 🔑 Sudo → la persona →
+  🛠 Comandos), que manda sobre la general. Nunca los addons.
 - `full` (fullsudo): todos los comandos, addons incluidos, y los ajustes del asistente.
 
 Escriben los comandos con su propio prefijo (SUDO_PREFIX, por defecto "!"), distinto del tuyo. Solo tú
@@ -47,7 +48,8 @@ RISKY = frozenset(
     {"install", "uninstall", "backup", "restore", "restart", "dev", "setdb", "getdb", "deldb", "listdb"}
 )  # fmt: skip
 
-KEY = "sudo_commands"  # ajuste con la lista elegida (None = DEFAULT_ALLOWED)
+KEY = "sudo_commands"  # ajuste con la lista general elegida (None = DEFAULT_ALLOWED)
+KEY_USER = "sudo_user_commands"  # ajuste con las listas propias de cada persona: {"<ID>": [comandos]}
 
 _rows = {}  # user_id -> (user_id, nivel, nombre, @usuario, fecha): la lista, en memoria
 
@@ -72,15 +74,35 @@ def is_full(user_id):
 # ---------- qué comandos puede usar un sudo (lo eliges tú) ----------
 
 
-def allowed_commands():
-    """Comandos que puede usar un sudo normal: tu lista o, si no has elegido, DEFAULT_ALLOWED."""
+def personal(user_id):
+    """Lista propia de comandos de esa persona (la que le diste a ella sola) o None si usa la general."""
+    saved = (settings.get(KEY_USER) or {}).get(str(user_id))
+    return None if saved is None else frozenset(saved) - OWNER_ONLY
+
+
+def has_personal(user_id):
+    return personal(user_id) is not None
+
+
+def allowed_commands(user_id=None):
+    """Comandos que puede usar esa persona con sudo: su lista propia si la tiene; si no, la general
+    (tu lista o, si no has elegido, DEFAULT_ALLOWED). Sin `user_id` es la lista general."""
+    if user_id is not None:
+        own = personal(user_id)
+        if own is not None:
+            return own
     saved = settings.get(KEY)
     return frozenset(DEFAULT_ALLOWED if saved is None else saved) - OWNER_ONLY
 
 
 def is_custom():
-    """¿Has elegido tu propia lista?"""
+    """¿Has elegido tu propia lista general?"""
     return settings.get(KEY) is not None
+
+
+def personal_count():
+    """Cuántas personas tienen lista propia."""
+    return len(settings.get(KEY_USER) or {})
 
 
 def eligible():
@@ -93,27 +115,38 @@ def eligible():
     return sorted((plugin, sorted(names)) for plugin, names in groups.items())
 
 
-def toggle(name):
-    """Da o quita un comando a los sudo. Devuelve True si queda dado, False si queda quitado y None si no se puede darlo."""
+def toggle(name, user_id=None):
+    """Da o quita un comando a los sudo (o solo a `user_id`). Devuelve True si queda dado, False si queda quitado y
+    None si no se puede darlo. La primera vez que cambias la lista de una persona, parte de la general de ese momento."""
     if not any(name in names for _, names in eligible()):
         return None
-    current = set(allowed_commands())
+    current = set(allowed_commands(user_id))
     now_on = name not in current
     current.symmetric_difference_update({name})
-    settings.put(KEY, sorted(current))
+    if user_id is None:
+        settings.put(KEY, sorted(current))
+    else:
+        lists = dict(settings.get(KEY_USER) or {})
+        lists[str(user_id)] = sorted(current)
+        settings.put(KEY_USER, lists)
     return now_on
 
 
-def reset_commands():
-    """Vuelve a la lista por defecto."""
-    settings.reset(KEY)
+def reset_commands(user_id=None):
+    """Vuelve a la lista por defecto; con `user_id`, esa persona vuelve a usar la lista general."""
+    if user_id is None:
+        settings.reset(KEY)
+        return
+    lists = dict(settings.get(KEY_USER) or {})
+    if lists.pop(str(user_id), None) is not None:
+        settings.put(KEY_USER, lists)
 
 
-def allowed(user_level, name):
-    """¿Puede alguien de este nivel usar el comando `name`?"""
+def allowed(user_level, name, user_id=None):
+    """¿Puede alguien de este nivel (y esta persona, si se indica) usar el comando `name`?"""
     if name in OWNER_ONLY or user_level not in (SUDO, FULL):
         return False
-    return user_level == FULL or name in allowed_commands()
+    return user_level == FULL or name in allowed_commands(user_id)
 
 
 async def add(user_id, user_level, name=None, username=None):
@@ -138,6 +171,7 @@ async def remove(user_id):
     """Quita a alguien. Devuelve True si estaba."""
     removed = await store.delete("sudo", {"user_id": user_id})
     _rows.pop(user_id, None)
+    reset_commands(user_id)  # su lista propia se va con él: si vuelve a entrar, parte de la general
     return removed > 0
 
 
@@ -321,7 +355,7 @@ async def on_message(client, message):
     user_level = level(message.from_user.id)
     # Un sudo normal solo ejecuta plugins incluidos: un addon con el nombre de un comando permitido no cuenta
     from_plugin = getattr(func, "__module__", "").startswith("kitdev.plugins.")
-    if not allowed(user_level, name) or (user_level != FULL and not from_plugin):
+    if not allowed(user_level, name, message.from_user.id) or (user_level != FULL and not from_plugin):
         await _deny(message, name)
         message.stop_propagation()
     if not await cmdfilter.command(name, prefixes=SUDO_PREFIX)(client, message):

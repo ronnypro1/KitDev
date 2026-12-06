@@ -76,14 +76,17 @@ def person_screen(user_id):
     if username:
         lines.append(f"@{username}")
     lines.append(t("sp.level", level=t("sudo.level_" + user_level)))
-    body = "<p>" + "<br>".join(lines) + "</p>"
+    keyboard = []
     if user_level == sudo.FULL:
         change = _btn(t("sp.down_btn"), f"set:sudo:down:{user_id}", BLUE)
     else:
         change = _btn(t("sp.up_btn"), f"set:sudo:full:{user_id}", RED)
-    markup = InlineKeyboardMarkup(
-        [[change, _btn(t("sp.del_btn"), f"set:sudo:del:{user_id}", RED)], [_btn(t("back"), "set:sudo")]]
-    )
+        on, total = _counts(user_id)
+        lines.append(t("sp.person_cmds", mode=t("sp.pcmds_own" if sudo.has_personal(user_id) else "sp.pcmds_general"), on=on, total=total))
+        keyboard.append([_btn(t("sp.person_cmds_btn"), _data(user_id, "cmds"), BLUE)])
+    body = "<p>" + "<br>".join(lines) + "</p>"
+    keyboard += [[change, _btn(t("sp.del_btn"), f"set:sudo:del:{user_id}", RED)], [_btn(t("back"), "set:sudo")]]
+    markup = InlineKeyboardMarkup(keyboard)
     return body, "\n".join(lines), markup
 
 
@@ -104,50 +107,84 @@ def prompt_screen(new_level):
 # ---------- comandos que puede usar un sudo ----------
 
 
-def _counts():
+PERSONAL = {"cmds": "pc", "cp": "pp", "tg": "pt", "ok": "po", "rs": "pr"}  # acción general -> la de una persona
+
+
+def _data(uid, action, *rest):
+    """callback_data de una acción de comandos: general (set:sudo:cp:admin) o de una persona (set:sudo:pp:<ID>:admin)."""
+    if uid is None:
+        return ":".join(("set:sudo", action, *rest))
+    return ":".join(("set:sudo", PERSONAL[action], str(uid), *rest))
+
+
+def _back(uid):
+    return "set:sudo" if uid is None else f"set:sudo:u:{uid}"
+
+
+def _who(uid):
+    row = _row(uid)
+    return sudo.who(uid, row[2] if row else None)
+
+
+def _counts(uid=None):
     """(activados, total) de todos los comandos que se pueden dar."""
-    groups = sudo.eligible()
-    names = {name for _, commands in groups for name in commands}
-    return len(names & sudo.allowed_commands()), len(names)
+    names = {name for _, commands in sudo.eligible() for name in commands}
+    return len(names & sudo.allowed_commands(uid)), len(names)
 
 
-def cmds_screen():
-    on, total = _counts()
-    title = t("sp.cmds_title", on=on, total=total)
-    mode = t("sp.cmds_custom" if sudo.is_custom() else "sp.cmds_default")
-    intro = t("sp.cmds_intro", prefix=SUDO_PREFIX, mode=mode)
-    allowed = sudo.allowed_commands()
+def cmds_screen(uid=None):
+    on, total = _counts(uid)
+    if uid is None:
+        title = t("sp.cmds_title", on=on, total=total)
+        mode = t("sp.cmds_custom" if sudo.is_custom() else "sp.cmds_default")
+        intro = t("sp.cmds_intro", prefix=SUDO_PREFIX, mode=mode)
+        if sudo.personal_count():
+            intro += " " + t("sp.cmds_personal_note", count=sudo.personal_count())
+        reset = sudo.is_custom()
+    else:
+        title = t("sp.pcmds_title", who=_who(uid), on=on, total=total)
+        mode = t("sp.pcmds_own" if sudo.has_personal(uid) else "sp.pcmds_general")
+        intro = t("sp.pcmds_intro", who=_who(uid), prefix=SUDO_PREFIX, mode=mode)
+        reset = sudo.has_personal(uid)
+    allowed = sudo.allowed_commands(uid)
     buttons = [
-        _btn(f"{plugin} · {len(allowed.intersection(names))}/{len(names)}", f"set:sudo:cp:{plugin}", BLUE)
+        _btn(f"{plugin} · {len(allowed.intersection(names))}/{len(names)}", _data(uid, "cp", plugin), BLUE)
         for plugin, names in sudo.eligible()
     ]
     rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
-    if sudo.is_custom():
-        rows.append([_btn(t("sp.cmds_reset"), "set:sudo:rs", RED)])
-    rows.append([_btn(t("back"), "set:sudo")])
+    if reset:
+        rows.append([_btn(t("sp.cmds_reset" if uid is None else "sp.pcmds_reset"), _data(uid, "rs"), RED)])
+    rows.append([_btn(t("back"), _back(uid))])
     return f"<p>{title}</p><p>{intro}</p>", f"{title}\n\n{intro}", InlineKeyboardMarkup(rows)
 
 
-def group_screen(plugin):
+def group_screen(plugin, uid=None):
     names = next((commands for name, commands in sudo.eligible() if name == plugin), None)
     if names is None:
-        return cmds_screen()
-    allowed = sudo.allowed_commands()
-    title = t("sp.cmds_group_title", plugin=plugin, on=len(allowed.intersection(names)), total=len(names))
+        return cmds_screen(uid)
+    allowed = sudo.allowed_commands(uid)
+    on = len(allowed.intersection(names))
+    if uid is None:
+        title = t("sp.cmds_group_title", plugin=plugin, on=on, total=len(names))
+    else:
+        title = t("sp.pcmds_group_title", plugin=plugin, who=_who(uid), on=on, total=len(names))
     intro = t("sp.cmds_group_intro", prefix=SUDO_PREFIX)
     buttons = [
-        _btn(("✅ " if name in allowed else "▫️ ") + name, f"set:sudo:tg:{name}", GREEN if name in allowed else PLAIN)
+        _btn(("✅ " if name in allowed else "▫️ ") + name, _data(uid, "tg", name), GREEN if name in allowed else PLAIN)
         for name in names
     ]
     rows = [buttons[i : i + 3] for i in range(0, len(buttons), 3)]
-    rows.append([_btn(t("back"), "set:sudo:cmds")])
+    rows.append([_btn(t("back"), _data(uid, "cmds"))])
     return f"<p>{title}</p><p>{intro}</p>", f"{title}\n\n{intro}", InlineKeyboardMarkup(rows)
 
 
-def risky_screen(command, plugin):
-    text = t("sp.cmds_risky", command=f"{SUDO_PREFIX}{command}")
+def risky_screen(command, plugin, uid=None):
+    if uid is None:
+        text = t("sp.cmds_risky", command=f"{SUDO_PREFIX}{command}")
+    else:
+        text = t("sp.pcmds_risky", command=f"{SUDO_PREFIX}{command}", who=_who(uid))
     markup = InlineKeyboardMarkup(
-        [[_btn(t("sp.cmds_yes"), f"set:sudo:ok:{command}", GREEN), _btn(t("cancel"), f"set:sudo:cp:{plugin}", RED)]]
+        [[_btn(t("sp.cmds_yes"), _data(uid, "ok", command), GREEN), _btn(t("cancel"), _data(uid, "cp", plugin), RED)]]
     )
     return f"<p>{text}</p>", text, markup
 
@@ -206,31 +243,40 @@ async def handle(callback_query, args, *, edit, wait_for):
     if action == "u" and user_id is not None:
         await show(callback_query, person_screen(user_id), edit)
         return None
+    uid = None
+    personal_action = {v: k for k, v in PERSONAL.items()}.get(action)
+    if personal_action:  # comandos de una sola persona: set:sudo:<pc|pp|pt|po|pr>:<ID>[:dato]
+        row = _row(user_id) if user_id is not None else None
+        if row is None or row[1] != sudo.SUDO:
+            await show(callback_query, main_screen(), edit)  # ya no está o es fullsudo (tiene todos)
+            return t("sp.toast_gone")
+        uid, action = user_id, personal_action
+        arg = args[2] if len(args) > 2 else None
     if action == "cmds":
-        await show(callback_query, cmds_screen(), edit)
+        await show(callback_query, cmds_screen(uid), edit)
         return None
     if action == "cp" and arg:
-        await show(callback_query, group_screen(arg), edit)
+        await show(callback_query, group_screen(arg, uid), edit)
         return None
     if action in ("tg", "ok") and arg:
         plugin = _plugin_of(arg)
         if plugin is None:
-            await show(callback_query, cmds_screen(), edit)
+            await show(callback_query, cmds_screen(uid), edit)
             return t("sp.toast_cmd_gone")
-        if action == "tg" and arg in sudo.RISKY and arg not in sudo.allowed_commands():
-            await show(callback_query, risky_screen(arg, plugin), edit)  # darlo pide confirmación
+        if action == "tg" and arg in sudo.RISKY and arg not in sudo.allowed_commands(uid):
+            await show(callback_query, risky_screen(arg, plugin, uid), edit)  # darlo pide confirmación
             return None
-        was_on = arg in sudo.allowed_commands()
+        was_on = arg in sudo.allowed_commands(uid)
         if action == "tg" or not was_on:  # "ok" confirma darlo: si ya estaba dado (doble toque) no se cambia nada
-            sudo.toggle(arg)
+            sudo.toggle(arg, uid)
         now_on = (not was_on) if action == "tg" else True
         toast = t("sp.toast_cmd_on" if now_on else "sp.toast_cmd_off", command=arg)
-        await show(callback_query, group_screen(plugin), edit)
+        await show(callback_query, group_screen(plugin, uid), edit)
         return toast
     if action == "rs":
-        sudo.reset_commands()
-        await show(callback_query, cmds_screen(), edit)
-        return t("sp.toast_cmd_reset")
+        sudo.reset_commands(uid)
+        await show(callback_query, cmds_screen(uid), edit)
+        return t("sp.toast_cmd_reset" if uid is None else "sp.toast_pcmd_reset")
     if action == "add" and arg in (sudo.SUDO, sudo.FULL):
         wait_for(f"sudo_add:{arg}")
         await show(callback_query, prompt_screen(arg), edit)
