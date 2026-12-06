@@ -1,22 +1,13 @@
 # kitdev/plugins/migrate.py
 
-import asyncio
-
-from kitdev.core import cmdprefix, dbmigrate, inline, updater
+from kitdev.core import cmdprefix, dbmigrate, inline
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 from kitdev.core.logs import log
 
-_tasks = set()
-
 
 def _prefix(message):
     return getattr(message, "prefix", cmdprefix.current())
-
-
-async def _restart_soon(client):
-    await asyncio.sleep(2)  # deja que se muestre el último aviso
-    await updater.restart_process(client, "migrar la base de datos")
 
 
 def _err(e):
@@ -63,27 +54,14 @@ async def migrate_cmd(client, message):
             return t("migrate.err_write", error=type(e).__name__)
         log.info("Datos migrados a %s (%s filas)", plan.dest, rows)
         if how == "env":
-            task = asyncio.create_task(_restart_soon(client))
-            _tasks.add(task)
-            task.add_done_callback(_tasks.discard)
-            return t("migrate.done_env", rows=rows, settings=plan.n_settings, dest=plan.dest)
-        key = "migrate.done_manual_sqlite" if dbmigrate.is_sqlite(plan.spec) else "migrate.done_manual"
-        return t(key, rows=rows, settings=plan.n_settings, dest=plan.dest)
+            dbmigrate.restart_soon(client)
+        return dbmigrate.done_text(how, plan, rows)
 
     if skip_confirm:
         await message.edit_text(t("migrate.working", rows=plan.rows, dest=plan.dest))
         await message.edit_text(await go())
         return
-    text = t(
-        "migrate.confirm",
-        dest=plan.dest,
-        src=dbmigrate.current_label(),
-        rows=plan.rows,
-        tables=sum(1 for rows in plan.tables.values() if rows),
-        settings=plan.n_settings,
-        merge=t("migrate.merge") if plan.found else "",
-        after=t("migrate.after_env" if plan.env_editable else "migrate.after_manual"),
-    )
+    text = dbmigrate.confirm_text(plan)
     asked = await inline.ask_confirm(
         client,
         message,
