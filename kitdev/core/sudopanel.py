@@ -110,6 +110,11 @@ def prompt_screen(new_level):
 PERSONAL = {"cmds": "pc", "cp": "pp", "tg": "pt", "ok": "po", "rs": "pr"}  # acción general -> la de una persona
 
 
+def _label(name):
+    """Cómo se ve un comando en el panel (la opción de snips no es un comando con prefijo)."""
+    return sudo.SNIP_SEND_LABEL if name == sudo.SNIP_SEND else name
+
+
 def _data(uid, action, *rest):
     """callback_data de una acción de comandos: general (set:sudo:cp:admin) o de una persona (set:sudo:pp:<ID>:admin)."""
     if uid is None:
@@ -170,7 +175,7 @@ def group_screen(plugin, uid=None):
         title = t("sp.pcmds_group_title", plugin=plugin, who=_who(uid), on=on, total=len(names))
     intro = t("sp.cmds_group_intro", prefix=SUDO_PREFIX)
     buttons = [
-        _btn(("✅ " if name in allowed else "▫️ ") + name, _data(uid, "tg", name), GREEN if name in allowed else PLAIN)
+        _btn(("✅ " if name in allowed else "▫️ ") + _label(name), _data(uid, "tg", name), GREEN if name in allowed else PLAIN)
         for name in names
     ]
     rows = [buttons[i : i + 3] for i in range(0, len(buttons), 3)]
@@ -180,9 +185,9 @@ def group_screen(plugin, uid=None):
 
 def risky_screen(command, plugin, uid=None):
     if uid is None:
-        text = t("sp.cmds_risky", command=f"{SUDO_PREFIX}{command}")
+        text = t("sp.cmds_risky", command=f"{SUDO_PREFIX}{_label(command)}")
     else:
-        text = t("sp.pcmds_risky", command=f"{SUDO_PREFIX}{command}", who=_who(uid))
+        text = t("sp.pcmds_risky", command=f"{SUDO_PREFIX}{_label(command)}", who=_who(uid))
     markup = InlineKeyboardMarkup(
         [[_btn(t("sp.cmds_yes"), _data(uid, "ok", command), GREEN), _btn(t("cancel"), _data(uid, "cp", plugin), RED)]]
     )
@@ -270,7 +275,7 @@ async def handle(callback_query, args, *, edit, wait_for):
         if action == "tg" or not was_on:  # "ok" confirma darlo: si ya estaba dado (doble toque) no se cambia nada
             sudo.toggle(arg, uid)
         now_on = (not was_on) if action == "tg" else True
-        toast = t("sp.toast_cmd_on" if now_on else "sp.toast_cmd_off", command=arg)
+        toast = t("sp.toast_cmd_on" if now_on else "sp.toast_cmd_off", command=_label(arg))
         await show(callback_query, group_screen(plugin, uid), edit)
         return toast
     if action == "rs":
