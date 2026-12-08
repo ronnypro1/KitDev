@@ -117,6 +117,30 @@ El `BOT_TOKEN` lo usa la API para dibujar los emojis premium. KitDev nunca enví
 
 **Si sale «method not found»:** la API toma el método del final de la URL y solo reconoce `generate`. El addon prueba solo las dos formas habituales (`…/generate` y `…/quote/generate`) y recuerda la que funciona; si ninguna sirve, el mensaje muestra las URL que probó. Mira la tuya con `.getdb QuoteApi` y, si ya no necesitas una propia, `.deldb QuoteApi`.
 
+### `paste`: `.paste`, `.open` y `.tofile`
+
+Pega y abre código sin llenar el chat.
+
+```text
+.paste                           (respondiendo a un texto o a un archivo)
+.paste print("hola")             (o con el texto después del comando)
+.open                            (respondiendo a un archivo)
+.open https://spaceb.in/AbCd1234
+.tofile app.py                   (respondiendo a un texto)
+```
+
+**`.paste`** sube el texto o el archivo a [SpaceBin](https://spaceb.in) y manda un mensaje «Pegado en SpaceBin 🪐» con dos botones: **SpaceBin** (la página con el código) y **Raw** (el texto plano). Lo envía tu bot asistente, así que sale «vía @tu_bot» (los userbots no pueden enviar botones). Sin asistente, manda el mismo texto con los enlaces.
+
+**`.open`** pega el contenido del archivo como código, con su nombre y el lenguaje según la extensión. Si no cabe en un mensaje, lo parte en varios y los numera (`1/3`, `2/3`…): corta entre líneas, mejor en una línea en blanco, y no deja un `def` o un decorador solo al final de un mensaje. Si saldrían más de 10 mensajes, lo sube a SpaceBin y te da los botones. También abre un enlace de SpaceBin, escrito después del comando o en el mensaje al que respondes.
+
+**`.tofile`** convierte en archivo el texto al que respondes. El nombre es opcional (por defecto `texto.txt`; si no tiene extensión se añade `.txt`).
+
+- El máximo es 400 KB por texto o archivo; los archivos binarios se rechazan.
+- Necesita internet para hablar con SpaceBin (la revisión de seguridad lo marca como aviso medio, que se acepta desde el canal).
+- Los botones usan `inline.send_link_buttons`, del núcleo de KitDev. En una versión que aún no lo tenga, el addon funciona igual pero con enlaces en el texto.
+
+Su código está en [`kitdev/addons/paste.py`](../kitdev/addons/paste.py).
+
 ## Publicar un addon (para el dev)
 
 1. Escribe el addon como un plugin normal (`@cmd(...)`, ver [Plugins](plugins.md)), con la ruta en la primera línea (`# kitdev/addons/nombre.py`).
@@ -125,3 +149,4 @@ El `BOT_TOKEN` lo usa la API para dibujar los emojis premium. KitDev nunca enví
 4. Para que `.help nombre` explique el addon, define `ADDON_HELP`: un texto o un dict por idioma (`{"es": "...", "en": "..."}`), con `{prefix}` donde va el prefijo y HTML simple (`<code>`). Se muestra bajo el título, antes de la lista de comandos, y debe caber en unos 700 caracteres.
 5. Los addons oficiales llevan la firma `ADDON_CREDIT = "© @kitDev_userbot"` (canal oficial: [@kitDev_userbot](https://t.me/kitDev_userbot)). Si defines `ADDON_CREDIT`, `.help nombre` la muestra al pie de la ayuda del addon. Los plugins incluidos muestran la misma firma del proyecto al pie de su ayuda.
 6. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.
+7. Para mandar un mensaje con botones de enlace desde un addon, usa `await inline.send_link_buttons(client, message, texto_html, [[("Texto", "https://…"), ("Otro", "https://…")]])` (con `from kitdev.core import inline`). Lo envía el asistente, borra tu comando y devuelve `False` si no se pudo (por ejemplo, sin asistente): entonces responde tú con el texto y los enlaces. Ejemplo: el addon `paste`.
