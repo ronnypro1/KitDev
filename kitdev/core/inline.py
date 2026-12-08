@@ -25,6 +25,7 @@ from pyrogram.types import (
     InputRichMessage,
     InputRichMessageContent,
     InputRichMessageMedia,
+    LinkPreviewOptions,
 )
 
 from kitdev import plugins as plugins_package
@@ -59,6 +60,8 @@ HELP_ANCHO_FILA = 30  # ancho objetivo de cada fila de botones (se rellena con e
 CONFIRM_QUERY = "confirm"
 RICH_QUERY = "rich"  # "rich <código>": el asistente entrega un mensaje rico (por ejemplo, una tabla) armado por un comando
 _rich_pending = {}  # código -> {"html", "at"}
+LINKS_QUERY = "links"  # "links <código>": el asistente entrega un mensaje con botones de enlace armado por un addon o comando
+_links_pending = {}  # código -> {"text", "rows", "at"}
 CONFIRM_TTL = 300  # segundos que una confirmación pendiente sigue vigente
 GROUP_TYPES = (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP, enums.ChatType.FORUM)
 _confirms = {}  # código -> confirmación pendiente
@@ -639,6 +642,9 @@ async def _on_inline(client, inline_query):
     if inline_query.query.strip().startswith(RICH_QUERY + " "):
         await _answer_rich(inline_query)
         return
+    if inline_query.query.strip().startswith(LINKS_QUERY + " "):
+        await _answer_links(inline_query)
+        return
     secret = whisper.parse(inline_query.query)
     if secret:
         await _answer_whisper(inline_query, *secret)
@@ -814,6 +820,66 @@ async def _answer_rich(inline_query):
         await inline_query.answer([result], cache_time=0, is_personal=True)
     except Exception as e:
         log.warning("Telegram rechazó el mensaje rico: %s", e)
+        await inline_query.answer([], cache_time=0)
+
+
+# ---------- mensajes con botones de enlace armados por addons o comandos ----------
+
+
+async def send_link_buttons(client, message, text, rows, *, delete=True):
+    """Envía en el chat de `message`, a través del asistente («vía @tu_bot»), un texto con botones de enlace.
+
+    `text` es HTML de Telegram y `rows` una lista de filas de pares (texto del botón, URL), por ejemplo
+    `[[("SpaceBin", url), ("Raw", raw_url)]]`. Los botones de enlace los puede enviar el asistente, no tu cuenta.
+    Devuelve True si se envió (y, con `delete`, borra el comando) o False si no se pudo: sin asistente o rechazado
+    por Telegram. Quien llama debe responder entonces con el texto y los enlaces a mano.
+    """
+    token, username = await get_assistant(client)
+    if not (_bot and token and username):
+        return False
+    clean = [[(str(label), str(url)) for label, url in row if label and url] for row in rows]
+    clean = [row for row in clean if row]
+    if not clean:
+        return False
+    limit = time.time() - CONFIRM_TTL
+    for old in [c for c, entry in _links_pending.items() if entry["at"] < limit]:
+        _links_pending.pop(old, None)
+    code = secrets.token_hex(4)
+    _links_pending[code] = {"text": text, "rows": clean, "at": time.time()}
+    try:
+        results = await client.get_inline_bot_results(username, f"{LINKS_QUERY} {code}")
+        if not results.results:
+            return False
+        await client.send_inline_bot_result(message.chat.id, results.query_id, results.results[0].id)
+        if delete:
+            await message.delete()
+        return True
+    except Exception as e:
+        log.warning("No pude enviar el mensaje con botones: %s", e)
+        return False
+    finally:
+        _links_pending.pop(code, None)
+
+
+async def _answer_links(inline_query):
+    parts = inline_query.query.strip().split(maxsplit=1)
+    entry = _links_pending.get(parts[1]) if len(parts) == 2 else None
+    if inline_query.from_user.id != _owner_id or not entry:
+        await inline_query.answer([], cache_time=0)
+        return
+    try:
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton(label, url=url) for label, url in row] for row in entry["rows"]])
+        result = InlineQueryResultArticle(
+            title="KitDev",
+            id="links",
+            input_message_content=InputTextMessageContent(
+                entry["text"], parse_mode=enums.ParseMode.HTML, link_preview_options=LinkPreviewOptions(is_disabled=True)
+            ),
+            reply_markup=markup,
+        )
+        await inline_query.answer([result], cache_time=0, is_personal=True)
+    except Exception as e:
+        log.warning("Telegram rechazó el mensaje con botones: %s", e)
         await inline_query.answer([], cache_time=0)
 
 

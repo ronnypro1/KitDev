@@ -26,7 +26,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [Modo AFK](afk.md) | `.afk` y `.unafk`: responde por ti cuando te mencionan, te responden o te escriben, con razón y multimedia |
 | [Mensajes secretos](mensajes-secretos.md) | Mensajes que solo lee el destinatario, con el modo inline del asistente |
 | [Stickers](stickers.md) | `.kang`, `.tiny`, `.toimg`, `.mypacks` con botones, `.stickerinfo` y más |
-| [Addons](addons.md) | Instalar addons con `.install` o desde el canal oficial, y los addons `.type`, `.q` y `.ftyping`… |
+| [Addons](addons.md) | Instalar addons con `.install` o desde el canal oficial, y los addons `.type`, `.q`, `.ftyping` y `.paste`… |
 | [Plugins y estructura](plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |
 | [Solución de problemas](solucion-de-problemas.md) | Errores comunes y cómo arreglarlos |
 
