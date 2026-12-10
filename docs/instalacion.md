@@ -229,7 +229,7 @@ El instalador te guía paso a paso, con la misma barra de progreso de la consola
 4. Te pregunta el prefijo, si activas los addons, si quieres tu propio bot y grupo de logs y qué [base de datos](base-de-datos.md) usar (SQLite, MongoDB o PostgreSQL con una URI; instala `pymongo` o `pg8000` y pasa tus datos si hace falta).
 5. Te deja iniciar KitDev o dejarlo en segundo plano con `tmux` y `termux-wake-lock`.
 
-Cuando termina, `bash ~/KitDev/install-termux.sh` vuelve a abrir el menú: ahí puedes **generar la sesión**, **configurar el `.env`**, **actualizar** KitDev, iniciarlo o editar el `.env` con `nano`. Lo puedes ejecutar las veces que quieras: no borra nada y, si pulsas Enter, conserva lo que ya tengas en el `.env`.
+Cuando termina, `bash ~/KitDev/install-termux.sh` vuelve a abrir el menú: ahí puedes **generar la sesión**, **configurar el `.env`**, **actualizar** KitDev, iniciarlo, editar el `.env` con `nano` o **instalar la API de citas local** del addon `quote` (opción 8). Lo puedes ejecutar las veces que quieras: no borra nada y, si pulsas Enter, conserva lo que ya tengas en el `.env`.
 
 - Si el repositorio es privado, el instalador te pide un token de GitHub de solo lectura al descargar y al actualizar. No se guarda en ningún archivo.
 - Lo primero que pregunta es el **idioma** del instalador: español, inglés o portugués (propone el de tu teléfono). Para fijarlo sin preguntar: `KITDEV_LANG=en bash install-termux` (`es`, `en` o `pt`).

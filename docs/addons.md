@@ -94,26 +94,30 @@ Cita mensajes como un sticker, con la API de [LyoSU/quote-api](https://github.co
 .q 3          cita 3 mensajes seguidos, desde el que respondes (máx. 10)
 .q #1b1429    cambia el fondo (también #111/#333, random o un color como blue)
 .q r          incluye el mensaje al que respondía el citado
+.q api        comprueba qué API usa y si responde
 ```
 
 `.quote` hace lo mismo. Respeta nombres, estilos (negrita, cursiva, enlaces…), emojis premium y el emoji de estado. Un mensaje sin texto sale con una etiqueta (📷 Foto, 🎬 Video…); en esta versión **no** se dibujan las fotos ni los stickers dentro de la cita. El avatar se toma de la foto pública de quien tenga username; si no, la API dibuja su inicial.
 
-**API.** Por defecto usa la instancia pública de LyoSU, `https://quote.yuri.ly/quote/generate`: no garantiza estabilidad y limita a 20 peticiones por 55 segundos por IP. Si prefieres tu propia API, cambia la URL con:
+**API.** El addon usa, por orden: la que pongas con `.setdb QuoteApi <url>`, la variable de entorno `QUOTE_API` y, si no hay ninguna, la instancia pública de LyoSU, `https://quote.yuri.ly/quote/generate` (no garantiza estabilidad y limita a 20 peticiones por 55 segundos por IP).
+
+**Tu propia API.** Para no depender de nadie, instala quote-api en tu equipo con un solo comando, en Linux (Debian, Ubuntu…) o en Termux:
+
+```bash
+wget -O install-quote-api https://darkangelbots.dev/kitdev/install-quote-api.sh && bash install-quote-api
+```
+
+El instalador pone Node 22 y las librerías de imagen, descarga quote-api, la configura, la deja arrancando sola (servicio de systemd en Linux, sesión de tmux en Termux), comprueba que responde y, si encuentra tu KitDev, pone `QUOTE_API` en su `.env`. Reinicia KitDev (`.restart`) y listo; volver a ejecutarlo la actualiza. En el instalador de Termux es la **opción 8** del menú. Con `QUOTE_DIR` y `QUOTE_PORT` (3000 por defecto) cambias la carpeta y el puerto. En Termux compilar `canvas` y `sharp` no siempre funciona: si falla, KitDev sigue con la pública. A mano, sirve cualquier quote-api que ya tengas:
 
 ```text
 .setdb QuoteApi http://localhost:3000/generate
+.setdb QuoteFallback off
+.q api
 ```
 
-(`.deldb QuoteApi` vuelve a la pública.) Para tenerla local hay que clonar y arrancar quote-api (Node 22 o más):
+La primera línea cambia la URL (`.deldb QuoteApi` vuelve a la pública), la segunda evita usar la pública cuando la tuya no responde y la tercera comprueba qué API usa y si responde.
 
-```bash
-git clone https://github.com/LyoSU/quote-api.git
-cd quote-api
-npm install
-BOT_TOKEN=<token de cualquier bot> node index.js   # o con pm2 / Docker
-```
-
-El `BOT_TOKEN` lo usa la API para dibujar los emojis premium. KitDev nunca envía ningún token a la API.
+**Si tu API se cae.** Mientras `QuoteFallback` no esté en `off`, el addon pasa solo a la pública y lo avisa un momento en el mensaje, así que `.q` sigue funcionando. Si no quieres que el texto de tus mensajes llegue nunca a un servicio de terceros, desactiva el respaldo. La API no tiene contraseña: no abras su puerto a internet. El `BOT_TOKEN` (el instalador reutiliza el de tu KitDev) lo usa la API para dibujar los emojis premium; KitDev nunca lo envía a la API.
 
 **Si sale «method not found»:** la API toma el método del final de la URL y solo reconoce `generate`. El addon prueba solo las dos formas habituales (`…/generate` y `…/quote/generate`) y recuerda la que funciona; si ninguna sirve, el mensaje muestra las URL que probó. Mira la tuya con `.getdb QuoteApi` y, si ya no necesitas una propia, `.deldb QuoteApi`.
 

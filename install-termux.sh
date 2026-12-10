@@ -46,7 +46,7 @@ answer_yn|Responde s o n|Answer y or n|Responda s ou n
 choose|Elige una opción (1-{1})|Choose an option (1-{1})|Escolha uma opção (1-{1})
 choose_plain|Elige una opción|Choose an option|Escolha uma opção
 choose_warn|Escribe un número entre 1 y {1}|Type a number from 1 to {1}|Digite um número de 1 a {1}
-main_warn|Escribe un número del 0 al 7|Type a number from 0 to 7|Digite um número de 0 a 7
+main_warn|Escribe un número del 0 al 8|Type a number from 0 to 8|Digite um número de 0 a 8
 log_full|Registro completo: {1}|Full log: {1}|Log completo: {1}
 lang_title|Idioma / Language / Idioma|Idioma / Language / Idioma|Idioma / Language / Idioma
 tok_none|No puedo descargar KitDev: el repositorio es privado (o ese nombre no existe).|I can't download KitDev: the repository is private (or that name doesn't exist).|Não consigo baixar o KitDev: o repositório é privado (ou esse nome não existe).
@@ -188,6 +188,10 @@ mm_4|Actualizar KitDev|Update KitDev|Atualizar o KitDev
 mm_5|Iniciar KitDev|Start KitDev|Iniciar o KitDev
 mm_6|Dejarlo en segundo plano (tmux)|Leave it in the background (tmux)|Deixá-lo em segundo plano (tmux)
 mm_7|Editar el .env a mano (nano)|Edit the .env by hand (nano)|Editar o .env à mão (nano)
+mm_8|Instalar la API de citas local (addon quote)|Install the local quote API (quote addon)|Instalar a API de citações local (addon quote)
+quote_missing|No encuentro install-quote-api.sh en tu KitDev. Actualiza KitDev (opción 4) y vuelve a intentarlo.|I can't find install-quote-api.sh in your KitDev. Update KitDev (option 4) and try again.|Não encontro o install-quote-api.sh no seu KitDev. Atualize o KitDev (opção 4) e tente de novo.
+quote_done|API de citas local lista. Reinicia KitDev (opción 5 o 6) para que el addon quote la use.|Local quote API ready. Restart KitDev (option 5 or 6) so the quote addon uses it.|API de citações local pronta. Reinicie o KitDev (opção 5 ou 6) para o addon quote usá-la.
+quote_fail|La instalación de la API de citas no terminó. KitDev sigue usando la API pública; puedes reintentar desde esta opción.|The quote API installation did not finish. KitDev keeps using the public API; you can retry from this option.|A instalação da API de citações não terminou. O KitDev continua usando a API pública; você pode tentar de novo por esta opção.
 mm_0|Salir|Exit|Sair
 bye|Hasta pronto.|See you soon.|Até logo.
 not_termux|Este instalador es para Termux (Android).|This installer is for Termux (Android).|Este instalador é para o Termux (Android).
@@ -494,6 +498,21 @@ need_installed() {
   installed && return 0
   warn "$(m not_installed "$DIR")"
   return 1
+}
+
+# Instala la API de citas local (LyoSU/quote-api) con el instalador que viene en KitDev; es el mismo que se usa en Linux.
+install_quote_api() {
+  local script="$DIR/install-quote-api.sh"
+  if [ ! -f "$script" ]; then
+    warn "$(m quote_missing)"
+    return 1
+  fi
+  if KITDEV_LANG="$L" KITDEV_DIR="$DIR" bash "$script"; then
+    ok "$(m quote_done)"
+  else
+    fail "$(m quote_fail)"
+    return 1
+  fi
 }
 
 # ---------- pasos de la instalación ----------
@@ -858,6 +877,7 @@ main_menu() {
     printf '  %s5)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_5)"
     printf '  %s6)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_6)"
     printf '  %s7)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_7)"
+    printf '  %s8)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_8)"
     printf '  %s0)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_0)"
     ask "$(m choose_plain)" ""
     choice=$REPLY
@@ -869,6 +889,7 @@ main_menu() {
       5) start_foreground ;;
       6) start_background ;;
       7) edit_env ;;
+      8) need_installed && install_quote_api ;;
       0) echo; info "$(m bye)"; return 0 ;;
       *) warn "$(m main_warn)" ;;
     esac
