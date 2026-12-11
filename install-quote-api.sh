@@ -85,7 +85,11 @@ svc_tmux|Arrancando quote-api en segundo plano (tmux)|Starting quote-api in the 
 svc_nohup|Arrancando quote-api en segundo plano|Starting quote-api in the background|Iniciando o quote-api em segundo plano
 svc_manual|No creo servicio ni sesión: arráncala tú con: bash {1}|I don't create a service or session: start it yourself with: bash {1}|Não crio serviço nem sessão: inicie você com: bash {1}
 health_ok|La API responde en {1}|The API responds at {1}|A API responde em {1}
-health_fail|La API no respondió en {1}. Mira el registro: {2}|The API did not respond at {1}. See the log: {2}|A API não respondeu em {1}. Veja o log: {2}
+health_fail|La API no respondió en {1}. Registro de la instalación: tail -n 40 {2}|The API did not respond at {1}. Installation log: tail -n 40 {2}|A API não respondeu em {1}. Log da instalação: tail -n 40 {2}
+api_out|Última salida de la API:|Last output of the API:|Última saída da API:
+native_fail|No se pudo cargar el módulo nativo «{1}»: no se compiló o no existe para este sistema.|The native module «{1}» could not be loaded: it was not built or does not exist for this system.|Não foi possível carregar o módulo nativo «{1}»: não foi compilado ou não existe para este sistema.
+native_ok|Módulos nativos listos (canvas y sharp)|Native modules ready (canvas and sharp)|Módulos nativos prontos (canvas e sharp)
+scripts_allow|npm 12 bloquea los scripts de instalación: permito los de canvas y sharp para que se compilen|npm 12 blocks install scripts: allowing canvas' and sharp's so they get built|O npm 12 bloqueia os scripts de instalação: permito os do canvas e do sharp para que sejam compilados
 link_ok|Enlazada con KitDev: QUOTE_API en {1}|Linked to KitDev: QUOTE_API in {1}|Vinculada ao KitDev: QUOTE_API em {1}
 link_none|No encuentro el .env de KitDev ({1}). Para usarla pon QUOTE_API={2} en él, o escribe .setdb QuoteApi {2}|I can't find KitDev's .env ({1}). To use it, set QUOTE_API={2} in it, or type .setdb QuoteApi {2}|Não encontro o .env do KitDev ({1}). Para usá-la, ponha QUOTE_API={2} nele ou digite .setdb QuoteApi {2}
 done|Listo: tu API de citas local funciona.|Done: your local quote API is working.|Pronto: sua API de citações local está funcionando.
@@ -298,6 +302,10 @@ install_deps() {
 
 get_repo() {
   if [ -d "$QUOTE_DIR/.git" ]; then
+    local f
+    for f in package.json package-lock.json; do # el instalador los modifica (allowScripts): se restauran para que el pull no choque
+      git -C "$QUOTE_DIR" checkout -- "$f" 2>/dev/null || true
+    done
     run "$(m repo_pull)" git -C "$QUOTE_DIR" pull --ff-only
   elif [ -e "$QUOTE_DIR" ] && [ -n "$(ls -A "$QUOTE_DIR" 2>/dev/null)" ]; then
     fail "$(m repo_busy "$QUOTE_DIR")"
@@ -315,8 +323,38 @@ npm_install() {
       export PKG_CONFIG_PATH="${PREFIX:-/data/data/com.termux/files/usr}/lib/pkgconfig"
       export npm_config_build_from_source=true
     fi
+    # npm 12 no ejecuta los scripts de instalación de las dependencias si no se aprueban; en versiones anteriores
+    # el campo allowScripts simplemente se ignora. canvas se compila ahí; sharp, si no hay binario para el sistema.
+    npm pkg set allowScripts.canvas=true allowScripts.sharp=true --json || true
     npm install --omit=dev
   )
+}
+
+# Que canvas y sharp carguen de verdad: sin ellos la API arranca y se cae, y npm igual dice «ok».
+check_native() {
+  local mod bad=0
+  for mod in canvas sharp; do
+    if ! (cd "$QUOTE_DIR" && node -e "require('$mod')") >>"$LOG" 2>&1; then
+      fail "$(m native_fail "$mod")"
+      bad=1
+    fi
+  done
+  [ "$bad" -eq 0 ] && ok "$(m native_ok)"
+  return "$bad"
+}
+
+# Las últimas líneas de lo que escribe la API, según cómo se arrancó, para ver por qué no responde.
+show_api_output() {
+  local out=""
+  case ${MODE:-} in
+    systemd) out=$(journalctl -u quote-api -n 15 --no-pager 2>/dev/null) ;;
+    tmux) out=$(tmux capture-pane -p -t quote-api 2>/dev/null | grep -v '^$' | tail -n 15) ;;
+    nohup) out=$(tail -n 15 "$QUOTE_DIR/quote-api.log" 2>/dev/null) ;;
+  esac
+  [ -n "$out" ] || return 0
+  info "$(m api_out)"
+  printf '%s\n' "$out" | sed 's/^/    /'
+  printf '%s\n' "$out" >>"$LOG"
 }
 
 configure() {
@@ -424,7 +462,8 @@ main() {
   get_repo || return 1
 
   step 4 $total "$(m s_npm)"
-  if ! run "$(m npm_run)" npm_install; then
+  info "$(m scripts_allow)"
+  if ! run "$(m npm_run)" npm_install || ! check_native; then
     fail "$(m npm_fail)"
     [ "$OS" = termux ] && info "$(m npm_fail_termux)"
     return 1
@@ -442,6 +481,7 @@ main() {
       ok "$(m health_ok "$API_URL")"
     else
       fail "$(m health_fail "${QUOTE_WAIT:-40} s" "$LOG")"
+      show_api_output
       return 1
     fi
   fi
