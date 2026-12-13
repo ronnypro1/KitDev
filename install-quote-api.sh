@@ -88,6 +88,16 @@ health_ok|La API responde en {1}|The API responds at {1}|A API responde em {1}
 health_fail|La API no respondió en {1}. Registro de la instalación: tail -n 40 {2}|The API did not respond at {1}. Installation log: tail -n 40 {2}|A API não respondeu em {1}. Log da instalação: tail -n 40 {2}
 api_out|Última salida de la API:|Last output of the API:|Última saída da API:
 native_fail|No se pudo cargar el módulo nativo «{1}»: no se compiló o no existe para este sistema.|The native module «{1}» could not be loaded: it was not built or does not exist for this system.|Não foi possível carregar o módulo nativo «{1}»: não foi compilado ou não existe para este sistema.
+canvas3_node|Node {1} es demasiado nuevo para canvas 2 (NAN): instalo canvas 3 (N-API).|Node {1} is too new for canvas 2 (NAN): installing canvas 3 (N-API).|O Node {1} é novo demais para o canvas 2 (NAN): instalo o canvas 3 (N-API).
+canvas3_try|canvas 2 no cargó con Node {1}: pruebo con canvas 3 (N-API).|canvas 2 did not load on Node {1}: trying canvas 3 (N-API).|O canvas 2 não carregou no Node {1}: tento o canvas 3 (N-API).
+lts_hint|Si sigue fallando, prueba una versión LTS de Node (en Termux: pkg install nodejs-lts) y vuelve a ejecutar.|If it keeps failing, try an LTS version of Node (on Termux: pkg install nodejs-lts) and run it again.|Se continuar falhando, tente uma versão LTS do Node (no Termux: pkg install nodejs-lts) e execute de novo.
+render_ok|La API dibuja citas correctamente.|The API draws quotes correctly.|A API desenha citações corretamente.
+render_fail|La API responde pero no pudo dibujar una cita: {1}|The API responds but could not draw a quote: {1}|A API responde, mas não conseguiu desenhar uma citação: {1}
+sharp_wasm|sharp no tiene binario para este sistema: pruebo su versión WebAssembly (más lenta, pero sirve).|sharp has no binary for this system: trying its WebAssembly build (slower, but it works).|O sharp não tem binário para este sistema: tento a versão WebAssembly (mais lenta, mas funciona).
+sharp_wasm_run|Instalando sharp para WebAssembly|Installing sharp for WebAssembly|Instalando o sharp para WebAssembly
+sharp_build|La versión WebAssembly no sirvió: pruebo a compilar sharp con tu libvips.|The WebAssembly build did not work: trying to compile sharp with your libvips.|A versão WebAssembly não serviu: tento compilar o sharp com o seu libvips.
+sharp_build_run|Compilando sharp (puede tardar varios minutos)|Compiling sharp (this may take several minutes)|Compilando o sharp (pode levar vários minutos)
+sharp_ok|sharp ya carga.|sharp now loads.|O sharp já carrega.
 native_ok|Módulos nativos listos (canvas y sharp)|Native modules ready (canvas and sharp)|Módulos nativos prontos (canvas e sharp)
 scripts_allow|npm 12 bloquea los scripts de instalación: permito los de canvas y sharp para que se compilen|npm 12 blocks install scripts: allowing canvas' and sharp's so they get built|O npm 12 bloqueia os scripts de instalação: permito os do canvas e do sharp para que sejam compilados
 link_ok|Enlazada con KitDev: QUOTE_API en {1}|Linked to KitDev: QUOTE_API in {1}|Vinculada ao KitDev: QUOTE_API em {1}
@@ -326,11 +336,52 @@ npm_install() {
     # npm 12 no ejecuta los scripts de instalación de las dependencias si no se aprueban; en versiones anteriores
     # el campo allowScripts simplemente se ignora. canvas se compila ahí; sharp, si no hay binario para el sistema.
     npm pkg set allowScripts.canvas=true allowScripts.sharp=true --json || true
-    npm install --omit=dev
+    # shellcheck disable=SC2086
+    npm install --omit=dev $CANVAS_SPEC
   )
 }
 
+node_loads() {
+  (cd "$QUOTE_DIR" && node -e "require('$1')") >>"$LOG" 2>&1
+}
+
 # Que canvas y sharp carguen de verdad: sin ellos la API arranca y se cae, y npm igual dice «ok».
+# sharp no tiene binario para todos los sistemas (Android/Termux, por ejemplo). Primero su versión WebAssembly (rápida de
+# instalar) y, si no sirve, compilarlo contra el libvips del sistema (que el instalador ya dejó puesto).
+sharp_wasm() {
+  (
+    cd "$QUOTE_DIR" || exit 1
+    npm install --omit=dev --no-save sharp @img/sharp-wasm32 || npm install --omit=dev --no-save --force sharp @img/sharp-wasm32
+  )
+}
+
+sharp_build() {
+  (
+    cd "$QUOTE_DIR" || exit 1
+    if [ "$OS" = termux ]; then
+      export GYP_DEFINES="android_ndk_path=''"
+      export PKG_CONFIG_PATH="${PREFIX:-/data/data/com.termux/files/usr}/lib/pkgconfig"
+    fi
+    export SHARP_FORCE_GLOBAL_LIBVIPS=1
+    npm install --omit=dev --no-save node-addon-api node-gyp && npm explore sharp -- npm run build
+  )
+}
+
+fix_sharp() {
+  node_loads sharp && return 0
+  info "$(m sharp_wasm)"
+  if run "$(m sharp_wasm_run)" sharp_wasm && node_loads sharp; then
+    ok "$(m sharp_ok)"
+    return 0
+  fi
+  info "$(m sharp_build)"
+  if run "$(m sharp_build_run)" sharp_build && node_loads sharp; then
+    ok "$(m sharp_ok)"
+    return 0
+  fi
+  return 1
+}
+
 check_native() {
   local mod bad=0
   for mod in canvas sharp; do
@@ -429,6 +480,16 @@ start_api() {
   fi
 }
 
+# Pide a la API dibujar una cita de verdad: que responda no basta si no puede dibujar (módulo nativo, fuentes…).
+render_test() {
+  local body out
+  body='{"type":"quote","format":"webp","backgroundColor":"#1b1429","width":256,"height":384,"scale":1,"messages":[{"chatId":1,"avatar":false,"text":"ok","entities":[],"replyMessage":{},"from":{"id":1,"name":"KitDev","first_name":"KitDev","last_name":null,"username":null,"language_code":"en","title":"KitDev","type":"private"}}]}'
+  out=$(curl -s -m 60 -X POST -H 'Content-Type: application/json' -d "$body" "$API_URL" 2>/dev/null)
+  if printf '%s' "$out" | grep -Eq '"ok" *: *true'; then return 0; fi
+  RENDER_OUT=$(printf '%s' "$out" | head -c 160)
+  return 1
+}
+
 wait_api() {
   local i code tries="${QUOTE_WAIT:-40}"
   for ((i = 0; i < tries; i++)); do
@@ -463,8 +524,25 @@ main() {
 
   step 4 $total "$(m s_npm)"
   info "$(m scripts_allow)"
-  if ! run "$(m npm_run)" npm_install || ! check_native; then
+  CANVAS_SPEC="" # canvas 2 usa NAN y no compila con los V8 recientes; canvas 3 usa N-API y sirve para cualquier Node
+  if [ "$(node_major)" -ge 24 ]; then
+    CANVAS_SPEC="canvas@^3"
+    info "$(m canvas3_node "$(node -v)")"
+  fi
+  if ! run "$(m npm_run)" npm_install; then
     fail "$(m npm_fail)"
+    [ "$OS" = termux ] && info "$(m npm_fail_termux)"
+    return 1
+  fi
+  if [ -z "$CANVAS_SPEC" ] && ! node_loads canvas; then
+    CANVAS_SPEC="canvas@^3"
+    info "$(m canvas3_try "$(node -v)")"
+    run "$(m npm_run)" npm_install || true
+  fi
+  fix_sharp
+  if ! check_native; then
+    fail "$(m npm_fail)"
+    info "$(m lts_hint)"
     [ "$OS" = termux ] && info "$(m npm_fail_termux)"
     return 1
   fi
@@ -479,6 +557,13 @@ main() {
   if [ "$rc" = 0 ]; then
     if wait_api; then
       ok "$(m health_ok "$API_URL")"
+      if render_test; then
+        ok "$(m render_ok)"
+      else
+        fail "$(m render_fail "${RENDER_OUT:-?}")"
+        show_api_output
+        return 1
+      fi
     else
       fail "$(m health_fail "${QUOTE_WAIT:-40} s" "$LOG")"
       show_api_output
