@@ -76,10 +76,11 @@ Se configura en el asistente: `/start` → **Ajustes** → **PM Permit** → **�
 
 ## Reenviar tus privados
 
-En el mismo menú (`/start` → **Ajustes** → **PM Permit**) hay dos botones más:
+En el mismo menú (`/start` → **Ajustes** → **PM Permit**) hay tres botones más:
 
 - **Reenviar privados: activado/desactivado:** cada mensaje que te escriban al privado se reenvía a un grupo. Lo hace tu cuenta, así se conservan fotos, videos y el nombre de quien escribe. Si un mensaje no se puede reenviar (por ejemplo, contenido protegido), el asistente manda un resumen con el texto.
 - **Destino:** por defecto es el grupo de logs. Con este botón envías el ID de otro grupo (por ejemplo `-1001234567890`) o su `@usuario`, y KitDev comprueba que funcione antes de guardarlo. Con **Usar el grupo de logs** vuelves al grupo por defecto.
+- **Menciones en grupos: activado/desactivado:** cuando alguien te mencione o responda a un mensaje tuyo en un grupo, tu cuenta lo reenvía al mismo destino y, justo debajo, el asistente pone un aviso con botones: el **grupo** (abre ese mensaje), la **persona** y **Respondió a** (abre tu mensaje) o **Mención** (abre el mensaje donde te nombraron). Los botones de enlace solo los puede enviar el asistente, por eso el aviso es suyo. Si el mensaje no se puede reenviar (contenido protegido), el aviso lleva el texto. No avisa de bots ni de tus propios mensajes, y en un grupo básico sin enlaces a mensajes faltan los botones que no tienen enlace.
 
 Al elegir un grupo, KitDev revisa que tu cuenta esté dentro, que el asistente esté agregado como **administrador** y que pueda escribir (manda un mensaje de prueba). Si falta algo, te dice qué: "agrega el bot al grupo", "hazlo administrador", etc. Si más adelante falla un reenvío (por ejemplo, sacaron al bot), el asistente te avisa en tu chat con él, como máximo una vez por hora.
 
