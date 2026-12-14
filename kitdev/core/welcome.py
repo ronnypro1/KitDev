@@ -27,6 +27,7 @@ from kitdev.core import (
     dbpanel,
     emoji,
     i18n,
+    mentions,
     pmforward,
     pmpermit,
     settings,
@@ -2032,6 +2033,7 @@ def register(bot, userbot, owner_id, username):
     adminbot.register(bot, owner_id)
     bot.add_handler(MessageHandler(_on_start, filters.command("start") & filters.private))
     bot.add_handler(MessageHandler(_on_pm_reply, pm_reply))
+    mentions.register(bot, userbot, owner_id)
     bot.add_handler(
         MessageHandler(_on_private, filters.private & owner & ~filters.command("start"))
     )

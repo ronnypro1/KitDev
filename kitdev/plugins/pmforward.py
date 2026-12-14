@@ -3,7 +3,7 @@
 from pyrogram import filters
 from pyrogram.handlers import MessageHandler
 
-from kitdev.core import pmforward, settings
+from kitdev.core import mentions, pmforward, settings
 from kitdev.core.client import app
 from kitdev.core.decorators import HANDLERS
 from kitdev.core.errors import safe
@@ -36,7 +36,7 @@ async def _on_group(client, message):
         kind = "mention"
     else:
         return
-    await pmforward.forward_mention(client, message, kind)
+    await mentions.notify(client, message, kind)
 
 
 _handler = MessageHandler(_on_private, filters.private & filters.incoming & ~filters.me)

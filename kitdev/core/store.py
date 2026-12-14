@@ -93,6 +93,17 @@ TABLES = {
             ],
         ),
         Table(
+            "mention_map",
+            ("chat_id", "message_id"),
+            ("chat_id", "message_id", "target_chat", "target_msg", "thread_id", "created_at"),
+            [
+                "CREATE TABLE IF NOT EXISTS mention_map (chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, "
+                "target_chat INTEGER NOT NULL, target_msg INTEGER NOT NULL, thread_id INTEGER NOT NULL DEFAULT 0, "
+                "created_at INTEGER NOT NULL, PRIMARY KEY (chat_id, message_id))"
+            ],
+            {"thread_id": 0},
+        ),
+        Table(
             "warns",
             ("id",),
             ("id", "chat_id", "user_id", "reason", "created_at"),
@@ -564,6 +575,7 @@ class MongoBackend:
         self.db["users"].create_index([("blocked", 1), ("user_id", 1)])
         self.db["pmp"].create_index([("status", 1)])
         self.db["pm_map"].create_index([("created_at", 1)])
+        self.db["mention_map"].create_index([("created_at", 1)])
         self.db["whispers"].create_index([("created_at", 1)])
         self._indexed = True
 
@@ -769,6 +781,12 @@ PG_DDL = {
         'CREATE TABLE IF NOT EXISTS "pm_map" (chat_id BIGINT NOT NULL, message_id BIGINT NOT NULL, '
         "user_id BIGINT NOT NULL, created_at BIGINT NOT NULL, PRIMARY KEY (chat_id, message_id))",
         'CREATE INDEX IF NOT EXISTS pm_map_created ON "pm_map" (created_at)',
+    ],
+    "mention_map": [
+        'CREATE TABLE IF NOT EXISTS "mention_map" (chat_id BIGINT NOT NULL, message_id BIGINT NOT NULL, '
+        "target_chat BIGINT NOT NULL, target_msg BIGINT NOT NULL, thread_id BIGINT NOT NULL DEFAULT 0, "
+        "created_at BIGINT NOT NULL, PRIMARY KEY (chat_id, message_id))",
+        'CREATE INDEX IF NOT EXISTS mention_map_created ON "mention_map" (created_at)',
     ],
     "warns": [
         'CREATE TABLE IF NOT EXISTS "warns" (id BIGSERIAL PRIMARY KEY, chat_id BIGINT NOT NULL, '

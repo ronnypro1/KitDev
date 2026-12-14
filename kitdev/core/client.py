@@ -36,10 +36,10 @@ def _describe(me):
 
 async def load_data():
     """Abre la base de datos y carga lo que se consulta de memoria (listas pequeñas y el estado AFK)."""
-    from kitdev.core import afk, gban, pmpermit, store, sudo, users
+    from kitdev.core import afk, gban, mentions, pmpermit, store, sudo, users
 
     await store.init()
-    for load in (sudo.load, gban.load, afk.load, users.load, pmpermit.load):
+    for load in (sudo.load, gban.load, afk.load, users.load, mentions.load, pmpermit.load):
         await load()
 
 
