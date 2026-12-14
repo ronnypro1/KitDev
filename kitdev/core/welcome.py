@@ -224,6 +224,7 @@ def _pmp_menu():
             [_btn(t("pmp.mode_btn", mode=_mode_label()), "set:pmp:mode")],
             [_btn(t("pmp.expire_btn", value=_expire_label()), "set:pmp:expire")],
             [_btn(t("pmf.toggle_btn", state=t("state.on") if settings.get("pmf_enabled") else t("state.off")), "set:pmp:fwd")],
+            [_btn(t("gmf.toggle_btn", state=t("state.on") if settings.get("gmf_enabled") else t("state.off")), "set:pmp:gfwd")],
             [_btn(t("pmf.dest_btn", where=_pmf_where(short=True)), "set:pmp:dest")],
             [_btn(t("preview"), "set:pmp:preview")],
             [_btn(t("back"), "set:home")],
@@ -314,8 +315,9 @@ def _pmp_text():
         state=t("state.on") if settings.get("pmf_enabled") else t("state.off"),
         where=_pmf_where(),
     )
+    groups = t("gmf.status", state=t("state.on") if settings.get("gmf_enabled") else t("state.off"))
     expire = t("pmp.expire_status", value=_expire_label())
-    return f"{status}\n\n{_mode_text()}\n\n{expire}\n\n{forward}"
+    return f"{status}\n\n{_mode_text()}\n\n{expire}\n\n{forward}\n\n{groups}"
 
 
 def _pmp_prompt():
@@ -1298,6 +1300,17 @@ async def _pmp(callback_query, action):
                 return None
             settings.put("pmf_enabled", True)
             toast = t("pmf.on")
+    elif action == "gfwd":
+        if settings.get("gmf_enabled"):
+            settings.put("gmf_enabled", False)
+            toast = t("gmf.off")
+        else:
+            error = await _check_pmf(callback_query._client, settings.get("pmf_chat"))
+            if error:
+                await callback_query.answer(error, show_alert=True)
+                return None
+            settings.put("gmf_enabled", True)
+            toast = t("gmf.on")
     elif action == "dest":
         _wait_for("pmf_chat")
         await _edit(
