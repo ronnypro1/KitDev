@@ -28,6 +28,8 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [Stickers](stickers.md) | `.kang`, `.tiny`, `.toimg`, `.mypacks` con botones, `.stickerinfo` y más |
 | [Addons](addons.md) | Instalar addons con `.install` o desde el canal oficial, y los addons `.type`, `.q`, `.ftyping` y `.paste`… |
 | [Plugins y estructura](plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |
+| [Privacidad y datos](privacidad.md) | Qué guarda KitDev, qué sale de tu equipo, datos de otras personas y cómo borrarlos |
+| [Seguridad](seguridad.md) | Proteger la sesión, addons y plugins, tu servidor y cómo avisar de una vulnerabilidad |
 | [Solución de problemas](solucion-de-problemas.md) | Errores comunes y cómo arreglarlos |
 
 ---
