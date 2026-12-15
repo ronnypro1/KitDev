@@ -4,7 +4,6 @@
 
 KitDev controla tu cuenta de Telegram, así que protégelo como protegerías tu contraseña. Esta guía reúne lo que conviene cuidar y cómo avisar si encuentras un fallo.
 
-*Última actualización: 14 de diciembre de 2026.*
 
 ## Lo más importante
 

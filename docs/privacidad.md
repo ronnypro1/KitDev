@@ -4,7 +4,6 @@
 
 KitDev se instala en **tu** equipo: tus datos viven en tu servidor, en tu móvil (Termux) o en la base remota que tú elijas. Los autores **no reciben nada**: el código no tiene telemetría, analíticas ni informes automáticos de errores. Esta guía explica qué guarda, qué sale de tu equipo y cómo borrarlo.
 
-*Última actualización: 14 de diciembre de 2026.*
 
 ## Qué guarda KitDev
 
