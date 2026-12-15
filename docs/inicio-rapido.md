@@ -57,11 +57,31 @@ python3 -m kitdev
 
 En la **primera ejecución** KitDev prepara todo solo: crea tu [bot asistente](asistente.md) con BotFather y un supergrupo privado llamado **KitDev Logs**. Cuando la consola muestra «KitDev activo», el bot envía ahí el mensaje «¡KitDev se ha desplegado!».
 
+<p align="center">
+  <img src="../assets/inicio-despliegue.webp" alt="Mensaje «¡KitDev se ha desplegado!» del bot asistente, con la animación de la consola" width="460" height="468">
+  <br><sub>El mensaje de despliegue, con la animación de la consola.</sub>
+</p>
+
 Ahora pruébalo en cualquier chat:
 
 - Escribe `.alive` para ver el estado, el tiempo encendido y las versiones.
 - Escribe `.help` para abrir el menú de ayuda, con botones.
 - Abre el chat de tu bot asistente y pulsa **Iniciar**: el menú `/start` es donde cambias tus ajustes.
+
+<p align="center">
+  <img src="../assets/inicio-alive.webp" alt="Respuesta de .alive: tiempo encendido y versiones de Python, Kurigram y la base de datos" width="420" height="164">
+  <br><sub>La respuesta de <code>.alive</code>.</sub>
+</p>
+
+<p align="center">
+  <img src="../assets/inicio-help.webp" alt="Menú .help del asistente con las cifras de plugins, addons y comandos, y los botones Plugins, Addons, Ajustes y Cerrar" width="380" height="547">
+  <br><sub>El menú <code>.help</code>, con botones.</sub>
+</p>
+
+<p align="center">
+  <img src="../assets/inicio-start.webp" alt="Menú /start del bot asistente con los botones Idioma, Ajustes, Stats, Broadcast, Zona horaria y Cambiar foto del bot" width="460" height="251">
+  <br><sub>El menú <code>/start</code> de tu bot asistente.</sub>
+</p>
 
 Para detenerlo usa `Ctrl+C`. Si cierras la terminal, KitDev se detiene: para dejarlo siempre encendido mira [Segundo plano](segundo-plano.md).
 
