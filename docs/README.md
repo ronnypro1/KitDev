@@ -6,6 +6,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 
 | Guía | Qué encontrarás |
 | --- | --- |
+| [Inicio rápido](inicio-rapido.md) | KitDev funcionando en 3 pasos: prepararlo, instalarlo y arrancarlo |
 | [Instalación](instalacion.md) | Requisitos, `API_ID` y `API_HASH`, sesión, `.env`, primer arranque y cómo actualizar |
 | [Segundo plano](segundo-plano.md) | Mantenerlo corriendo con screen, tmux o pm2 |
 | [Docker](docker.md) | Desplegar KitDev en un contenedor con Docker y Docker Compose |
@@ -30,6 +31,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [Plugins y estructura](plugins.md) | Crear y traducir plugins, instalar addons y cómo está organizado el proyecto |
 | [Privacidad y datos](privacidad.md) | Qué guarda KitDev, qué sale de tu equipo, datos de otras personas y cómo borrarlos |
 | [Seguridad](seguridad.md) | Proteger la sesión, addons y plugins, tu servidor y cómo avisar de una vulnerabilidad |
+| [Preguntas frecuentes](faq.md) | Respuestas cortas a lo que más se pregunta: instalar, cuenta, datos y uso |
 | [Solución de problemas](solucion-de-problemas.md) | Errores comunes y cómo arreglarlos |
 | [Novedades](novedades.md) | Qué hay de nuevo en KitDev, de lo más reciente a lo más antiguo |
 
