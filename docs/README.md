@@ -31,6 +31,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [Privacidad y datos](privacidad.md) | Qué guarda KitDev, qué sale de tu equipo, datos de otras personas y cómo borrarlos |
 | [Seguridad](seguridad.md) | Proteger la sesión, addons y plugins, tu servidor y cómo avisar de una vulnerabilidad |
 | [Solución de problemas](solucion-de-problemas.md) | Errores comunes y cómo arreglarlos |
+| [Novedades](novedades.md) | Qué hay de nuevo en KitDev, de lo más reciente a lo más antiguo |
 
 ---
 
