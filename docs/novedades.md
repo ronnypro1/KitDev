@@ -9,7 +9,7 @@ Los cambios y mejoras de KitDev, de lo más nuevo a lo más antiguo. El detalle 
 - **Menciones y respuestas en grupos, con botones.** Cuando te mencionan o te responden en cualquier grupo, el asistente manda al destino de tus avisos un solo mensaje con el contenido y botones: el grupo, la persona, «Respondió a» y «Responder». Respondes a ese aviso y tu cuenta lo envía al grupo, sin que lo abras. Se activa en **Ajustes → PM Permit → Menciones en grupos** ([PM Permit](pm-permit.md)).
 - **Guías de [Privacidad y datos](privacidad.md) y de [Seguridad](seguridad.md)**, y un `SECURITY.md` para avisar de vulnerabilidades.
 - **[Inicio rápido](inicio-rapido.md) en 3 pasos y [Preguntas frecuentes](faq.md)**, con respuestas cortas y enlaces al detalle.
-- **Web:** buscador con `Ctrl + K`, fecha de actualización y «Editar en GitHub» en cada guía, un enlace para copiar cada sección y esta página de novedades.
+- **Web:** buscador con `Ctrl + K`, fecha de actualización y «Editar en GitHub» en cada guía, un enlace para copiar cada sección, esta página de novedades y las tipografías servidas desde el propio sitio, sin pedirlas a Google.
 
 ## Noviembre de 2026
 
