@@ -58,7 +58,7 @@ Con MongoDB o PostgreSQL, usa tu cliente con los mismos nombres (colecciones o t
 
 ## Esta página web
 
-No usa cookies ni analíticas. Tu navegador guarda solo tu idioma (`kitdev-lang`) y tus búsquedas recientes (`kitdev-recent`), y nunca se envían a ningún sitio: el buscador funciona en tu navegador. Por ahora la página carga sus fuentes desde Google Fonts, así que Google recibe tu IP al visitarla, y el servidor que la aloja puede guardar los registros de acceso habituales.
+No usa cookies ni analíticas. Tu navegador guarda solo tu idioma (`kitdev-lang`) y tus búsquedas recientes (`kitdev-recent`), y nunca se envían a ningún sitio: el buscador funciona en tu navegador. Las fuentes (Figtree y JetBrains Mono) se sirven desde este mismo sitio: no se piden a Google. Solo dos imágenes vienen de terceros, la insignia de la licencia AGPL en la página principal (gnu.org) y el botón «Deploy to Heroku» en la guía de Heroku (herokucdn.com), y esos sitios reciben tu IP al cargarlas. El servidor que aloja la web puede guardar los registros de acceso habituales.
 
 ## Contacto
 
