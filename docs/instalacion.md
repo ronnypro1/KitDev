@@ -12,6 +12,9 @@
 
 ## Despliegue paso a paso
 
+> [!NOTE]
+> ¿Usas Linux? Hay un [instalador automático](#linux-instalador-automático) de un solo comando que hace todo esto por ti.
+
 Si usas un VPS, conéctate primero por SSH:
 
 ```bash
@@ -208,6 +211,47 @@ El ID del grupo, el token del bot y los valores que guardes con [`.setdb`](modo-
 > Telegram puede aplicar a los grupos nuevos la autoeliminación de mensajes que tengas configurada en tu cuenta. Si quieres conservar los logs, desactívala en los ajustes del grupo.
 
 Si cierras la terminal, el userbot se detiene. Para dejarlo siempre encendido, mira [Segundo plano](segundo-plano.md).
+
+## Linux: instalador automático
+
+En Linux (Debian, Ubuntu, Mint, Fedora, Arch, openSUSE y derivadas; también en WSL) un solo comando lo hace todo, con un menú de números:
+
+```bash
+curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && bash install-linux
+```
+
+El instalador te guía paso a paso, con la misma barra de progreso de la consola de KitDev:
+
+1. Detecta tu distribución (`apt`, `dnf`, `pacman` o `zypper`) y, **solo si faltan**, instala Python 3.10 o superior, `venv` y Git con `sudo`. Después te ofrece instalar un compilador, `ffmpeg`, `tmux` y `nano`.
+2. Descarga KitDev en `~/KitDev`, crea el entorno virtual e instala las dependencias (si `pip` falla, prueba solo lo mínimo).
+3. Te pide el `API_ID` y el `API_HASH` y **genera tu sesión** ahí mismo, sin que copies nada. Si ya tienes una, eliges **Omitir** (se queda la del `.env`) o **pegarla**.
+4. Te pregunta el prefijo, si activas los addons, si quieres tu propio bot y grupo de logs y qué [base de datos](base-de-datos.md) usar (SQLite, MongoDB o PostgreSQL).
+5. Crea el **comando corto `kitdev`** y te deja iniciar KitDev o dejarlo en segundo plano con `tmux`.
+
+Desde ese momento ya no necesitas la dirección: basta con escribir `kitdev`.
+
+```bash
+kitdev          # abre el menú
+kitdev start    # inicia KitDev en esta terminal
+kitdev bg       # lo deja en segundo plano (tmux)
+kitdev attach   # ve lo que hace en segundo plano (salir: Ctrl+B y luego D)
+kitdev stop     # lo detiene
+kitdev status   # dice si está instalado y corriendo
+kitdev update   # actualiza KitDev
+kitdev session  # genera la sesión (SESSION_STRING)
+kitdev config   # configura el .env paso a paso
+kitdev env      # edita el .env con nano
+kitdev quote    # instala la API de citas local
+kitdev lang     # cambia el idioma del instalador
+kitdev help     # la lista completa
+```
+
+- `sudo` solo se usa para instalar paquetes y te pide la contraseña una vez. Si no tienes `sudo`, el instalador te muestra el comando exacto para que lo ejecute un administrador y no deja nada a medias. Si ya tienes Python y Git, no pide permisos.
+- Si `~/.local/bin` no está en tu `PATH`, te pregunta si lo añade a tu `.bashrc` (o `.zshrc`) para que `kitdev` funcione.
+- Si el repositorio es privado, el instalador te pide un token de GitHub de solo lectura al descargar y al actualizar. No se guarda en ningún archivo.
+- El **idioma** (español, inglés o portugués) se pregunta la primera vez y se recuerda; `kitdev lang` lo cambia y `KITDEV_LANG=en kitdev` lo fija sin preguntar.
+- `kitdev bg` usa `tmux`, que no sobrevive a un reinicio del servidor: para que arranque solo, mira [Segundo plano](segundo-plano.md). `kitdev quote` instala la [API de citas local](addons.md) como servicio de systemd.
+- Probado en Ubuntu 24.04. En Fedora, Arch y openSUSE los comandos de cada gestor se verificaron con simulación, pero no en esas distribuciones reales; si usas otra, el instalador te dice qué instalar a mano.
 
 ## Termux (Android)
 

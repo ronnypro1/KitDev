@@ -16,7 +16,7 @@ git --version
 **Tu `API_ID` y `API_HASH`.** Entra a [my.telegram.org](https://my.telegram.org), inicia sesión con tu número, abre **API development tools**, crea una aplicación (el nombre es libre) y copia el `api_id` y el `api_hash`.
 
 > [!NOTE]
-> ¿Usas **Android**? En Termux hay un [instalador automático](instalacion.md#instalador-automático-recomendado) que hace los pasos 1 y 2 por ti. ¿Prefieres un contenedor o un servicio? Mira [Docker](docker.md) o [Heroku](heroku.md).
+> ¿Usas **Linux**? Hay un [instalador de un solo comando](instalacion.md#linux-instalador-automático) que hace los pasos 1 y 2 por ti. ¿Usas **Android**? En Termux hay un [instalador automático](instalacion.md#instalador-automático-recomendado) que hace los pasos 1 y 2 por ti. ¿Prefieres un contenedor o un servicio? Mira [Docker](docker.md) o [Heroku](heroku.md).
 
 ## Paso 2: Instala KitDev y genera tu sesión
 

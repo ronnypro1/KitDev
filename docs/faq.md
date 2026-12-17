@@ -14,6 +14,10 @@ Una cuenta de Telegram, Python 3.10 o superior, Git y el `API_ID` y `API_HASH` d
 
 En Linux, macOS y Windows, y en Android con Termux. También puedes desplegarlo con [Docker](docker.md) o en [Heroku](heroku.md).
 
+### ¿Hay un instalador de un solo comando?
+
+Sí, en Linux y en Termux (Android). En Linux: `curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && bash install-linux`; después basta con escribir `kitdev`. Mira la [instalación](instalacion.md#linux-instalador-automático).
+
 ### ¿Necesito un servidor?
 
 No para probarlo: puedes ejecutarlo en tu PC. Pero si cierras la terminal, el userbot se detiene. Para dejarlo siempre encendido usa un VPS con [Segundo plano](segundo-plano.md), Docker o Heroku.
