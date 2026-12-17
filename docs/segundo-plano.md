@@ -38,6 +38,8 @@ python3 -m kitdev
 | Ver las sesiones | `tmux ls` |
 | Cerrar la sesión | `tmux kill-session -t kitdev` |
 
+Si instalaste KitDev con el [instalador de Linux](instalacion.md#linux-instalador-automático), `kitdev bg`, `kitdev attach` y `kitdev stop` usan esta misma sesión (`kitdev`) por ti. Recuerda que `tmux` no sobrevive a un reinicio del servidor: para eso, usa la opción C (pm2).
+
 ## Opción C: pm2
 
 pm2 necesita Node.js. Instálalo junto con pm2:

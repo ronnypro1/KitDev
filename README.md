@@ -87,7 +87,13 @@ python3 -m kitdev
 wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bash install-termux
 ```
 
-¿Usas Windows o un VPS? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html). ¿Prefieres Docker? Sigue la [guía de Docker](https://darkangelbots.dev/kitdev/docs/docker.html). ¿Quieres probar Heroku? Mira la [guía de Heroku](https://darkangelbots.dev/kitdev/docs/heroku.html) (ojo: ya no es gratis y su disco se borra al reiniciar).
+¿Usas Linux? Igual: un solo comando, y después el comando corto `kitdev` para iniciarlo, dejarlo en segundo plano, detenerlo y actualizarlo:
+
+```bash
+curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && bash install-linux
+```
+
+¿Usas Windows? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html). ¿Prefieres Docker? Sigue la [guía de Docker](https://darkangelbots.dev/kitdev/docs/docker.html). ¿Quieres probar Heroku? Mira la [guía de Heroku](https://darkangelbots.dev/kitdev/docs/heroku.html) (ojo: ya no es gratis y su disco se borra al reiniciar).
 
 ## Documentación
 
