@@ -242,6 +242,8 @@ help_config|  config         configura el .env paso a paso|  config         conf
 help_env|  env            edita el .env con nano|  env            edits the .env with nano|  env            edita o .env com o nano
 help_quote|  quote          instala la API de citas local (addon quote)|  quote          installs the local quote API (quote addon)|  quote          instala a API de citações local (addon quote)
 help_lang|  lang           cambia el idioma del instalador|  lang           changes the installer's language|  lang           muda o idioma do instalador
+ffmpeg_broken|ffmpeg está instalado pero no funciona (KitDev usará el GIF de la consola y no podrá convertir videos). Suele arreglarse actualizando el sistema: {1}|ffmpeg is installed but doesn't work (KitDev will use the console GIF and can't convert videos). It is usually fixed by updating the system: {1}|O ffmpeg está instalado mas não funciona (o KitDev usará o GIF do console e não poderá converter vídeos). Costuma se resolver atualizando o sistema: {1}
+ffmpeg_fix_generic|actualiza o reinstala ffmpeg|update or reinstall ffmpeg|atualize ou reinstale o ffmpeg
 MSGS
 }
 load_messages
@@ -742,6 +744,19 @@ join_list() {
   printf '%s' "$out"
 }
 
+# Cómo arreglar un ffmpeg que está instalado pero no arranca (suele ser una actualización a medias de las librerías)
+ffmpeg_fix_hint() {
+  local pre=""
+  [ "$(id -u)" -ne 0 ] && pre="sudo "
+  case "$PM" in
+    pacman) printf '%spacman -Syu' "$pre" ;;
+    apt) printf '%sapt-get update && %sapt-get install --reinstall ffmpeg' "$pre" "$pre" ;;
+    dnf) printf '%sdnf upgrade --refresh' "$pre" ;;
+    zypper) printf '%szypper refresh && %szypper update' "$pre" "$pre" ;;
+    *) m ffmpeg_fix_generic ;;
+  esac
+}
+
 install_packages() {
   local missing=() opt=() pkgs=()
   detect_pm
@@ -774,6 +789,9 @@ install_packages() {
   if ! has_venv; then
     fail "$(m venv_fail)"
     return 1
+  fi
+  if command -v ffmpeg >/dev/null 2>&1 && ! ffmpeg -version >/dev/null 2>&1; then
+    warn "$(m ffmpeg_broken "$(ffmpeg_fix_hint)")"
   fi
   command -v tmux >/dev/null 2>&1 || opt+=(tmux)
   command -v nano >/dev/null 2>&1 || opt+=(nano)

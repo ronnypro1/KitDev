@@ -29,7 +29,7 @@ DEFAULT_EMOJI = "🤔"
 MAX_PACKS = 5  # cuántos paquetes seguidos se prueban si el actual está lleno
 MAX_EMOJIS = 50  # emojis premium que se roban de un mismo mensaje
 USER_ERRORS = {
-    "no_pillow", "no_ffmpeg", "no_lottie", "bad_image", "bad_tgs", "too_big", "timeout",
+    "no_pillow", "no_ffmpeg", "ffmpeg_broken", "no_lottie", "bad_image", "bad_tgs", "too_big", "timeout",
     "nothing_to_destroy", "emoji_static_only",
 }
 

@@ -24,7 +24,7 @@ KitDev se instala en **tu** equipo: tus datos viven en tu servidor, en tu móvil
 ## Qué sale de tu equipo
 
 - **Telegram.** Todo lo que haces con tu cuenta pasa por Telegram, y el asistente usa la API de bots (`api.telegram.org`). El asistente lee lo que la gente le escribe y lo que se envía al grupo de destino.
-- **El grupo de logs y el destino del reenvío.** Los avisos de errores y, si los activas, el reenvío de privados y de menciones copian mensajes ahí, con texto y archivos. Lo puede leer cualquiera que esté en ese grupo: mantenlo privado y solo con quien deba verlo.
+- **El grupo de logs y el destino del reenvío.** Los avisos de errores y de sanciones y, si los activas, el reenvío de privados y de menciones copian mensajes ahí, con texto y archivos. Lo puede leer cualquiera que esté en ese grupo: mantenlo privado y solo con quien deba verlo.
 - **`.backup` y copias automáticas.** Se envían como archivo a *Mensajes guardados* y al grupo de logs. Telegram las guarda en la nube (no es un chat secreto) e incluyen datos de terceros, como contactos y advertencias. No incluyen el `.env`. De las automáticas se conservan las últimas 5.
 - **Addons.** Sincronizar addons lee el canal público configurado en `ADDONS_CHANNEL` (por defecto, el oficial) y `.install` descarga el archivo que le indiques. Ese código corre con acceso a tu cuenta: mira [Seguridad](seguridad.md).
 - **`.q` (quote).** Para dibujar la cita, el addon envía a una API de quote el texto, los nombres y los estilos de los mensajes citados. Si no configuras nada, usa la instancia pública de LyoSU, que es de un tercero. Para que no salgan de tu equipo, instala tu propia API, indícala con `.setdb QuoteApi <url>` y pon `.setdb QuoteFallback off` (mira [Addons](addons.md)).

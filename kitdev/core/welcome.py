@@ -180,6 +180,7 @@ def _settings_menu(user=None):
         [_btn(t("settings.alive"), "set:alive"), _btn(t("settings.admin"), "set:admin")],
         [_btn(t("settings.help"), "set:help"), _btn(t("settings.emojis"), "set:emoji")],
         [_btn(t("settings.afk"), "set:afk"), _btn(t("settings.backup"), "set:bk")],
+        [_btn(t("settings.sanc"), "set:sanc")],
     ]
     if user is None or _is_owner(user):  # prefijo, sudo y base de datos son solo del dueño: un fullsudo no los ve
         rows.append(
@@ -1568,6 +1569,35 @@ async def _admin(callback_query, action):
     return toast
 
 
+# ---------- ajustes: avisos de sanciones ----------
+
+
+def _sanc_text():
+    state = t("state.on") if settings.get("sanc_enabled") else t("state.off")
+    return t("sancset.status", state=state)
+
+
+def _sanc_menu():
+    return InlineKeyboardMarkup(
+        [
+            [_btn(t("activate"), "set:sanc:on"), _btn(t("deactivate"), "set:sanc:off")],
+            [_btn(t("back"), "set:home")],
+        ]
+    )
+
+
+async def _sanc(callback_query, action):
+    toast = None
+    if action == "on":
+        settings.put("sanc_enabled", True)
+        toast = t("sancset.on")
+    elif action == "off":
+        settings.put("sanc_enabled", False)
+        toast = t("sancset.off")
+    await _edit(callback_query, _sanc_text(), _sanc_menu())
+    return toast
+
+
 # ---------- ajustes: textos del PM Bot ----------
 
 
@@ -1667,6 +1697,8 @@ async def _on_settings(client, callback_query):
         toast = await _texts(callback_query, action)
     elif section == "admin":
         toast = await _admin(callback_query, action)
+    elif section == "sanc":
+        toast = await _sanc(callback_query, action)
     if toast is not autobackup.ANSWERED:  # el panel de copias ya contestó (subir la copia puede tardar)
         await callback_query.answer(toast)
 

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from kitdev.core import ffmpeg as ffm
 from kitdev.core.banner import ART, BAR_WIDTH, COLORS
 from kitdev.core.carbon import FONT_FILES, FONTS_DIR, SYSTEM_FONTS
 
@@ -255,7 +256,8 @@ def get_animations(version, kurigram, python, plugins):
     for kind, render in (("mp4", render_console_mp4), ("gif", render_console_gif)):
         path = CACHE_DIR / f"consola-{key}.{kind}"
         if not _valid(path, kind):
-            if kind == "mp4" and not shutil.which("ffmpeg"):
+            if kind == "mp4" and not ffm.working():
+                ffm.warn_once(" Se usa el GIF de la consola.")  # si no hay ffmpeg, calla; si está roto, lo explica una vez
                 continue
             try:
                 data = render(*args)
