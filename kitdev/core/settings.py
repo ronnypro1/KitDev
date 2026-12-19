@@ -36,6 +36,7 @@ DEFAULTS = {
     "pmf_enabled": False,  # reenviar los privados que te escriben
     "pmf_chat": None,  # None = grupo de logs; si no, el ID del grupo elegido
     "gmf_enabled": False,  # reenviar con botones lo que te mencionan o te responden en grupos (mismo destino que pmf_chat)
+    "sanc_enabled": True,  # avisar en el grupo de logs cuando te banean, expulsan, silencian o te cambian los permisos en un grupo
     "start_buttons": [],  # botones con enlace bajo la bienvenida del asistente: [{"text": "...", "url": "..."}]
     "welcome_rich": False,  # bienvenida como mensaje rico (media dentro, tablas)
     "welcome_compact": True,  # celdas compactas en las tablas del mensaje rico

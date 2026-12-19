@@ -14,7 +14,7 @@ KitDev controla tu cuenta de Telegram, así que protégelo como protegerías tu 
 5. **Si se filtra el token del asistente:** pide uno nuevo en @BotFather con `/revoke` y actualiza el `BOT_TOKEN`.
 6. **Da [sudo y fullsudo](sudo.md) con cuidado.** Un `fullsudo` ejecuta todos los comandos con tu cuenta, incluidos `.install` (código en tu cuenta), `.backup`, `.restore` y `.restart`: solo para quien te merezca tanta confianza como tú mismo.
 7. **El [modo dev](modo-dev.md)** está apagado por defecto. Si lo activas, usa una clave larga y única.
-8. **Mantén privado el grupo de logs.** Ahí llegan errores, copias automáticas y, si los activas, los reenvíos de privados y menciones.
+8. **Mantén privado el grupo de logs.** Ahí llegan errores, avisos de sanciones, copias automáticas y, si los activas, los reenvíos de privados y menciones.
 
 ```bash
 chmod 600 .env

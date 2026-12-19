@@ -15,6 +15,7 @@ Aquí está todo el detalle del proyecto. Si es tu primera vez, empieza por la *
 | [PM Bot](pm-bot.md) | Mensajes de otras personas al bot, bienvenida, textos y antispam |
 | [PM Permit](pm-permit.md) | Filtro de mensajes privados: avisos, aceptar, rechazar y bloquear |
 | [Contactos guardados](contactos.md) | Quién te escribe o inicia el asistente se guarda en la base de datos, con todo lo que Telegram permite |
+| [Avisos de sanciones](sanciones.md) | Te avisa en el grupo de logs si te banean, expulsan o silencian, o te cambian los permisos, y quién fue |
 | [Despliegue y actualizaciones](actualizaciones.md) | El mensaje de «KitDev se ha desplegado» y el botón para actualizar con git pull |
 | [Administración de grupos](administracion.md) | Banear, silenciar, advertir y más, con tu cuenta o con el bot asistente |
 | [Sudo y fullsudo](sudo.md) | Dar acceso a otras personas a tu userbot y a tu asistente: `.addsudo`, `.fullsudo`, `.delsudo` y `.listsudo` |

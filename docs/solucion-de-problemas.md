@@ -15,6 +15,7 @@
 | Los comandos no responden | Revisa el `PREFIX` del `.env` y escribe los comandos desde la cuenta de la sesión |
 | `.help` sale como texto, sin foto ni botones | Mira la consola: debe decir `Bot asistente en línea`. Si no, revisa el aviso que aparece. Comprueba también `assets/avatars/` y que Kurigram sea la versión fijada con `pip install -r requirements.txt` |
 | `Unknown thumbnail_source` | Kurigram desactualizado: `pip install -r requirements.txt` |
+| `ffmpeg está instalado pero no funciona` en la consola (o un comando de stickers dice que falla) | Tu `ffmpeg` del sistema no arranca. Suele ser una actualización a medias de librerías (por ejemplo `libx265.so`). Actualiza el sistema: `sudo pacman -Syu` (Arch/CachyOS), `sudo apt-get install --reinstall ffmpeg` (Ubuntu/Debian) o `sudo dnf upgrade --refresh` (Fedora), y comprueba con `ffmpeg -version`. Mientras tanto KitDev usa el GIF de la consola y todo lo demás sigue igual |
 | `No se pudo preparar el bot asistente` | BotFather no respondió, pidió esperar o la cuenta llegó a su límite de bots. Reinicia más tarde, o pon un bot propio en `BOT_TOKEN` |
 | El bot no cambia la foto desde `/start` | Envíala como foto normal, no como archivo. La foto la aplica el userbot con BotFather, así que debe estar encendido. Si falla, mira el aviso de la consola |
 | `Waiting for N seconds` | Telegram limita temporalmente algunas peticiones. KitDev espera y continúa. Evita reiniciar muchas veces seguidas |

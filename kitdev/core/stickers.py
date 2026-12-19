@@ -8,10 +8,11 @@ import json
 import os
 import random
 import importlib.util
-import shutil
 import sys
 import tempfile
 from pathlib import Path
+
+from kitdev.core import ffmpeg as ffm
 
 SIZE = 512  # lado de un sticker
 EMOJI_SIZE = 100  # lado de un emoji personalizado
@@ -31,7 +32,7 @@ class StickerError(Exception):
 
 
 def has_ffmpeg():
-    return shutil.which("ffmpeg") is not None
+    return ffm.working()
 
 
 def new_workdir():
@@ -90,7 +91,7 @@ def webp_to_png(src, dst):
 async def video_webm(src, dst, tiny=False):
     """Video/GIF -> sticker WEBM (VP9, 3 s, 30 fps, sin audio, máx. 256 KB)."""
     if not has_ffmpeg():
-        raise StickerError("no_ffmpeg")
+        raise StickerError(ffm.error_code())
     if tiny:
         box = round(SIZE * TINY_RATIO)
         vf = (
@@ -221,7 +222,7 @@ async def _run(*args, timeout=90):
 async def video_to_gif(src, dst):
     """Sticker de video (WEBM) -> GIF, con transparencia."""
     if not has_ffmpeg():
-        raise StickerError("no_ffmpeg")
+        raise StickerError(ffm.error_code())
     vf = (
         "fps=20,scale=512:-1:flags=lanczos,split[a][b];[a]palettegen=reserve_transparent=1[p];"
         "[b][p]paletteuse=alpha_threshold=128"
