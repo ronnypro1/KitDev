@@ -825,6 +825,8 @@
   "sanc.title.promote": "⭐ <b>Te hicieron administrador</b>",
   "sanc.title.demote": "⬇️ <b>Te quitaron el cargo de administrador</b>",
   "sanc.title.admin_changed": "🔧 <b>Te cambiaron los permisos de administrador</b>",
+  "sanc.title.gone": "🚪 <b>Perdiste el acceso a un grupo</b>",
+  "sanc.gone_detail": "Te sacaron, te banearon o el grupo dejó de estar disponible. Telegram no dice quién fue.",
   "sanc.group": "👥 Grupo: {group}",
   "sanc.by": "👮 Quién: {who}",
   "sanc.unknown": "Telegram no lo indica",

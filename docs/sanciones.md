@@ -10,6 +10,7 @@ Cuando te **banean, te expulsan, te silencian** o te cambian las **restricciones
 | --- | --- |
 | 🚫 Te banearon | Te sacan del grupo y no puedes volver. Dice si es «para siempre» o hasta qué fecha. |
 | 👢 Te expulsaron | Te sacan del grupo, pero puedes volver a entrar. Telegram lo entrega como un ban que se quita enseguida; KitDev lo junta en un solo aviso. |
+| 🚪 Perdiste el acceso a un grupo | Dejas de poder entrar y Telegram no dice por qué: te sacaron, te banearon o el grupo dejó de estar disponible. Aquí no puede decir quién fue. Si es un ban temporal, dice hasta cuándo. |
 | 🔓 Te quitaron el ban | Quien te baneó levanta el ban. |
 | 🔇 Te silenciaron | No puedes enviar mensajes. Dice hasta cuándo. |
 | ⛔ Te pusieron restricciones | Puedes escribir, pero no, por ejemplo, enviar fotos o videos. Lista lo que no puedes hacer. |
@@ -37,10 +38,16 @@ Vienen **activados**. Para cambiarlo: abre tu [bot asistente](asistente.md), pul
 
 - Solo avisa de cambios sobre **tu cuenta**, nunca de otras personas.
 - **No avisa si lo haces tú**, por ejemplo al salir de un grupo.
-- Depende de que **Telegram informe del cambio a tu cuenta**. En algunos grupos o situaciones puede no avisar o no decir quién fue; cuando no lo dice, el aviso pone «Telegram no lo indica».
+- Depende de que **Telegram informe del cambio a tu cuenta**. KitDev lo mira de dos formas: con el evento que Telegram manda a tu cuenta y, además, revisando tus restricciones y derechos cada vez que llega una novedad de un supergrupo (así detecta un mute o un cambio de permisos aunque el evento no llegue, y consulta quién fue). Si el cambio no llega a tu cuenta de ninguna forma, no puede avisar; cuando no se sabe quién fue, el aviso pone «Telegram no lo indica».
 - No cubre los permisos del grupo para todos los miembros (los permisos por defecto): Telegram no dice quién los cambió.
 - Si te sacan del propio grupo de logs, ese aviso no puede llegar.
 - KitDev **no guarda nada** de esto: el aviso solo se envía a tu grupo de logs. Como menciona grupos y personas, mantenlo privado ([Privacidad y datos](privacidad.md)).
+
+## Si no te llega un aviso
+
+1. Comprueba que está **activado** en `/start` → **Ajustes** → **🔔 Sanciones**.
+2. Añade `KITDEV_SANC_DEBUG=1` a tu `.env` y reinicia KitDev. Cuando te silencien o te quiten un permiso en un grupo de prueba, la consola cuenta qué ve, con líneas que empiezan por `[sanciones]`.
+3. Si sigue sin llegar nada, abre un [issue en GitHub](https://github.com/ronnypro1/KitDev/issues) con esas líneas, **sin tu sesión ni tu `.env`**.
 
 ---
 
