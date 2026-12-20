@@ -10,12 +10,15 @@ logs (`notify`). Solo se miran cambios sobre TU cuenta, nunca sobre otras person
 import asyncio
 import html
 import logging
+import os
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from pyrogram import raw, utils
 from pyrogram.enums import ChatMemberStatus as S
 from pyrogram.enums import ChatType
+from pyrogram.types import Chat, ChatMember, ChatMemberUpdated
 
 from kitdev.core import tz
 from kitdev.core.i18n import t
@@ -28,6 +31,7 @@ ADMIN = (S.ADMINISTRATOR, S.OWNER)
 PRESENT = (S.MEMBER, S.RESTRICTED, S.ADMINISTRATOR, S.OWNER)
 FOREVER = timedelta(days=366)  # Telegram trata un ban o restricción de más de 366 días (o de 0) como «para siempre»
 DEDUP_SECONDS = 60
+DEBUG = bool(os.environ.get("KITDEV_SANC_DEBUG"))  # con KITDEV_SANC_DEBUG=1 en el .env, la consola cuenta qué ve esta función
 
 # Permisos de miembro (ChatPermissions) y privilegios de admin (ChatPrivileges): atributo de Kurigram → clave del texto
 PERMS = (
@@ -174,7 +178,13 @@ def _names(keys, prefix="sanc.perm."):
 def format_notice(info):
     """El aviso en HTML: qué pasó, en qué grupo, quién fue y los detalles."""
     kind = info["kind"]
-    lines = [t(f"sanc.title.{kind}"), t("sanc.group", group=_group(info["chat"])), t("sanc.by", who=_person(info["actor"]))]
+    lines = [t(f"sanc.title.{kind}"), t("sanc.group", group=_group(info["chat"]))]
+    if kind != "gone":
+        lines.append(t("sanc.by", who=_person(info["actor"])))
+    if kind == "gone":
+        if info.get("until"):
+            lines.append(t("sanc.until", when=_local(info["until"])))
+        lines.append(t("sanc.gone_detail"))
     if kind in ("ban", "mute", "restrict", "restrict_changed"):
         until = info.get("until")
         lines.append(t("sanc.until", when=_local(until)) if until else t("sanc.forever"))
@@ -205,6 +215,7 @@ def format_notice(info):
 
 KICK_WINDOW = 5  # segundos: una expulsión llega como «ban» y enseguida «quitar el ban» (así «expulsa» Telegram)
 _pending = {}  # (grupo, quien) → tarea del aviso de ban que espera por si resulta ser una expulsión
+_gone_pending = {}  # (grupo, «gone») → tarea del aviso «perdiste el acceso» que espera por si llega uno con autor
 
 
 def _duplicate(info):
@@ -224,6 +235,10 @@ def _key(info):
 
 
 async def _send(client, info):
+    if info["kind"] in ("ban", "kick", "unban"):
+        task = _gone_pending.pop((info["chat"].id, "gone"), None)  # ya sabemos quién fue: el aviso sin autor sobra
+        if task is not None and not task.done():
+            task.cancel()
     if _duplicate(info):
         return False
     await send_log(client, format_notice(info), html_text=True)
@@ -246,6 +261,7 @@ async def notify(client, update):
     expulsó (quitar y volver a dejar entrar), y se avisa de una sola vez como expulsión.
     """
     info = classify(update)
+    dbg("evento de miembro en %s: %s", getattr(update.chat, "id", "?"), info and info["kind"])
     if info is None:
         return False
     key = _key(info)
@@ -260,3 +276,164 @@ async def notify(client, update):
             task.cancel()
             info = {**info, "kind": "kick"}
     return await _send(client, info)
+
+
+# ---------- segunda vía: tus propios derechos en cada supergrupo ----------
+#
+# Telegram no siempre manda a una cuenta normal el evento «cambió tu estado en el grupo» (a los bots y a los
+# administradores sí). Pero cualquier novedad de un supergrupo trae tu estado actual: tus restricciones y tus
+# derechos de administrador. Aquí se vigilan: si cambian, se consulta quién lo hizo y se avisa igual.
+
+FRESH = 300  # segundos: una restricción ya activa al arrancar solo se avisa si es así de reciente
+GONE_WINDOW = 6  # segundos de espera por si llega un aviso con autor antes que el de «perdiste el acceso»
+_RESTRICT_FLAGS = (
+    "view_messages", "send_messages", "send_media", "send_stickers", "send_gifs", "send_games", "send_inline",
+    "embed_links", "send_polls", "change_info", "invite_users", "pin_messages", "manage_topics", "send_photos",
+    "send_videos", "send_roundvideos", "send_audios", "send_voices", "send_docs", "send_plain", "send_reactions",
+)
+_UNSEEN = object()
+_sigs = {}  # id del canal → (mis restricciones, mis derechos de admin) la última vez que lo vi
+_members = {}  # id del canal → mi ChatMember la última vez que lo consulté
+_checking = set()
+
+
+def dbg(message, *args):
+    if DEBUG:
+        log.info("[sanciones] " + message, *args)
+
+
+def _bytes(obj):
+    return obj.write() if obj is not None else b""
+
+
+def _restricted(channel):
+    rights = getattr(channel, "banned_rights", None)
+    return rights is not None and any(getattr(rights, flag, False) for flag in _RESTRICT_FLAGS)
+
+
+def _chat_of(channel):
+    return Chat(
+        id=utils.get_channel_id(channel.id),
+        type=ChatType.SUPERGROUP if getattr(channel, "megagroup", False) else ChatType.CHANNEL,
+        title=getattr(channel, "title", None),
+        username=getattr(channel, "username", None),
+    )
+
+
+def _delta(dt):
+    return dt - (datetime.now(dt.tzinfo) if dt.tzinfo else datetime.now())
+
+
+def _past(dt, margin=60):
+    """¿Esa fecha ya pasó (o pasa en menos de `margin` segundos)?"""
+    if not isinstance(dt, datetime):
+        return False
+    try:
+        return _delta(dt) < timedelta(seconds=margin)
+    except Exception:
+        return False
+
+
+async def scan(client, chats):
+    """Mira los grupos que trae una novedad de Telegram (`chats`) y avisa si tu estado en alguno cambió."""
+    for channel in list(chats.values()):
+        try:
+            if isinstance(channel, raw.types.ChannelForbidden):
+                await _lost(client, channel)
+            elif isinstance(channel, raw.types.Channel):
+                await _watch(client, channel)
+        except Exception as e:
+            log.warning("No pude revisar tu estado en un grupo: %s", e)
+
+
+async def _watch(client, channel):
+    if getattr(channel, "left", False):
+        _sigs.pop(channel.id, None)
+        return
+    sig = (_bytes(getattr(channel, "banned_rights", None)), _bytes(getattr(channel, "admin_rights", None)))
+    prev = _sigs.get(channel.id, _UNSEEN)
+    _sigs[channel.id] = sig
+    if prev == sig:
+        return
+    if prev is _UNSEEN:
+        if not _restricted(channel):
+            return  # primera vez que lo veo y no tengo restricciones: nada con qué comparar
+        dbg("primera vez que veo %s y estás restringido: miro si es reciente", channel.id)
+        await _inspect(client, channel, fresh_only=True)
+    else:
+        dbg("tus derechos cambiaron en %s", channel.id)
+        await _inspect(client, channel, fresh_only=False)
+
+
+async def _inspect(client, channel, fresh_only):
+    if channel.id in _checking:
+        return
+    _checking.add(channel.id)
+    try:
+        chat = _chat_of(channel)
+        member = await client.get_chat_member(chat.id, "me")
+        old = _members.get(channel.id)
+        _members[channel.id] = member
+        has_date = member.status in (S.RESTRICTED, S.BANNED, S.ADMINISTRATOR) and getattr(member, "joined_date", None)
+        when = member.joined_date if has_date else None
+        if fresh_only:
+            try:
+                recent = when is not None and -timedelta(seconds=60) < -_delta(when) < timedelta(seconds=FRESH)
+            except Exception:
+                recent = False
+            if not recent:
+                dbg("en %s la restricción no es reciente: no aviso", chat.id)
+                return
+        if old is not None and old.status == S.RESTRICTED and _past(getattr(old, "until_date", None)):
+            dbg("en %s la restricción caducó sola: no aviso", chat.id)
+            return
+        if old is None:
+            old = ChatMember(status=S.MEMBER, user=member.user)
+        actor = getattr(member, "restricted_by", None) or getattr(member, "promoted_by", None)
+        info = classify(ChatMemberUpdated(chat=chat, from_user=actor, date=when, old_chat_member=old, new_chat_member=member))
+        dbg("en %s: %s → %s (%s)", chat.id, old.status.name, member.status.name, info and info["kind"])
+        if info is not None:
+            await _send(client, info)
+    finally:
+        _checking.discard(channel.id)
+
+
+async def _lost(client, forbidden):
+    """Un grupo que antes veías ya no es accesible: te sacaron, te banearon o dejó de existir."""
+    if forbidden.id not in _sigs:
+        return  # solo los que vi en esta sesión: no avisar de grupos viejos
+    _sigs.pop(forbidden.id, None)
+    _members.pop(forbidden.id, None)
+    chat = _chat_of(forbidden)
+    until = None
+    if getattr(forbidden, "until_date", None):
+        dt = utils.timestamp_to_datetime(forbidden.until_date)
+        if timedelta(0) < _delta(dt) <= FOREVER:
+            until = dt
+    key = (chat.id, "gone")
+    dbg("perdiste el acceso a %s (hasta: %s)", chat.id, until)
+    if key in _gone_pending:
+        return
+    info = {"kind": "gone", "chat": chat, "actor": None, "date": None, "until": until}
+    _gone_pending[key] = asyncio.ensure_future(_after_gone(client, info, key))
+
+
+async def _after_gone(client, info, key):
+    await asyncio.sleep(GONE_WINDOW)
+    _gone_pending.pop(key, None)
+    try:
+        await _send(client, info)
+    except Exception as e:
+        log.warning("No pude avisar de una sanción: %s", e)
+
+
+async def on_service(client, message):
+    """Mensaje de servicio «X sacó a Y» donde Y eres tú: da el autor cuando Telegram lo entrega."""
+    gone = getattr(message, "left_chat_member", None)
+    actor = getattr(message, "from_user", None)
+    if gone is None or not getattr(gone, "is_self", False) or actor is None or getattr(actor, "is_self", False):
+        return False
+    dbg("mensaje de servicio: %s te sacó de %s", getattr(actor, "id", "?"), message.chat.id)
+    if message.chat.type not in CHAT_TYPES:
+        return False
+    return await _send(client, {"kind": "kick", "chat": message.chat, "actor": actor, "date": getattr(message, "date", None)})
