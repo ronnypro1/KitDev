@@ -36,8 +36,10 @@ async def _api(token, method, **params):
     return await asyncio.to_thread(_request, token, method, params)
 
 
-async def bot_send(token, chat_id, text, reply_markup=None):
+async def bot_send(token, chat_id, text, reply_markup=None, disable_web_page_preview=False):
     params = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
+    if disable_web_page_preview:
+        params["link_preview_options"] = json.dumps({"is_disabled": True})
     if reply_markup:
         params["reply_markup"] = json.dumps(reply_markup)
     await _api(token, "sendMessage", **params)

@@ -13,21 +13,32 @@ Cuando te **banean, te expulsan, te silencian** o te cambian las **restricciones
 | 🚪 Perdiste el acceso a un grupo | Dejas de poder entrar y Telegram no dice por qué: te sacaron, te banearon o el grupo dejó de estar disponible. Aquí no puede decir quién fue. Si es un ban temporal, dice hasta cuándo. |
 | 🔓 Te quitaron el ban | Quien te baneó levanta el ban. |
 | 🔇 Te silenciaron | No puedes enviar mensajes. Dice hasta cuándo. |
-| ⛔ Te pusieron restricciones | Puedes escribir, pero no, por ejemplo, enviar fotos o videos. Lista lo que no puedes hacer. |
-| 🔧 Te cambiaron las restricciones | Dice lo que ahora no puedes y lo que ahora sí. |
+| 🔒 Te quitaron permisos | Se restringen algunos permisos, como enviar fotos o videos. Muestra lo que no puedes hacer en una tabla compacta. |
+| 🔧 Te cambiaron las restricciones / ✅ Te devolvieron permisos | Distingue los permisos quitados, los que siguen restringidos y los recuperados, sin duplicarlos. |
 | ✅ Te quitaron las restricciones | Vuelves a ser un miembro normal. |
 | ⭐ Te hicieron administrador | Con los permisos que te dieron y tu título. |
 | ⬇️ Te quitaron el cargo de administrador | Ya no eres admin. |
 | 🔧 Te cambiaron los permisos de administrador | Lista los permisos nuevos y los quitados. |
 
-Cada aviso incluye el **grupo** (con enlace si es público, y su ID), **quién** lo hizo (nombre, `@usuario` e ID; lleva 🤖 si es un bot), la duración cuando la hay y la **hora** en tu zona horaria. Así se ve:
+Cada aviso incluye el **grupo** (con enlace si es público, y su ID), **quién** lo hizo (nombre, `@usuario` e ID; lleva 🤖 si es un bot), la duración cuando la hay y la **hora** en tu zona horaria. Los permisos aparecen en una tabla con bordes; los enlaces siguen siendo pulsables, pero sin vista previa. Ejemplo:
 
 ```
-🚫 Te banearon
+🔒 Te quitaron permisos
 👥 Grupo: Mi Grupo (-1001234567890)
 👮 Quién: Ana (@ana_q · 77)
 ⏳ Duración: para siempre
-🕒 17/12/2026 10:25
+┌────────────────────────────┐
+│ NO PUEDES                  │
+│ Mensajes                   │
+│ Multimedia y archivos      │
+│ Encuestas, Stickers y GIFs │
+│ Vista previa de enlaces    │
+│ Reacciones, Cambiar info   │
+│ Invitar usuarios           │
+│ Fijar mensajes             │
+│ Gestionar temas            │
+└────────────────────────────┘
+🕒 20/12/2026 16:34
 ```
 
 ## Activarlos o desactivarlos

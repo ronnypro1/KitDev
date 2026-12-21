@@ -155,7 +155,7 @@ def _local(dt):
 def _person(user):
     if user is None:
         return html.escape(t("sanc.unknown"))
-    name = html.escape(" ".join(p for p in (getattr(user, "first_name", None), getattr(user, "last_name", None)) if p) or str(user.id))[:80]
+    name = html.escape((" ".join(p for p in (getattr(user, "first_name", None), getattr(user, "last_name", None)) if p) or str(user.id))[:80])
     username = getattr(user, "username", None)
     href = f"https://t.me/{username}" if username else f"tg://user?id={user.id}"
     extra = [f"@{html.escape(username)}"] if username else []
@@ -165,20 +165,63 @@ def _person(user):
 
 
 def _group(chat):
-    title = html.escape(getattr(chat, "title", None) or str(chat.id))[:100]
+    title = html.escape((getattr(chat, "title", None) or str(chat.id))[:100])
     username = getattr(chat, "username", None)
     name = f'<a href="https://t.me/{username}">{title}</a>' if username else f"<b>{title}</b>"
     return f"{name} (<code>{chat.id}</code>)"
 
 
-def _names(keys, prefix="sanc.perm."):
-    return ", ".join(t(prefix + k) for k in keys)
+# Agrupa solo permisos que realmente estén presentes: las restricciones parciales
+# conservan el nombre de cada permiso, sin inferir otros que Telegram no informó.
+MEDIA = ("photos", "videos", "audios", "documents", "voice_notes", "video_notes")
+
+
+def _permission_names(keys):
+    keys = list(dict.fromkeys(keys))
+    if all(k in keys for k in MEDIA):
+        keys = [k for k in keys if k not in MEDIA]
+        keys.insert(1 if keys and keys[0] == "messages" else 0, "media")
+    return [t("sanc.short." + k) for k in keys]
+
+
+def _permission_table(sections):
+    """Bordes monoespaciados compatibles con HTML de Telegram; sin repetir permisos."""
+    blocks = []
+    for label, keys in sections:
+        if not keys:
+            continue
+        rows = [t("sanc.table." + label)]
+        line = ""
+        for name in _permission_names(keys):
+            if line and len(line) + len(name) + 2 > 28:
+                rows.append(line)
+                line = name
+            else:
+                line = f"{line}, {name}" if line else name
+        if line:
+            rows.append(line)
+        blocks.append(rows)
+    if not blocks:
+        return ""
+    width = max(len(row) for block in blocks for row in block)
+    lines = ["┌" + "─" * (width + 2) + "┐"]
+    for index, block in enumerate(blocks):
+        if index:
+            lines.append("├" + "─" * (width + 2) + "┤")
+        lines.extend("│ " + row.ljust(width) + " │" for row in block)
+    lines.append("└" + "─" * (width + 2) + "┘")
+    return "<pre>" + html.escape("\n".join(lines)) + "</pre>"
 
 
 def format_notice(info):
-    """El aviso en HTML: qué pasó, en qué grupo, quién fue y los detalles."""
+    """El aviso en HTML: grupo, responsable, duración y permisos sin duplicados."""
     kind = info["kind"]
-    lines = [t(f"sanc.title.{kind}"), t("sanc.group", group=_group(info["chat"]))]
+    title = kind
+    if kind == "restrict" or (kind == "restrict_changed" and info.get("now_denied") and not info.get("now_allowed")):
+        title = "permissions_removed"
+    elif kind == "restrict_changed" and info.get("now_allowed") and not info.get("now_denied"):
+        title = "permissions_restored"
+    lines = [t(f"sanc.title.{title}"), t("sanc.group", group=_group(info["chat"]))]
     if kind != "gone":
         lines.append(t("sanc.by", who=_person(info["actor"])))
     if kind == "gone":
@@ -188,25 +231,28 @@ def format_notice(info):
     if kind in ("ban", "mute", "restrict", "restrict_changed"):
         until = info.get("until")
         lines.append(t("sanc.until", when=_local(until)) if until else t("sanc.forever"))
-    if kind in ("mute", "restrict", "restrict_changed") and info.get("denied"):
-        lines.append(t("sanc.denied", items=_names(info["denied"])))
-    if kind == "restrict_changed":
-        if info["now_denied"]:
-            lines.append(t("sanc.now_denied", items=_names(info["now_denied"])))
-        if info["now_allowed"]:
-            lines.append(t("sanc.now_allowed", items=_names(info["now_allowed"])))
-    if kind == "promote":
-        if info.get("granted"):
-            lines.append(t("sanc.granted", items=_names(info["granted"])))
-        if info.get("title"):
-            lines.append(t("sanc.admin_title", title=html.escape(info["title"])))
-    if kind == "admin_changed":
-        if info["added"]:
-            lines.append(t("sanc.added", items=_names(info["added"])))
-        if info["removed"]:
-            lines.append(t("sanc.removed", items=_names(info["removed"])))
-        if info.get("title"):
-            lines.append(t("sanc.admin_title", title=html.escape(info["title"])))
+
+    sections = []
+    if kind in ("mute", "restrict", "restrict_changed"):
+        denied = info.get("denied", [])
+        removed = info.get("now_denied", []) if kind == "restrict_changed" else []
+        still_denied = [k for k in denied if k not in removed]
+        if removed and still_denied:
+            sections.extend([("removed", removed), ("still_denied", still_denied)])
+        else:
+            sections.append(("denied", denied or removed))
+        if kind == "restrict_changed":
+            sections.append(("restored", info.get("now_allowed", [])))
+    elif kind == "promote":
+        sections.append(("granted", info.get("granted", [])))
+    elif kind == "admin_changed":
+        sections.extend([("granted", info.get("added", [])), ("removed", info.get("removed", []))])
+
+    table = _permission_table(sections)
+    if table:
+        lines.append(table)
+    if kind in ("promote", "admin_changed") and info.get("title"):
+        lines.append(t("sanc.admin_title", title=html.escape(info["title"])))
     lines.append(t("sanc.when", when=_local(info.get("date"))))
     return "\n".join(lines)
 
@@ -241,7 +287,7 @@ async def _send(client, info):
             task.cancel()
     if _duplicate(info):
         return False
-    await send_log(client, format_notice(info), html_text=True)
+    await send_log(client, format_notice(info), html_text=True, disable_web_page_preview=True)
     return True
 
 

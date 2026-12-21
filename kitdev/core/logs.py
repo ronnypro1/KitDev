@@ -66,7 +66,7 @@ async def get_log_chat(client):
     return chat.id
 
 
-async def _bot_deliver(token, chat_id, kind, media, document, body, reply_markup):
+async def _bot_deliver(token, chat_id, kind, media, document, body, reply_markup, disable_web_page_preview=False):
     if kind == "animation":
         await bot_send_animation(token, chat_id, *media, body, reply_markup=reply_markup)
     elif kind == "photo":
@@ -74,12 +74,15 @@ async def _bot_deliver(token, chat_id, kind, media, document, body, reply_markup
     elif document:
         await bot_send_document(token, chat_id, *document, body)
     else:
-        await bot_send(token, chat_id, body, reply_markup=reply_markup)
+        await bot_send(token, chat_id, body, reply_markup=reply_markup,
+                       disable_web_page_preview=disable_web_page_preview)
 
 
-async def send_log(client, text, document=None, html_text=False, reply_markup=None, photo=None, animation=None):
+async def send_log(client, text, document=None, html_text=False, reply_markup=None, photo=None, animation=None,
+                   disable_web_page_preview=False):
     """Envía un aviso al grupo de logs, con un archivo opcional.
 
+    disable_web_page_preview=True evita las vistas previas de enlaces en avisos de texto.
     html_text=True indica que `text` ya viene en HTML y no hay que convertirlo.
     reply_markup (dict de la Bot API) pone botones debajo: solo los puede enviar el bot asistente.
     animation=(nombre, bytes) envía un GIF o MP4 y photo=(nombre, bytes) una imagen, con `text` de pie
@@ -104,7 +107,8 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
             last = n == len(chain) - 1
             for intento in range(2):
                 try:
-                    await _bot_deliver(token, chat_id, kind, media, document, body, reply_markup)
+                    await _bot_deliver(token, chat_id, kind, media, document, body, reply_markup,
+                                       disable_web_page_preview=disable_web_page_preview)
                     return
                 except Exception as e:
                     if intento == 0 and not added:
@@ -126,6 +130,6 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
                 buffer.name = filename
                 await getattr(client, method)(chat_id, buffer, caption=text, **options)
                 return
-        await client.send_message(chat_id, text, **options)
+        await client.send_message(chat_id, text, disable_web_page_preview=disable_web_page_preview, **options)
     except Exception as e:
         report(e, "envío de logs", notify=False)
