@@ -149,7 +149,8 @@ class SanctionsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_partial_changes_and_real_table(self):
         old, new = self.member(("messages", "photos")), self.member(("messages", "videos"))
-        info = self.s.classify(self.update(old, new))
+        update = self.update(old, new)
+        info = self.s.classify(update)
         rich = self.s.format_notice(info, rich=True)
         self.assertIn("<table bordered compact>", rich)
         self.assertIn("<tr>", rich)
@@ -158,7 +159,7 @@ class SanctionsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rich.count("Videos"), 1)
         self.assertEqual(rich.count("Mensajes"), 1)
         self.assertIn("Test &amp; chat", rich)
-        await self.s.notify(self.client, self.update(old, new))
+        await self.s.notify(self.client, update)
         self.assertTrue(self.send.await_args.kwargs["disable_web_page_preview"])
         self.assertEqual(self.send.await_args.kwargs["rich_html"], rich)
 
@@ -174,6 +175,35 @@ class SanctionsTest(unittest.IsolatedAsyncioTestCase):
         self.s._remember(self.chat.id, expired)
         await self.s._watch(self.client, self.channel())
         self.assertEqual(self.send.await_count, 1)
+
+    def test_native_date_in_both_formats_and_duration(self):
+        date = datetime(2026, 12, 21, 4, 22, tzinfo=timezone.utc)
+        until = date + timedelta(hours=1)
+        info = dict(kind="restrict", chat=self.chat, actor=self.actor,
+                    denied=["messages"], date=date, until=until)
+        with patch.object(self.s.time, "time", return_value=date.timestamp()):
+            for rich in (False, True):
+                notice = self.s.format_notice(info, rich=rich)
+                self.assertIn(f'<tg-time unix="{int(date.timestamp())}" format="Dt">21/12/2026 04:22</tg-time>', notice)
+                self.assertIn(f'<tg-time unix="{int(until.timestamp())}" format="Dt">21/12/2026 05:22</tg-time>', notice)
+            offset = date.astimezone(timezone(timedelta(hours=-5)))
+            self.assertEqual(self.s._date_html(date), self.s._date_html(offset))
+            info["until"] = None
+            notice = self.s.format_notice(info, rich=True)
+            self.assertIn("Siempre", notice)
+            self.assertEqual(notice.count("<tg-time "), 1)
+            out_of_range = date + timedelta(days=1099)
+            self.assertNotIn("<tg-time", self.s._date_html(out_of_range))
+
+    def test_absent_date_uses_current_time(self):
+        from datetime import datetime as real_datetime
+        before = int(real_datetime.now(timezone.utc).timestamp())
+        rendered = self.s._date_html(None)
+        after = int(real_datetime.now(timezone.utc).timestamp())
+        self.assertRegex(rendered, r'^<tg-time unix="[0-9]+" format="Dt">')
+        stamp = int(rendered.split('"')[1])
+        self.assertLessEqual(before, stamp)
+        self.assertLessEqual(stamp, after)
 
     def test_locales_have_matching_keys(self):
         self.assertEqual({k for k in ES if k.startswith("sanc.")}, {k for k in EN if k.startswith("sanc.")})

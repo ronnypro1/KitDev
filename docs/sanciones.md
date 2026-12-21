@@ -20,7 +20,7 @@ Cuando te **banean, te expulsan, te silencian** o te cambian las **restricciones
 | ⬇️ Te quitaron el cargo de administrador | Ya no eres admin. |
 | 🔧 Te cambiaron los permisos de administrador | Lista los permisos nuevos y los quitados. |
 
-Cada aviso incluye el **grupo** (con enlace si es público, y su ID), **quién** lo hizo (nombre, `@usuario` e ID; lleva 🤖 si es un bot), la duración cuando la hay y la **hora** en tu zona horaria. Se envía un solo aviso por cada cambio real, tanto al quitar como al devolver permisos. El aviso usa una **tabla nativa, compacta y con bordes** de los mensajes ricos (Kurigram 2.2.26 / Bot API 10.3), no un bloque de código. Los enlaces siguen siendo pulsables, sin vista previa. Si Telegram rechaza los mensajes ricos, usa texto breve. Ejemplos:
+Cada aviso incluye el **grupo** (con enlace si es público, y su ID), **quién** lo hizo (nombre, `@usuario` e ID; lleva 🤖 si es un bot), la duración cuando la hay y la **fecha y hora locales de cada lector**. La fecha del aviso y el vencimiento temporal son fechas interactivas de Telegram; al pulsarlas puedes consultar la fecha o añadirla al calendario. Si el cliente no las interpreta, se conserva el texto de respaldo. Se envía un solo aviso por cada cambio real, tanto al quitar como al devolver permisos. El aviso usa una **tabla nativa, compacta y con bordes** de los mensajes ricos (Kurigram 2.2.26 / Bot API 10.3), no un bloque de código. Los enlaces siguen siendo pulsables, sin vista previa. Si Telegram rechaza los mensajes ricos, usa texto breve. Ejemplos:
 
 **🔒 Te quitaron permisos**
 

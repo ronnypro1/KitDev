@@ -157,6 +157,21 @@ def _local(dt):
         return str(dt)
 
 
+def _date_html(dt):
+    """Fecha nativa de Telegram, en la zona horaria y formato de cada lector."""
+    if dt is None:
+        dt = datetime.now().astimezone()
+    fallback = html.escape(_local(dt))
+    try:
+        stamp = int(dt.timestamp())
+        # Límites admitidos por las entidades de fecha de Telegram.
+        if 0 <= stamp <= int(time.time()) + 1098 * 86400:
+            return f'<tg-time unix="{stamp}" format="Dt">{fallback}</tg-time>'
+    except (AttributeError, TypeError, ValueError, OverflowError, OSError):
+        pass
+    return fallback
+
+
 def _person(user):
     if user is None:
         return html.escape(t("sanc.unknown"))
@@ -209,7 +224,7 @@ def _notice_rows(info):
         rows.append((t("sanc.field.by"), _person(info["actor"])))
     if kind in ("ban", "mute", "restrict", "restrict_changed") or (kind == "gone" and info.get("until")):
         until = info.get("until")
-        rows.append((t("sanc.field.duration"), html.escape(_local(until)) if until else t("sanc.field.forever")))
+        rows.append((t("sanc.field.duration"), _date_html(until) if until else t("sanc.field.forever")))
     if kind == "gone":
         rows.append((t("sanc.field.detail"), html.escape(t("sanc.gone_detail"))))
 
@@ -237,7 +252,7 @@ def _notice_rows(info):
         permissions("removed", info.get("removed", []))
     if kind in ("promote", "admin_changed") and info.get("title"):
         rows.append((t("sanc.field.title"), html.escape(info["title"])))
-    rows.append((t("sanc.field.date"), html.escape(_local(info.get("date")))))
+    rows.append((t("sanc.field.date"), _date_html(info.get("date"))))
     return t(f"sanc.title.{title}"), rows
 
 
