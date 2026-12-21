@@ -14,13 +14,14 @@ import os
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
+from types import SimpleNamespace
 
 from pyrogram import raw, utils
 from pyrogram.enums import ChatMemberStatus as S
 from pyrogram.enums import ChatType
-from pyrogram.types import Chat, ChatMember, ChatMemberUpdated
+from pyrogram.types import Chat
 
-from kitdev.core import tz
+from kitdev.core import settings, tz
 from kitdev.core.i18n import t
 from kitdev.core.logs import send_log
 
@@ -71,7 +72,8 @@ def _until(member):
         delta = dt - (datetime.now(dt.tzinfo) if dt.tzinfo else datetime.now())
     except Exception:
         return None
-    return None if delta > FOREVER else dt
+    # El epoch de Telegram (until_date=0) significa indefinido, no caducado.
+    return None if dt.timestamp() <= 0 or delta > FOREVER else dt
 
 
 def classify(update):
@@ -95,7 +97,7 @@ def classify(update):
         actor = getattr(new, "promoted_by", None)
     else:
         actor = None
-    actor = actor or getattr(update, "from_user", None)
+    actor = getattr(update, "from_user", None) or actor
     if actor is not None and getattr(actor, "is_self", False):
         return None  # lo hiciste tú (salir del grupo, quitarte un permiso...)
     info = {"chat": chat, "actor": actor, "date": getattr(update, "date", None)}
@@ -119,10 +121,12 @@ def classify(update):
                 "now_denied": [k for k in perms if not perms[k] and before.get(k, True)],
                 "now_allowed": [k for k in perms if perms[k] and not before.get(k, True)]}
     if so == S.RESTRICTED and sn == S.MEMBER:
-        return {**info, "kind": "unrestrict"}
+        return {**info, "kind": "unrestrict",
+                "now_allowed": [k for k, v in _flags(getattr(old, "permissions", None), PERMS).items() if not v]}
     if sn in ADMIN and so not in ADMIN:
         privs = _flags(getattr(new, "privileges", None), PRIVS)
-        return {**info, "kind": "promote", "granted": [k for k, v in privs.items() if v], "title": getattr(new, "custom_title", None)}
+        return {**info, "kind": "promote", "granted": [k for k, v in privs.items() if v], "title": getattr(new, "custom_title", None),
+                "current": [k for k, v in privs.items() if v], "current_title": getattr(new, "custom_title", None)}
     if so in ADMIN and sn in (S.MEMBER, S.RESTRICTED):
         return {**info, "kind": "demote"}
     if so in ADMIN and sn in ADMIN:
@@ -133,7 +137,8 @@ def classify(update):
         title_old, title_new = getattr(old, "custom_title", None), getattr(new, "custom_title", None)
         if not added and not removed and title_old == title_new:
             return None
-        return {**info, "kind": "admin_changed", "added": added, "removed": removed, "title": title_new if title_old != title_new else None}
+        return {**info, "kind": "admin_changed", "added": added, "removed": removed, "title": title_new if title_old != title_new else None,
+                "current": [k for k, v in after.items() if v], "current_title": title_new}
     return None
 
 
@@ -184,77 +189,69 @@ def _permission_names(keys):
     return [t("sanc.short." + k) for k in keys]
 
 
-def _permission_table(sections):
-    """Bordes monoespaciados compatibles con HTML de Telegram; sin repetir permisos."""
-    blocks = []
-    for label, keys in sections:
-        if not keys:
-            continue
-        rows = [t("sanc.table." + label)]
-        line = ""
-        for name in _permission_names(keys):
-            if line and len(line) + len(name) + 2 > 28:
-                rows.append(line)
-                line = name
-            else:
-                line = f"{line}, {name}" if line else name
-        if line:
-            rows.append(line)
-        blocks.append(rows)
-    if not blocks:
-        return ""
-    width = max(len(row) for block in blocks for row in block)
-    lines = ["┌" + "─" * (width + 2) + "┐"]
-    for index, block in enumerate(blocks):
-        if index:
-            lines.append("├" + "─" * (width + 2) + "┤")
-        lines.extend("│ " + row.ljust(width) + " │" for row in block)
-    lines.append("└" + "─" * (width + 2) + "┘")
-    return "<pre>" + html.escape("\n".join(lines)) + "</pre>"
-
-
-def format_notice(info):
-    """El aviso en HTML: grupo, responsable, duración y permisos sin duplicados."""
+def _notice_rows(info):
+    """Filas comunes a la tabla nativa y al texto de reserva."""
     kind = info["kind"]
     title = kind
-    if kind == "restrict" or (kind == "restrict_changed" and info.get("now_denied") and not info.get("now_allowed")):
+    if kind == "restrict" or (kind == "mute" and len(info.get("denied", [])) > 1) or (
+        kind == "restrict_changed" and info.get("now_denied") and not info.get("now_allowed")
+    ):
         title = "permissions_removed"
-    elif kind == "restrict_changed" and info.get("now_allowed") and not info.get("now_denied"):
+    elif kind == "unrestrict" or (kind == "restrict_changed" and info.get("now_allowed") and not info.get("now_denied")):
         title = "permissions_restored"
-    lines = [t(f"sanc.title.{title}"), t("sanc.group", group=_group(info["chat"]))]
-    if kind != "gone":
-        lines.append(t("sanc.by", who=_person(info["actor"])))
-    if kind == "gone":
-        if info.get("until"):
-            lines.append(t("sanc.until", when=_local(info["until"])))
-        lines.append(t("sanc.gone_detail"))
-    if kind in ("ban", "mute", "restrict", "restrict_changed"):
-        until = info.get("until")
-        lines.append(t("sanc.until", when=_local(until)) if until else t("sanc.forever"))
+    elif kind == "admin_changed" and info.get("removed") and not info.get("added"):
+        title = "admin_removed"
+    elif kind == "admin_changed" and info.get("added") and not info.get("removed"):
+        title = "admin_granted"
 
-    sections = []
+    rows = [(t("sanc.field.group"), _group(info["chat"]))]
+    if kind != "gone":
+        rows.append((t("sanc.field.by"), _person(info["actor"])))
+    if kind in ("ban", "mute", "restrict", "restrict_changed") or (kind == "gone" and info.get("until")):
+        until = info.get("until")
+        rows.append((t("sanc.field.duration"), html.escape(_local(until)) if until else t("sanc.field.forever")))
+    if kind == "gone":
+        rows.append((t("sanc.field.detail"), html.escape(t("sanc.gone_detail"))))
+
+    def permissions(label, keys):
+        if keys:
+            names = _permission_names(keys)
+            rows.append((t("sanc.field." + label), html.escape(", ".join(names))))
+
     if kind in ("mute", "restrict", "restrict_changed"):
         denied = info.get("denied", [])
-        removed = info.get("now_denied", []) if kind == "restrict_changed" else []
+        removed = info.get("now_denied", [])
         still_denied = [k for k in denied if k not in removed]
         if removed and still_denied:
-            sections.extend([("removed", removed), ("still_denied", still_denied)])
+            permissions("removed", removed)
+            permissions("still_denied", still_denied)
         else:
-            sections.append(("denied", denied or removed))
-        if kind == "restrict_changed":
-            sections.append(("restored", info.get("now_allowed", [])))
+            permissions("denied", denied or removed)
+        permissions("restored", info.get("now_allowed", []))
+    elif kind == "unrestrict":
+        permissions("restored", info.get("now_allowed", []))
     elif kind == "promote":
-        sections.append(("granted", info.get("granted", [])))
+        permissions("granted", info.get("granted", []))
     elif kind == "admin_changed":
-        sections.extend([("granted", info.get("added", [])), ("removed", info.get("removed", []))])
-
-    table = _permission_table(sections)
-    if table:
-        lines.append(table)
+        permissions("granted", info.get("added", []))
+        permissions("removed", info.get("removed", []))
     if kind in ("promote", "admin_changed") and info.get("title"):
-        lines.append(t("sanc.admin_title", title=html.escape(info["title"])))
-    lines.append(t("sanc.when", when=_local(info.get("date"))))
-    return "\n".join(lines)
+        rows.append((t("sanc.field.title"), html.escape(info["title"])))
+    rows.append((t("sanc.field.date"), html.escape(_local(info.get("date")))))
+    return t(f"sanc.title.{title}"), rows
+
+
+def format_notice(info, rich=False):
+    """Tabla nativa de mensajes ricos (Bot API 10.3); texto breve si no es compatible."""
+    title, rows = _notice_rows(info)
+    if not rich:
+        return "\n".join([title] + [f"<b>{html.escape(label)}:</b> {value}" for label, value in rows])
+    cells = "".join(
+        f'<tr><td align="left" valign="middle"><b>{html.escape(label)}</b></td>'
+        f'<td align="left" valign="middle">{value}</td></tr>'
+        for label, value in rows
+    )
+    return f"<p>{title}</p><table bordered compact>{cells}</table>"
 
 
 # ---------- aviso ----------
@@ -264,16 +261,38 @@ _pending = {}  # (grupo, quien) → tarea del aviso de ban que espera por si res
 _gone_pending = {}  # (grupo, «gone») → tarea del aviso «perdiste el acceso» que espera por si llega uno con autor
 
 
+_last_permissions = {}  # chat -> estado del último aviso; no depende de quién lo informó
+
+
 def _duplicate(info):
-    now = time.time()
+    now = time.monotonic()
     for key, moment in list(_seen.items()):
         if now - moment > DEDUP_SECONDS:
             del _seen[key]
-    key = (info["chat"].id, info["kind"], getattr(info["actor"], "id", None))
-    if key in _seen:
-        return True
-    _seen[key] = now
-    return False
+    for chat_id, (_, moment) in list(_last_permissions.items()):
+        if now - moment > DEDUP_SECONDS:
+            del _last_permissions[chat_id]
+
+    kind, chat_id = info["kind"], info["chat"].id
+    if kind in ("mute", "restrict", "restrict_changed", "unrestrict"):
+        until = info.get("until")
+        signature = ("member", tuple(sorted(info.get("denied", []))), int(until.timestamp()) if until else None)
+    elif kind in ("promote", "admin_changed", "demote"):
+        signature = ("admin", tuple(sorted(info.get("current", info.get("granted", [])))),
+                     info.get("current_title"), kind == "demote")
+    else:
+        _last_permissions.pop(chat_id, None)
+        key = (chat_id, kind, getattr(info["actor"], "id", None))
+        if key in _seen:
+            return True
+        _seen[key] = now
+        return False
+
+    previous = _last_permissions.get(chat_id)
+    if previous and previous[0] == signature:
+        return True  # el evento y la revisión del mismo estado pueden llegar juntos
+    _last_permissions[chat_id] = (signature, now)
+    return False  # quitar → devolver → quitar son tres cambios, aunque ocurran en el mismo minuto
 
 
 def _key(info):
@@ -287,7 +306,8 @@ async def _send(client, info):
             task.cancel()
     if _duplicate(info):
         return False
-    await send_log(client, format_notice(info), html_text=True, disable_web_page_preview=True)
+    await send_log(client, format_notice(info), html_text=True, disable_web_page_preview=True,
+                   rich_html=format_notice(info, rich=True))
     return True
 
 
@@ -307,6 +327,10 @@ async def notify(client, update):
     expulsó (quitar y volver a dejar entrar), y se avisa de una sola vez como expulsión.
     """
     info = classify(update)
+    subject = update.new_chat_member or update.old_chat_member
+    if subject is not None and getattr(getattr(subject, "user", None), "is_self", False):
+        if getattr(update.chat, "type", None) in CHAT_TYPES:
+            _remember(update.chat.id, update.new_chat_member)
     dbg("evento de miembro en %s: %s", getattr(update.chat, "id", "?"), info and info["kind"])
     if info is None:
         return False
@@ -330,31 +354,38 @@ async def notify(client, update):
 # administradores sí). Pero cualquier novedad de un supergrupo trae tu estado actual: tus restricciones y tus
 # derechos de administrador. Aquí se vigilan: si cambian, se consulta quién lo hizo y se avisa igual.
 
-FRESH = 300  # segundos: una restricción ya activa al arrancar solo se avisa si es así de reciente
-GONE_WINDOW = 6  # segundos de espera por si llega un aviso con autor antes que el de «perdiste el acceso»
-_RESTRICT_FLAGS = (
-    "view_messages", "send_messages", "send_media", "send_stickers", "send_gifs", "send_games", "send_inline",
-    "embed_links", "send_polls", "change_info", "invite_users", "pin_messages", "manage_topics", "send_photos",
-    "send_videos", "send_roundvideos", "send_audios", "send_voices", "send_docs", "send_plain", "send_reactions",
-)
-_UNSEEN = object()
-_sigs = {}  # id del canal → (mis restricciones, mis derechos de admin) la última vez que lo vi
-_members = {}  # id del canal → mi ChatMember la última vez que lo consulté
-_checking = set()
+FRESH = 300  # primera observación por evento: solo avisar de una restricción realmente reciente
+GONE_WINDOW = 6
+POLL_SECONDS = 45
+POLL_LIMIT = 100
+_members = {}  # id de chat -> último estado personal observado (no los permisos globales)
+_changed_at = {}  # para que una respuesta de sondeo antigua no sobrescriba un evento más nuevo
+_chats = {}
+_poll_task = None
+
+# ChatBannedRights usa flags inversos; los permisos agregados de Telegram también
+# pueden aparecer en clientes antiguos (send_media, send_messages).
+_RAW_PERMS = {
+    "messages": ("send_plain", "send_messages"),
+    "photos": ("send_photos", "send_media"), "videos": ("send_videos", "send_media"),
+    "audios": ("send_audios", "send_media"), "documents": ("send_docs", "send_media"),
+    "voice_notes": ("send_voices", "send_media"), "video_notes": ("send_roundvideos", "send_media"),
+    "polls": ("send_polls",), "other": ("send_stickers", "send_gifs", "send_games", "send_inline"),
+    "previews": ("embed_links",), "react": ("send_reactions",), "change_info": ("change_info",),
+    "invite_users": ("invite_users",), "pin_messages": ("pin_messages",), "topics": ("manage_topics",),
+}
+_RAW_PRIVS = {
+    "manage_chat": ("other",), "delete_messages": ("delete_messages",), "manage_video_chats": ("manage_call",),
+    "restrict_members": ("ban_users",), "promote_members": ("add_admins",), "change_info": ("change_info",),
+    "invite_users": ("invite_users",), "post_stories": ("post_stories",), "edit_stories": ("edit_stories",),
+    "delete_stories": ("delete_stories",), "post_messages": ("post_messages",), "edit_messages": ("edit_messages",),
+    "pin_messages": ("pin_messages",), "topics": ("manage_topics",), "anonymous": ("anonymous",),
+}
 
 
 def dbg(message, *args):
     if DEBUG:
         log.info("[sanciones] " + message, *args)
-
-
-def _bytes(obj):
-    return obj.write() if obj is not None else b""
-
-
-def _restricted(channel):
-    rights = getattr(channel, "banned_rights", None)
-    return rights is not None and any(getattr(rights, flag, False) for flag in _RESTRICT_FLAGS)
 
 
 def _chat_of(channel):
@@ -370,87 +401,231 @@ def _delta(dt):
     return dt - (datetime.now(dt.tzinfo) if dt.tzinfo else datetime.now())
 
 
-def _past(dt, margin=60):
-    """¿Esa fecha ya pasó (o pasa en menos de `margin` segundos)?"""
-    if not isinstance(dt, datetime):
-        return False
-    try:
-        return _delta(dt) < timedelta(seconds=margin)
-    except Exception:
-        return False
+def _remember(chat_id, member):
+    if member is None:
+        _members.pop(chat_id, None)
+    else:
+        _members[chat_id] = member
+    _changed_at[chat_id] = time.monotonic()
 
 
-async def scan(client, chats):
-    """Mira los grupos que trae una novedad de Telegram (`chats`) y avisa si tu estado en alguno cambió."""
+def _raw_flags(rights, table, mapping, inverted=False):
+    return SimpleNamespace(**{
+        attr: (not value if inverted else value)
+        for attr, key in table
+        for value in [any(bool(getattr(rights, flag, False)) for flag in mapping[key])]
+    })
+
+
+def _raw_member(user, banned=None, admin=None, *, owner=False, left=False, title=None):
+    if banned is not None:
+        perms = _raw_flags(banned, PERMS, _RAW_PERMS, inverted=True)
+        if getattr(banned, "view_messages", False):
+            status = S.BANNED
+        elif any(not value for value in _flags(perms, PERMS).values()):
+            status = S.RESTRICTED
+        else:
+            status = S.MEMBER
+        stamp = getattr(banned, "until_date", 0)
+        return SimpleNamespace(status=status, user=user, permissions=perms,
+                               until_date=utils.timestamp_to_datetime(stamp) if stamp else None)
+    if owner:
+        return SimpleNamespace(status=S.OWNER, user=user)
+    if admin is not None:
+        privileges = _raw_flags(admin, PRIVS, _RAW_PRIVS)
+        # Telegram implica gestionar el chat si se tiene cualquier derecho de administrador.
+        privileges.can_manage_chat = True
+        return SimpleNamespace(status=S.ADMINISTRATOR, user=user, privileges=privileges, custom_title=title)
+    return SimpleNamespace(status=S.LEFT if left else S.MEMBER, user=user)
+
+
+def _from_participant(user, participant):
+    if participant is None:
+        return None
+    return _raw_member(
+        user, getattr(participant, "banned_rights", None), getattr(participant, "admin_rights", None),
+        owner=isinstance(participant, raw.types.ChannelParticipantCreator),
+        left=isinstance(participant, raw.types.ChannelParticipantLeft),
+        title=getattr(participant, "rank", None),
+    )
+
+
+def _state(member):
+    if member is None:
+        return None
+    if member.status in (S.RESTRICTED, S.BANNED):
+        until = _until(member)
+        return (member.status, tuple(sorted(k for k, v in _flags(getattr(member, "permissions", None), PERMS).items() if not v)), int(until.timestamp()) if until else None)
+    if member.status in ADMIN:
+        return (member.status, tuple(sorted(k for k, v in _flags(getattr(member, "privileges", None), PRIVS).items() if v)))
+    return (member.status,)
+
+
+async def _self(client):
+    return getattr(client, "me", None) or await client.get_me()
+
+
+def _actor_of(users, actor_id, own_id):
+    if not actor_id:
+        return None
+    user = users.get(actor_id)
+    return SimpleNamespace(
+        id=actor_id, first_name=getattr(user, "first_name", None),
+        last_name=getattr(user, "last_name", None), username=getattr(user, "username", None),
+        is_self=actor_id == own_id, is_bot=bool(getattr(user, "bot", False)),
+    )
+
+
+async def on_raw(client, update, users, chats):
+    """El evento exacto tiene prioridad sobre la foto de derechos incluida en la misma actualización."""
+    users, chats = users or {}, chats or {}
+    skip = None
+    if isinstance(update, raw.types.UpdateChannelParticipant):
+        me = await _self(client)
+        if update.user_id == me.id:
+            chat_id = utils.get_channel_id(update.channel_id)
+            channel = chats.get(update.channel_id)
+            chat = _chat_of(channel) if channel is not None else _chats.get(chat_id)
+            if chat is None:
+                try:
+                    chat = await client.get_chat(chat_id)
+                except Exception:
+                    chat = Chat(id=chat_id, type=ChatType.SUPERGROUP)
+            _chats[chat_id] = chat
+            actor = _actor_of(users, update.actor_id, me.id)
+            old = _from_participant(me, getattr(update, "prev_participant", None)) or _members.get(chat_id)
+            new = _from_participant(me, getattr(update, "new_participant", None))
+            await notify(client, SimpleNamespace(
+                chat=chat, from_user=actor, date=utils.timestamp_to_datetime(update.date),
+                old_chat_member=old, new_chat_member=new,
+            ))
+            skip = update.channel_id
+    if chats:
+        await scan(client, chats, skip_channel=skip)
+
+
+async def scan(client, chats, *, baseline=False, observed_before=None, skip_channel=None):
+    """Solo objetos Channel completos: los min no traen los derechos personales fiables."""
     for channel in list(chats.values()):
+        if channel.id == skip_channel:
+            continue
         try:
             if isinstance(channel, raw.types.ChannelForbidden):
-                await _lost(client, channel)
+                if not baseline:
+                    await _lost(client, channel)
             elif isinstance(channel, raw.types.Channel):
-                await _watch(client, channel)
+                chat_id = utils.get_channel_id(channel.id)
+                if observed_before is not None and _changed_at.get(chat_id, 0) > observed_before:
+                    continue
+                await _watch(client, channel, baseline=baseline)
         except Exception as e:
             log.warning("No pude revisar tu estado en un grupo: %s", e)
 
 
-async def _watch(client, channel):
+async def _watch(client, channel, *, baseline=False):
+    if getattr(channel, "min", False):
+        return
+    chat = _chat_of(channel)
     if getattr(channel, "left", False):
-        _sigs.pop(channel.id, None)
+        _remember(chat.id, None)
         return
-    sig = (_bytes(getattr(channel, "banned_rights", None)), _bytes(getattr(channel, "admin_rights", None)))
-    prev = _sigs.get(channel.id, _UNSEEN)
-    _sigs[channel.id] = sig
-    if prev == sig:
+    _chats[chat.id] = chat
+    me = await _self(client)
+    old = _members.get(chat.id)
+    member = _raw_member(me, getattr(channel, "banned_rights", None), getattr(channel, "admin_rights", None),
+                         owner=bool(getattr(channel, "creator", False)))
+    # El Channel no tiene el título personal: conservarlo si ya lo conocíamos.
+    if old is not None and member.status in ADMIN and old.status in ADMIN:
+        member.custom_title = getattr(old, "custom_title", None)
+    if _state(old) == _state(member):
         return
-    if prev is _UNSEEN:
-        if not _restricted(channel):
-            return  # primera vez que lo veo y no tengo restricciones: nada con qué comparar
-        dbg("primera vez que veo %s y estás restringido: miro si es reciente", channel.id)
-        await _inspect(client, channel, fresh_only=True)
-    else:
-        dbg("tus derechos cambiaron en %s", channel.id)
-        await _inspect(client, channel, fresh_only=False)
-
-
-async def _inspect(client, channel, fresh_only):
-    if channel.id in _checking:
+    _remember(chat.id, member)  # antes de hacer peticiones: no perder cambios rápidos
+    if baseline and old is None:
         return
-    _checking.add(channel.id)
-    try:
-        chat = _chat_of(channel)
-        member = await client.get_chat_member(chat.id, "me")
-        old = _members.get(channel.id)
-        _members[channel.id] = member
-        has_date = member.status in (S.RESTRICTED, S.BANNED, S.ADMINISTRATOR) and getattr(member, "joined_date", None)
-        when = member.joined_date if has_date else None
-        if fresh_only:
-            try:
-                recent = when is not None and -timedelta(seconds=60) < -_delta(when) < timedelta(seconds=FRESH)
-            except Exception:
-                recent = False
-            if not recent:
-                dbg("en %s la restricción no es reciente: no aviso", chat.id)
+    actor = None
+    if old is None and member.status not in (S.RESTRICTED, S.BANNED):
+        return  # primera observación sin una sanción conocida
+    if member.status in (S.RESTRICTED, S.BANNED, S.ADMINISTRATOR):
+        try:
+            actual = await client.get_chat_member(chat.id, "me")
+            if _state(actual) == _state(member):
+                actor = getattr(actual, "restricted_by", None) or getattr(actual, "promoted_by", None)
+                if old is None:
+                    when = getattr(actual, "joined_date", None)
+                    if not isinstance(when, datetime) or not (-timedelta(seconds=FRESH) < _delta(when) < timedelta(seconds=60)):
+                        return  # una restricción previa al arranque no es una novedad
+            elif old is None:
                 return
-        if old is not None and old.status == S.RESTRICTED and _past(getattr(old, "until_date", None)):
-            dbg("en %s la restricción caducó sola: no aviso", chat.id)
-            return
-        if old is None:
-            old = ChatMember(status=S.MEMBER, user=member.user)
-        actor = getattr(member, "restricted_by", None) or getattr(member, "promoted_by", None)
-        info = classify(ChatMemberUpdated(chat=chat, from_user=actor, date=when, old_chat_member=old, new_chat_member=member))
-        dbg("en %s: %s → %s (%s)", chat.id, old.status.name, member.status.name, info and info["kind"])
-        if info is not None:
-            await _send(client, info)
-    finally:
-        _checking.discard(channel.id)
+        except Exception:
+            if old is None:
+                return
+    if old is None:
+        old = SimpleNamespace(status=S.MEMBER, user=me)
+    # No ocultar una retirada de permisos por la fecha de la restricción anterior.
+    # Solo ignorar la liberación automática de una restricción temporal que ya venció.
+    deadline = _until(old)
+    if old.status == S.RESTRICTED and member.status == S.MEMBER and deadline and _delta(deadline) <= timedelta(0):
+        return
+    info = classify(SimpleNamespace(
+        chat=chat, from_user=actor, date=datetime.now().astimezone(), old_chat_member=old, new_chat_member=member,
+    ))
+    dbg("en %s: %s → %s (%s)", chat.id, old.status.name, member.status.name, info and info["kind"])
+    if info is not None:
+        await _send(client, info)
+
+
+async def _poll(client):
+    """Una consulta de diálogos por intervalo, alternando principal y archivo; sin consultar cada miembro."""
+    seeded = set()
+    folder = 0
+    while True:
+        if not settings.get("sanc_enabled"):
+            seeded.clear()
+            _members.clear()
+            _changed_at.clear()
+            _chats.clear()
+            _last_permissions.clear()
+        else:
+            try:
+                started = time.monotonic()
+                result = await client.invoke(raw.functions.messages.GetDialogs(
+                    offset_date=0, offset_id=0, offset_peer=raw.types.InputPeerEmpty(),
+                    limit=POLL_LIMIT, hash=0, folder_id=folder,
+                ))
+                await scan(client, {c.id: c for c in getattr(result, "chats", [])},
+                           baseline=folder not in seeded, observed_before=started)
+                seeded.add(folder)
+                folder = 1 - folder
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                dbg("sondeo de derechos: %s", e)
+                # Respetar FloodWait y no encadenar peticiones rápidas.
+                delay = getattr(e, "value", 0)
+                await asyncio.sleep(max(POLL_SECONDS, delay if isinstance(delay, (int, float)) else 0))
+                continue
+        await asyncio.sleep(POLL_SECONDS if len(seeded) != 1 else 2)
+
+
+def start_auto(client):
+    global _poll_task
+    if _poll_task is None or _poll_task.done():
+        _poll_task = asyncio.create_task(_poll(client))
+
+
+def stop_auto():
+    global _poll_task
+    if _poll_task is not None:
+        _poll_task.cancel()
+        _poll_task = None
 
 
 async def _lost(client, forbidden):
     """Un grupo que antes veías ya no es accesible: te sacaron, te banearon o dejó de existir."""
-    if forbidden.id not in _sigs:
-        return  # solo los que vi en esta sesión: no avisar de grupos viejos
-    _sigs.pop(forbidden.id, None)
-    _members.pop(forbidden.id, None)
     chat = _chat_of(forbidden)
+    if chat.id not in _members:
+        return  # solo los que vi en esta sesión: no avisar de grupos viejos
+    _remember(chat.id, None)
     until = None
     if getattr(forbidden, "until_date", None):
         dt = utils.timestamp_to_datetime(forbidden.until_date)

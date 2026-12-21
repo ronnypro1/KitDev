@@ -45,6 +45,12 @@ async def bot_send(token, chat_id, text, reply_markup=None, disable_web_page_pre
     await _api(token, "sendMessage", **params)
 
 
+async def bot_send_rich(token, chat_id, body):
+    """Bot API 10.3: envío rico real, sin convertir la tabla en texto preformateado."""
+    await _api(token, "sendRichMessage", chat_id=chat_id,
+               rich_message=json.dumps({"html": body, "skip_entity_detection": True}))
+
+
 async def ask(client, text=None, photo=None, timeout=20):
     """Envía un mensaje o una foto a BotFather y devuelve su siguiente respuesta."""
     last = [m async for m in client.get_chat_history("BotFather", limit=1)]

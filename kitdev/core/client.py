@@ -77,6 +77,9 @@ class KitClient(Client):
         from kitdev.core.autobackup import start_auto as start_backups
 
         start_backups(self)
+        from kitdev.core import sanctions
+
+        sanctions.start_auto(self)
         from kitdev.core.banner import show_ready
 
         await safe_call("aviso de arranque", show_ready())
@@ -98,6 +101,9 @@ class KitClient(Client):
         from kitdev.core import autobackup
 
         autobackup.stop_auto()
+        from kitdev.core import sanctions
+
+        sanctions.stop_auto()
         log.info("Deteniendo KitDev...")
         await safe_call("copia final", autobackup.on_stop(self))
         from kitdev.core import state

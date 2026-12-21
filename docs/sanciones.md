@@ -15,31 +15,31 @@ Cuando te **banean, te expulsan, te silencian** o te cambian las **restricciones
 | 🔇 Te silenciaron | No puedes enviar mensajes. Dice hasta cuándo. |
 | 🔒 Te quitaron permisos | Se restringen algunos permisos, como enviar fotos o videos. Muestra lo que no puedes hacer en una tabla compacta. |
 | 🔧 Te cambiaron las restricciones / ✅ Te devolvieron permisos | Distingue los permisos quitados, los que siguen restringidos y los recuperados, sin duplicarlos. |
-| ✅ Te quitaron las restricciones | Vuelves a ser un miembro normal. |
+| ✅ Te devolvieron permisos | Se levantan las restricciones personales. Siguen aplicándose los permisos generales del grupo. |
 | ⭐ Te hicieron administrador | Con los permisos que te dieron y tu título. |
 | ⬇️ Te quitaron el cargo de administrador | Ya no eres admin. |
 | 🔧 Te cambiaron los permisos de administrador | Lista los permisos nuevos y los quitados. |
 
-Cada aviso incluye el **grupo** (con enlace si es público, y su ID), **quién** lo hizo (nombre, `@usuario` e ID; lleva 🤖 si es un bot), la duración cuando la hay y la **hora** en tu zona horaria. Los permisos aparecen en una tabla con bordes; los enlaces siguen siendo pulsables, pero sin vista previa. Ejemplo:
+Cada aviso incluye el **grupo** (con enlace si es público, y su ID), **quién** lo hizo (nombre, `@usuario` e ID; lleva 🤖 si es un bot), la duración cuando la hay y la **hora** en tu zona horaria. Se envía un solo aviso por cada cambio real, tanto al quitar como al devolver permisos. El aviso usa una **tabla nativa, compacta y con bordes** de los mensajes ricos (Kurigram 2.2.26 / Bot API 10.3), no un bloque de código. Los enlaces siguen siendo pulsables, sin vista previa. Si Telegram rechaza los mensajes ricos, usa texto breve. Ejemplos:
 
-```
-🔒 Te quitaron permisos
-👥 Grupo: Mi Grupo (-1001234567890)
-👮 Quién: Ana (@ana_q · 77)
-⏳ Duración: para siempre
-┌────────────────────────────┐
-│ NO PUEDES                  │
-│ Mensajes                   │
-│ Multimedia y archivos      │
-│ Encuestas, Stickers y GIFs │
-│ Vista previa de enlaces    │
-│ Reacciones, Cambiar info   │
-│ Invitar usuarios           │
-│ Fijar mensajes             │
-│ Gestionar temas            │
-└────────────────────────────┘
-🕒 20/12/2026 16:34
-```
+**🔒 Te quitaron permisos**
+
+| | |
+| --- | --- |
+| Grupo | Mi Grupo (-1001234567890) |
+| Quién | Ana (@ana_q · 77) |
+| Duración | Siempre |
+| No puedes | Mensajes, Multimedia y archivos |
+| Fecha | 20/12/2026 16:34 |
+
+**✅ Te devolvieron permisos**
+
+| | |
+| --- | --- |
+| Grupo | Mi Grupo (-1001234567890) |
+| Quién | Ana (@ana_q · 77) |
+| Ahora puedes | Mensajes, Multimedia y archivos |
+| Fecha | 20/12/2026 16:35 |
 
 ## Activarlos o desactivarlos
 
@@ -49,10 +49,10 @@ Vienen **activados**. Para cambiarlo: abre tu [bot asistente](asistente.md), pul
 
 - Solo avisa de cambios sobre **tu cuenta**, nunca de otras personas.
 - **No avisa si lo haces tú**, por ejemplo al salir de un grupo.
-- Depende de que **Telegram informe del cambio a tu cuenta**. KitDev lo mira de dos formas: con el evento que Telegram manda a tu cuenta y, además, revisando tus restricciones y derechos cada vez que llega una novedad de un supergrupo (así detecta un mute o un cambio de permisos aunque el evento no llegue, y consulta quién fue). Si el cambio no llega a tu cuenta de ninguna forma, no puede avisar; cuando no se sabe quién fue, el aviso pone «Telegram no lo indica».
+- KitDev combina el evento de miembro, el evento MTProto y los derechos personales de los canales y supergrupos que Telegram devuelve. Como respaldo revisa hasta 100 diálogos recientes de la carpeta principal o archivada por consulta, alternando cada 45 segundos. No revisa los permisos globales del grupo ni avisa de sanciones antiguas al crear la referencia inicial. Si una sanción y su reversión suceden entre dos consultas y Telegram no envía ningún evento, pueden pasar inadvertidas. Cuando no se conoce al responsable, el aviso dice «Telegram no lo indica».
 - No cubre los permisos del grupo para todos los miembros (los permisos por defecto): Telegram no dice quién los cambió.
 - Si te sacan del propio grupo de logs, ese aviso no puede llegar.
-- KitDev **no guarda nada** de esto: el aviso solo se envía a tu grupo de logs. Como menciona grupos y personas, mantenlo privado ([Privacidad y datos](privacidad.md)).
+- KitDev solo mantiene los estados recientes en memoria, **no los guarda en la base de datos**. El aviso solo se envía a tu grupo de logs. Como menciona grupos y personas, mantenlo privado ([Privacidad y datos](privacidad.md)).
 
 ## Si no te llega un aviso
 

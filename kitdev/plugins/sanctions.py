@@ -21,8 +21,8 @@ async def _on_member(client, update):
 
 @safe("avisos de sanciones (estado)", reply=None)
 async def _on_raw(client, update, users, chats):
-    if chats and settings.get("sanc_enabled"):
-        await sanctions.scan(client, chats)
+    if settings.get("sanc_enabled"):
+        await sanctions.on_raw(client, update, users, chats)
 
 
 @safe("avisos de sanciones (mensaje)", reply=None)
