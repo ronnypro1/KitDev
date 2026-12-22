@@ -11,6 +11,7 @@ medios (uso de red, variables de entorno) se aceptan y se anotan, porque viene d
 import asyncio
 import json
 import logging
+import os
 import re
 
 from kitdev.config import ADDONS, ADDONS_CHANNEL
@@ -58,9 +59,9 @@ def _stamp(message):
     return {"msg": message.id, "edit": edit}
 
 
-def _track(name, message):
+def _track(name, message, signed_meta=None):
     data = state.load()
-    data.setdefault(TRACK_KEY, {})[name] = _stamp(message)
+    data.setdefault(TRACK_KEY, {})[name] = dict(_stamp(message), **(signed_meta or {}))
     state.save(data)
 
 
@@ -112,13 +113,33 @@ async def _install_one(client, name, message):
         return "skip", ("builtin", None)
     if path.exists() and previous is None:
         return "skip", ("manual", None)
-    if previous == stamp and path.exists():
+    if previous and all(previous.get(k) == v for k, v in stamp.items()) and path.exists() and not os.environ.get("KITDEV_ADDON_PUBLIC_KEY"):
         return "ok", None
     if (message.document.file_size or 0) > scanner.MAX_SIZE:
         return "skip", ("big", None)
 
     buffer = await client.download_media(message, in_memory=True)
-    source = buffer.getvalue().decode("utf-8", errors="replace")
+    raw = buffer.getvalue()
+    if len(raw) > scanner.MAX_SIZE:
+        return "skip", ("big", None)
+    signed_meta = None
+    public_key = os.environ.get("KITDEV_ADDON_PUBLIC_KEY", "").strip()
+    if public_key:
+        try:
+            from kitdev.core.addon_signatures import verify
+            signed_meta, _ = verify(raw, name, bytes.fromhex(public_key))
+            if previous and previous.get("version"):
+                old = tuple(map(int, previous["version"].split(".")))
+                new = tuple(map(int, signed_meta["version"].split(".")))
+                if new < old or (new == old and previous.get("sha256") != signed_meta["sha256"]):
+                    return "skip", ("signature", "versión antigua o reutilizada")
+            if previous and previous.get("sha256") == signed_meta["sha256"] and previous.get("version") == signed_meta["version"] and path.exists() and path.read_bytes() == raw:
+                return "ok", None
+        except Exception:
+            return "skip", ("signature", "firma inválida o clave incorrecta")
+    elif previous and previous.get("version"):
+        return "skip", ("signature", "falta la clave pública configurada")
+    source = raw.decode("utf-8")
     result = scanner.scan(source)
     if result["error"]:
         return "skip", ("scan", result["error"])
@@ -138,7 +159,7 @@ async def _install_one(client, name, message):
     loader.ADDONS_DIR.mkdir(parents=True, exist_ok=True)
     if updating:
         loader.unload_addon(name)
-    path.write_text(source, encoding="utf-8")
+    path.write_bytes(raw)
     if not loader.load_addon(path):
         reason = loader.FAILED.get(f"addon {name}", "?")
         loader.unload_addon(name)
@@ -148,7 +169,7 @@ async def _install_one(client, name, message):
         else:
             path.unlink(missing_ok=True)
         return "skip", ("load", reason)
-    _track(name, message)
+    _track(name, message, signed_meta)
     commands = " ".join(f".{c}" for c in sorted(PLUGINS.get(name, {}).get("commands", {})))
     return ("updated" if updating else "new"), commands
 
@@ -176,6 +197,7 @@ def summary(results):
         "big": "pesa demasiado",
         "name": "nombre de archivo no válido",
         "review": "la revisión de seguridad encontró avisos",
+        "signature": "verificación criptográfica rechazada",
     }
     lines = []
     for name, kind, data in results:
