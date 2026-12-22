@@ -5,3 +5,4 @@ tzdata
 Pillow
 pymongo
 pg8000
+cryptography>=44.0.0
