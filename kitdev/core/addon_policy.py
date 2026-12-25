@@ -12,7 +12,7 @@ OFFICIAL_NAMES = frozenset({"typewriter", "fakeaction", "quote", "paste"})
 
 # Maintainer's public verification key. Never commit the private key.
 # This key is part of the code trust root and cannot be overridden via environment.
-OFFICIAL_PUBLIC_KEY_HEX = "b206c890391983766b2b9f66368350c390067dc6f2053de93d503fcb3ade268f"
+OFFICIAL_PUBLIC_KEY_HEX = "b206c890391983766b2b9f66368350c390067dc6f2053de93d503fcb3dde268f"
 MAX_SIGNED_SIZE = 200 * 1024
 
 
