@@ -41,7 +41,7 @@ DEFAULT_ALLOWED = frozenset(
 )  # fmt: skip
 
 # Comandos que ni un fullsudo puede usar: así uno comprometido no crea más sudos ni te quita de en medio.
-OWNER_ONLY = frozenset({"addsudo", "delsudo", "fullsudo", "migrate"})  # migrate cambia tu base y tu .env
+OWNER_ONLY = frozenset({"addsudo", "delsudo", "fullsudo", "migrate", "install", "uninstall", "addons"})  # migrate cambia tu base y tu .env
 
 # Comandos delicados: ejecutan código, tocan tus datos o reinician el userbot. Darlos a los sudo pide confirmación.
 RISKY = frozenset(
