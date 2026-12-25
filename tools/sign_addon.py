@@ -9,17 +9,31 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from kitdev.core.addon_signatures import sign, verify
 
-def change_password(path, old_password, new_password):
-    """Re-encrypt the same Ed25519 private key without risking an incomplete write."""
-    if len(new_password) < 12 or new_password == old_password:
-        raise ValueError("New password must be different and contain at least 12 characters")
+class PasswordChangeError(ValueError):
+    """Safe diagnostic for a password-change failure, never includes key material."""
+
+
+def _read_change_key(path, password):
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-        raise ValueError("Expected one regular private key file, not a symlink or hardlink")
+        raise PasswordChangeError("Expected one regular private key file, not a symlink or hardlink")
     original = path.read_bytes()
-    key = serialization.load_pem_private_key(original, password=old_password)
+    try:
+        key = serialization.load_pem_private_key(original, password=password)
+    except (ValueError, TypeError) as exc:
+        raise PasswordChangeError("Current password is incorrect, or the private key file is damaged") from exc
     if not isinstance(key, Ed25519PrivateKey):
-        raise ValueError("Expected Ed25519 key")
+        raise PasswordChangeError("Expected Ed25519 key")
+    return info, original, key
+
+
+def change_password(path, old_password, new_password):
+    """Re-encrypt the same Ed25519 private key without risking an incomplete write."""
+    if len(new_password) < 12:
+        raise PasswordChangeError("New password must contain at least 12 characters")
+    if new_password == old_password:
+        raise PasswordChangeError("New password must be different from the current password")
+    info, original, key = _read_change_key(path, old_password)
     public = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                             serialization.BestAvailableEncryption(new_password))
@@ -34,10 +48,10 @@ def change_password(path, old_password, new_password):
         checked = serialization.load_pem_private_key(temp.read_bytes(), password=new_password)
         if (not isinstance(checked, Ed25519PrivateKey)
                 or checked.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw) != public):
-            raise ValueError("Replacement does not match the original key")
+            raise PasswordChangeError("Replacement does not match the original key")
         current = path.lstat()
         if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino) or path.read_bytes() != original:
-            raise ValueError("Private key file changed during re-encryption")
+            raise PasswordChangeError("Private key file changed during re-encryption")
         os.replace(temp, path)
     finally:
         if temp is not None:
@@ -72,14 +86,20 @@ def main():
             stream.write(pem)
         print("Public key (hex):", key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex())
     elif args.command == "passwd":
-        old = getpass("Current private key password: ").encode()
-        new = getpass("New private key password: ").encode()
-        if new != getpass("Repeat new password: ").encode():
-            parser.error("New passwords must match")
         try:
+            old = getpass("Current private key password: ").encode()
+            _read_change_key(args.key, old)
+            print("Current password verified.")
+            new = getpass("New private key password: ").encode()
+            if new != getpass("Repeat new password: ").encode():
+                parser.error("New passwords must match")
             public = change_password(args.key, old, new)
-        except (ValueError, OSError, TypeError):
-            parser.error("Could not re-encrypt the private key; check the passwords and key file")
+        except PasswordChangeError as exc:
+            parser.error(str(exc))
+        except OSError:
+            parser.error("Could not access or write the private key file; check file permissions and disk space")
+        except (ValueError, TypeError):
+            parser.error("Could not re-encrypt or validate the replacement; original key was not replaced")
         print("Password changed. Public key (unchanged):", public.hex())
     elif args.command == "verify":
         if args.source.suffix != ".py":

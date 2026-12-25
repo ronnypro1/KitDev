@@ -1,5 +1,9 @@
 """The maintainer can change the PEM passphrase without changing signing identity."""
 import stat
+import contextlib
+import io
+import sys
+from unittest.mock import patch
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +12,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from kitdev.core.addon_signatures import sign, verify
-from tools.sign_addon import change_password
+from tools.sign_addon import change_password, main
 
 
 class SigningPasswordTests(unittest.TestCase):
@@ -45,6 +49,17 @@ class SigningPasswordTests(unittest.TestCase):
         for rejected in (self.old, b"short"):
             with self.assertRaises(ValueError):
                 change_password(self.path, self.old, rejected)
+        self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_cli_rejects_wrong_current_password_before_prompting_for_new(self):
+        stderr = io.StringIO()
+        with patch.object(sys, "argv", ["sign_addon", "passwd", str(self.path)]), \
+                patch("tools.sign_addon.getpass", return_value="incorrect") as prompt, \
+                contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit):
+                main()
+        self.assertEqual(prompt.call_count, 1)
+        self.assertIn("Current password is incorrect", stderr.getvalue())
         self.assertEqual(self.path.read_bytes(), self.original)
 
     def test_symlink_rejected(self):
