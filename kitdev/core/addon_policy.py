@@ -1,5 +1,4 @@
 """Trust policy for official addons, applied both to downloads and local startup."""
-import os
 import re
 
 from kitdev.core import state
@@ -11,9 +10,9 @@ CUSTOM_TRACK_KEY = "addons_custom_sources"
 # The project's published official addons, reserved even on a fresh/offline install.
 OFFICIAL_NAMES = frozenset({"typewriter", "fakeaction", "quote", "paste"})
 
-# Release gate: replace this empty value with the maintainer's public key.
-# Never commit the private key. Once pinned, the environment cannot override it.
-OFFICIAL_PUBLIC_KEY_HEX = ""
+# Maintainer's public verification key. Never commit the private key.
+# This key is part of the code trust root and cannot be overridden via environment.
+OFFICIAL_PUBLIC_KEY_HEX = "b206c890391983766b2b9f66368350c390067dc6f2053de93d503fcb3ade268f"
 MAX_SIGNED_SIZE = 200 * 1024
 
 
@@ -23,8 +22,7 @@ class OfficialAddonError(ValueError):
 
 def public_key():
     """Require a 32-byte Ed25519 public key; no unsigned compatibility mode."""
-    # The environment is available only for testing before the release key is pinned.
-    value = OFFICIAL_PUBLIC_KEY_HEX or os.environ.get("KITDEV_ADDON_PUBLIC_KEY", "").strip()
+    value = OFFICIAL_PUBLIC_KEY_HEX
     if not re.fullmatch(r"[0-9a-fA-F]{64}", value):
         raise OfficialAddonError("Falta una clave pública Ed25519 válida para addons oficiales")
     return bytes.fromhex(value)
@@ -83,3 +81,4 @@ def remember_verified(meta):
         return
     records[name] = {**previous, **meta}
     state.save(data)
+

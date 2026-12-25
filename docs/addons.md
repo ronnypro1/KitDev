@@ -37,9 +37,9 @@ ADDONS=true
 
 ## Migración a firmas oficiales (rama dev)
 
-**No integrar esta rama en producción hasta publicar la clave pública definitiva y firmar los cuatro addons oficiales.** Los archivos oficiales existentes sin firma no se ejecutarán con la nueva política. No necesitas borrar los que ya estaban registrados: al sincronizar los archivos firmados, se sustituyen conservando el historial. Si un archivo antiguo no tiene registro de procedencia, se conserva y se debe revisar antes de retirarlo manualmente.
+**La clave pública definitiva ya está fijada en el código. No integrar esta rama en producción hasta firmar, publicar y probar los cuatro addons oficiales.** Los archivos oficiales existentes sin firma no se ejecutarán con la nueva política. No necesitas borrar los que ya estaban registrados: al sincronizar los archivos firmados, se sustituyen conservando el historial. Si un archivo antiguo no tiene registro de procedencia, se conserva y se debe revisar antes de retirarlo manualmente.
 
-La clave pública se fija en `kitdev/core/addon_policy.py` (`OFFICIAL_PUBLIC_KEY_HEX`). Mientras esa constante esté vacía, `KITDEV_ADDON_PUBLIC_KEY` permite probar una clave pública de desarrollo. Una vez fijada, la variable no puede reemplazarla. Sin clave válida, la carga oficial queda bloqueada; no existe modo de aceptar archivos oficiales sin firma.
+La clave pública oficial está fijada en `kitdev/core/addon_policy.py` (`OFFICIAL_PUBLIC_KEY_HEX`). No se puede sustituir mediante el entorno ni mediante ajustes. Sin clave válida, la carga oficial queda bloqueada; no existe modo de aceptar archivos oficiales sin firma.
 
 En el equipo privado del mantenedor, desde la raíz de KitDev (con las dependencias instaladas):
 
@@ -202,5 +202,6 @@ Su código está en [`kitdev/addons/paste.py`](../kitdev/addons/paste.py).
 5. Los addons oficiales llevan el crédito visual `ADDON_CREDIT = "© @kitDev_userbot"` (canal oficial: [@kitDev_userbot](https://t.me/kitDev_userbot)). Si defines `ADDON_CREDIT`, `.help nombre` la muestra al pie de la ayuda del addon. Los plugins incluidos muestran la misma firma del proyecto al pie de su ayuda.
 6. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.
 7. Para mandar un mensaje con botones de enlace desde un addon, usa `await inline.send_link_buttons(client, message, texto_html, [[("Texto", "https://…"), ("Otro", "https://…")]])` (con `from kitdev.core import inline`). Lo envía el asistente, borra tu comando y devuelve `False` si no se pudo (por ejemplo, sin asistente): entonces responde tú con el texto y los enlaces. Ejemplo: el addon `paste`.
+
 
 

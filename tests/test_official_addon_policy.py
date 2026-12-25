@@ -73,6 +73,9 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
                             scan=lambda s: {"error": None, "commands": [], "findings": []})
         self.signatures = load("addon_signatures")
         self.policy = load("addon_policy")
+        # Use ephemeral signing keys for tests; the production pin is never replaced on disk.
+        self.release_pin = self.policy.OFFICIAL_PUBLIC_KEY_HEX
+        self.policy.OFFICIAL_PUBLIC_KEY_HEX = self.public
         self.registry = load("addon_channels")
         self.loader = load("loader")
         self.loader.ADDONS_DIR = Path(self.tmp.name)
@@ -108,7 +111,7 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.loader.ADDONS_DIR / "paste.py").read_bytes(), raw)
 
     def test_startup_missing_key_blocked_even_if_signed(self):
-        os.environ.pop("KITDEV_ADDON_PUBLIC_KEY")
+        self.policy.OFFICIAL_PUBLIC_KEY_HEX = ""
         self.assertFalse(self.startup(self.raw()))
         self.assertFalse(self.runs)
 
@@ -136,9 +139,20 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.runs, ["first"])
 
     def test_untracked_legacy_manual_addon_still_loads(self):
-        os.environ.pop("KITDEV_ADDON_PUBLIC_KEY")
+        self.policy.OFFICIAL_PUBLIC_KEY_HEX = ""
         self.assertTrue(self.startup(b"from kitdev.core import state\nstate.runs.append('manual')", "personal"))
         self.assertEqual(self.runs, ["manual"])
+
+    def test_release_pin_valid(self):
+        self.policy.OFFICIAL_PUBLIC_KEY_HEX = self.release_pin
+        self.assertEqual(len(self.policy.public_key()), 32)
+        self.assertEqual(self.policy.public_key().hex(), self.release_pin)
+
+    def test_invalid_pin_never_falls_back_to_environment(self):
+        self.policy.OFFICIAL_PUBLIC_KEY_HEX = ""
+        self.assertEqual(os.environ["KITDEV_ADDON_PUBLIC_KEY"], self.public)
+        self.assertFalse(self.startup(self.raw()))
+        self.assertFalse(self.runs)
 
     def test_pinned_key_cannot_be_overridden(self):
         self.policy.OFFICIAL_PUBLIC_KEY_HEX = self.public
@@ -158,7 +172,7 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_sync_rejects_unsigned_and_missing_key(self):
         self.assertEqual((await self.sync(b"untrusted"))[1][0], "signature")
-        os.environ.pop("KITDEV_ADDON_PUBLIC_KEY")
+        self.policy.OFFICIAL_PUBLIC_KEY_HEX = ""
         self.assertEqual((await self.sync(self.raw()))[1][0], "signature")
         self.assertFalse(self.runs)
         self.assertFalse((self.loader.ADDONS_DIR / "paste.py").exists())
@@ -200,3 +214,4 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
