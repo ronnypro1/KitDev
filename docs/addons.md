@@ -50,6 +50,14 @@ python -m tools.sign_addon keygen ~/.config/kitdev-signing/official.pem
 
 El comando genera una clave privada cifrada con contraseña y muestra una clave pública hexadecimal (64 caracteres). **Solo se comparte la pública.** Mantén una copia de seguridad cifrada de la privada fuera del repositorio; no subas el PEM ni la contraseña a GitHub o Telegram.
 
+Para cambiar la contraseña del PEM conservando la misma clave y todas las firmas anteriores, usa el comando local (no generes otra clave):
+
+```bash
+python -m tools.sign_addon passwd ~/.config/kitdev-signing/official.pem
+```
+
+Introduce la contraseña actual y dos veces la nueva. El programa comprueba que la clave pública se mantiene idéntica antes de reemplazar el PEM cifrado. Actualiza tu gestor de contraseñas y las copias cifradas de seguridad. Si alguien obtuvo tanto una copia del PEM antiguo como su contraseña, cambiar la contraseña de tu copia no revoca la clave comprometida; en ese caso se debe rotar el par de claves.
+
 Firma cada archivo fuente corregido desde la carpeta que lo contiene, usando el mismo nombre de archivo para la salida (ejemplo desde la raíz del repositorio):
 
 ```bash
@@ -202,6 +210,7 @@ Su código está en [`kitdev/addons/paste.py`](../kitdev/addons/paste.py).
 5. Los addons oficiales llevan el crédito visual `ADDON_CREDIT = "© @kitDev_userbot"` (canal oficial: [@kitDev_userbot](https://t.me/kitDev_userbot)). Si defines `ADDON_CREDIT`, `.help nombre` la muestra al pie de la ayuda del addon. Los plugins incluidos muestran la misma firma del proyecto al pie de su ayuda.
 6. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.
 7. Para mandar un mensaje con botones de enlace desde un addon, usa `await inline.send_link_buttons(client, message, texto_html, [[("Texto", "https://…"), ("Otro", "https://…")]])` (con `from kitdev.core import inline`). Lo envía el asistente, borra tu comando y devuelve `False` si no se pudo (por ejemplo, sin asistente): entonces responde tú con el texto y los enlaces. Ejemplo: el addon `paste`.
+
 
 
 
