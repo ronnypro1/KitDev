@@ -25,14 +25,42 @@ ADDONS=true
 ```
 
 - Se sincroniza poco después de arrancar y luego cada 6 horas. `.addons sync` lo hace ahora mismo.
+- Toda instalación y actualización oficial requiere una firma Ed25519 válida que autentica nombre, versión y SHA-256 del código. También se verifica el archivo local antes de cargarlo al arrancar; si falta la clave, la firma no es válida o la versión retrocede, el addon no se ejecuta. No se borra el archivo bloqueado.
 - Cada archivo pasa por la misma **revisión de seguridad** que `.install`. Los avisos **altos** (`eval`, `os.system`, leer la sesión…) bloquean la instalación y te dicen por qué; los **medios** (usar internet, leer variables de entorno) se aceptan y se anotan en la consola, porque el archivo viene del canal oficial. Con `.install` a mano se requiere confirmación del propietario incluso si no hay avisos. La revisión estática no garantiza seguridad.
 - Se omiten los que usan el nombre de un plugin incluido, repiten comandos que ya existen, pesan demasiado o fallan al cargar. Si falla una actualización, se conserva la versión que ya funcionaba.
 - Un addon que instalaste **a mano** con `.install` no se toca.
 - Si quitas con `.uninstall` uno que vino del canal, **no vuelve solo**. Para traerlo de nuevo: `.addons install nombre`.
-- Para actualizar un addon, el dev vuelve a subir el archivo con el mismo nombre (o edita el mensaje): en la siguiente sincronización se actualiza.
+- Para actualizar un addon, el desarrollador firma la versión nueva y la publica con el mismo nombre. No se acepta una versión inferior ni una versión ya utilizada con contenido diferente.
 - Para apagarlo: `.setdb Addons false`. El canal se puede cambiar con `ADDONS_CHANNEL` en el `.env`.
 
 > Lo que publica el canal corre con acceso a tu cuenta, igual que cualquier plugin. Confía solo en el canal oficial y mantén protegida la cuenta que lo administra (verificación en dos pasos).
+
+## Migración a firmas oficiales (rama dev)
+
+**No integrar esta rama en producción hasta publicar la clave pública definitiva y firmar los cuatro addons oficiales.** Los archivos oficiales existentes sin firma no se ejecutarán con la nueva política. No necesitas borrar los que ya estaban registrados: al sincronizar los archivos firmados, se sustituyen conservando el historial. Si un archivo antiguo no tiene registro de procedencia, se conserva y se debe revisar antes de retirarlo manualmente.
+
+La clave pública se fija en `kitdev/core/addon_policy.py` (`OFFICIAL_PUBLIC_KEY_HEX`). Mientras esa constante esté vacía, `KITDEV_ADDON_PUBLIC_KEY` permite probar una clave pública de desarrollo. Una vez fijada, la variable no puede reemplazarla. Sin clave válida, la carga oficial queda bloqueada; no existe modo de aceptar archivos oficiales sin firma.
+
+En el equipo privado del mantenedor, desde la raíz de KitDev (con las dependencias instaladas):
+
+```bash
+mkdir -p -m 700 ~/.config/kitdev-signing
+python -m tools.sign_addon keygen ~/.config/kitdev-signing/official.pem
+```
+
+El comando genera una clave privada cifrada con contraseña y muestra una clave pública hexadecimal (64 caracteres). **Solo se comparte la pública.** Mantén una copia de seguridad cifrada de la privada fuera del repositorio; no subas el PEM ni la contraseña a GitHub o Telegram.
+
+Firma cada archivo fuente corregido desde la carpeta que lo contiene, usando el mismo nombre de archivo para la salida (ejemplo desde la raíz del repositorio):
+
+```bash
+mkdir -p signed
+python -m tools.sign_addon sign kitdev/addons/paste.py --key ~/.config/kitdev-signing/official.pem --version 1.0.0 --output signed/paste.py
+python -m tools.sign_addon verify signed/paste.py --public-key TU_CLAVE_PUBLICA_HEX
+```
+
+Repite con `quote.py`, `typewriter.py` y `fakeaction.py` utilizando las últimas fuentes corregidas, y aumenta la versión cuando cambie el contenido. Publica únicamente los archivos firmados como documentos en el canal oficial. El archivo `.py` contiene la envoltura de firma en su primera línea; no se necesitan archivos de firma separados. No lo edites después de firmar.
+
+La protección contra versiones anteriores depende de conservar el estado local/remoto de KitDev; restaurar una copia antigua del estado puede perder ese historial. La firma autentica lo publicado por el mantenedor: no implica aislamiento contra código malicioso ejecutado en el mismo proceso.
 
 ## 3. Canales externos personalizados
 
@@ -169,9 +197,10 @@ Su código está en [`kitdev/addons/paste.py`](../kitdev/addons/paste.py).
 
 1. Escribe el addon como un plugin normal (`@cmd(...)`, ver [Plugins](plugins.md)), con la ruta en la primera línea (`# kitdev/addons/nombre.py`).
 2. El nombre del archivo es el del addon: minúsculas, números y `_` (máximo 32). Un addon por archivo.
-3. Súbelo al canal como documento. Evita lo que la revisión marca (`eval`, `subprocess`, `os.system`…) o el addon se omitirá en los userbots.
+3. Firma la fuente con `tools.sign_addon` y sube el archivo firmado al canal como documento. Evita lo que la revisión marca (`eval`, `subprocess`, `os.system`…) o el addon se omitirá en los userbots.
 4. Para que `.help nombre` explique el addon, define `ADDON_HELP`: un texto o un dict por idioma (`{"es": "...", "en": "..."}`), con `{prefix}` donde va el prefijo y HTML simple (`<code>`). Se muestra bajo el título, antes de la lista de comandos, y debe caber en unos 700 caracteres.
-5. Los addons oficiales llevan la firma `ADDON_CREDIT = "© @kitDev_userbot"` (canal oficial: [@kitDev_userbot](https://t.me/kitDev_userbot)). Si defines `ADDON_CREDIT`, `.help nombre` la muestra al pie de la ayuda del addon. Los plugins incluidos muestran la misma firma del proyecto al pie de su ayuda.
+5. Los addons oficiales llevan el crédito visual `ADDON_CREDIT = "© @kitDev_userbot"` (canal oficial: [@kitDev_userbot](https://t.me/kitDev_userbot)). Si defines `ADDON_CREDIT`, `.help nombre` la muestra al pie de la ayuda del addon. Los plugins incluidos muestran la misma firma del proyecto al pie de su ayuda.
 6. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.
 7. Para mandar un mensaje con botones de enlace desde un addon, usa `await inline.send_link_buttons(client, message, texto_html, [[("Texto", "https://…"), ("Otro", "https://…")]])` (con `from kitdev.core import inline`). Lo envía el asistente, borra tu comando y devuelve `False` si no se pudo (por ejemplo, sin asistente): entonces responde tú con el texto y los enlaces. Ejemplo: el addon `paste`.
+
 

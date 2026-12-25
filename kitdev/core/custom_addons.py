@@ -4,6 +4,7 @@ import logging
 
 from kitdev.config import ADDONS_CHANNEL
 from kitdev.core import addon_channels as registry, addons, loader, scanner
+from kitdev.core.addon_signatures import PREFIX
 from kitdev.core.decorators import HELP, PLUGINS
 from kitdev.core.errors import report
 from kitdev.core.logs import send_log
@@ -61,6 +62,8 @@ async def _install_one(client, chat_id, name, message, official_names, automatic
     raw = buffer.getvalue()
     if len(raw) > scanner.MAX_SIZE:
         return "skip", ("big", None)
+    if raw.startswith(PREFIX):
+        return "skip", ("official", None)
     # Permissions and collisions may have changed while downloading.
     if not _authorized(chat_id, automatic):
         return "skip", ("disabled", None)
@@ -139,3 +142,4 @@ async def auto(client):
                 await sync(client, int(key), automatic=True)
             except Exception as e:
                 report(e, f"sincronizar canal externo {key}", notify=False)
+

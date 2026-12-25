@@ -18,19 +18,22 @@ def load_plugins():
     entries = [("plugin", name) for name in loader.plugin_names()]
     entries += [("addon", path) for path in loader.addon_files()]
     progress = Progress(len(entries))
+    loaded = []
     try:
         for step, (kind, item) in enumerate(entries, 1):
             label = item if kind == "plugin" else item.stem
             progress.update(step, f"Cargando {kind} {label}")
             if kind == "plugin":
-                loader.load_plugin(item)
+                ok = loader.load_plugin(item)
             else:
-                loader.load_addon(item)
-        progress.close(f"{len(entries)} plugins cargados")
-        banner.LOADED = len(entries)
+                ok = loader.load_addon(item)
+            if ok:
+                loaded.append((kind, item))
+        progress.close(f"{len(loaded)} de {len(entries)} plugins cargados")
+        banner.LOADED = len(loaded)
     finally:
         progress.close()
-    names = [item if kind == "plugin" else f"{item.stem} (addon)" for kind, item in entries]
+    names = [item if kind == "plugin" else f"{item.stem} (addon)" for kind, item in loaded]
     log.info("Plugins: %s", ", ".join(names))
     for label, reason in loader.FAILED.items():
         log.warning("No se cargó %s: %s", label, reason)

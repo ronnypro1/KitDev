@@ -327,7 +327,7 @@
   "dev.keys_title": "<b>Saved keys ({count})</b>",
   "install.review_title": "⚠️ <b>Review of «{name}»</b>",
   "install.review_line": "{icon} line {line}: {text}",
-  "install.review_footer": "Not installed. If you trust whoever wrote it, reply to the file again with <code>{prefix}install force</code>.",
+  "install.review_footer": "Not installed. Follow the confirmation instructions if you trust the file.",
   "install.review_legend": "🔴 high · 🟡 medium. This review is a help, not a guarantee.",
   "install.reply_hint": "Reply to a <code>.py</code> file with <code>{prefix}install</code>.",
   "install.bad_name": "The file name is not valid. Use lowercase letters, numbers and _ (32 max).",
@@ -602,7 +602,7 @@
   "emoji.reset_all_toast": "Emojis reset",
   "cmd.addons": "Shows installed addons and looks for new ones in the official channel",
   "plugin.addons": "Addons are extra plugins. Install them by replying to their file with <code>{prefix}install</code> or, if you turn on <code>{prefix}setdb Addons true</code> (or <code>ADDONS=true</code> in <code>.env</code>), they are installed and updated automatically from the official channel. <code>{prefix}addons sync</code> looks for new ones now (dev mode).",
-  "addons.status": "🧩 <b>Addons</b>\n\nOfficial channel: @{channel}\nAutomatic sync: {state}\n\nInstalled ({count}): {list}\n🌐 = comes from the official channel\n\nTo look for new ones now: <code>{prefix}addons sync</code>{hint}",
+  "addons.status": "🧩 <b>Addons</b>\n\nOfficial channel: @{channel}\nAutomatic sync: {state}\n\nInstalled ({count}): {list}\n🌐 = official · ⚠️ = external\n\nTo look for new ones now: <code>{prefix}addons sync</code>{hint}",
   "addons.off_hint": "Automatic sync is off. Turn it on with <code>{prefix}setdb Addons true</code> or with <code>ADDONS=true</code> in <code>.env</code>.",
   "addons.sync_off": "Sync is off. Turn it on with <code>{prefix}setdb Addons true</code> (or <code>ADDONS=true</code> in <code>.env</code>).",
   "addons.syncing": "🔄 Looking for addons in @{channel}…",
@@ -617,9 +617,14 @@
   "addons.r_big": "it's too big",
   "addons.r_name": "invalid file name",
   "addons.r_taken": "it uses commands that already exist: {extra}",
-  "addons.r_review": "the security review found warnings (if you trust it, install it by hand with <code>{prefix}install force</code>)",
+  "addons.r_review": "the security review found high-risk warnings",
   "addons.r_scan": "couldn't be reviewed: {extra}",
   "addons.r_load": "failed to load: {extra}",
+  "addons.r_signature": "cryptographic verification rejected: {extra}",
+  "addons.r_official": "name reserved for the official channel",
+  "addons.r_channel": "name reserved for another channel",
+  "addons.r_disabled": "channel disabled",
+  "addons.r_older": "older publication than the installed one",
   "addons.bad_name": "Invalid name. Use lowercase letters, numbers and _.",
   "addons.already": "<code>{name}</code> is already installed.",
   "addons.install_usage": "Usage: <code>{prefix}addons install name</code>. Installs again a channel addon you removed with <code>{prefix}uninstall</code>.",
@@ -1125,3 +1130,4 @@
   "backup.r_err_bad_rows": "The backup has tables, columns or values that don't belong. Nothing was restored.",
   "ab.remote": "💾 <b>Automatic backups</b>\n\nThey aren't needed: your data is in a remote database (MongoDB or PostgreSQL), not in this folder, and it survives a server restart. For a manual copy use the backup command (it exports the database and settings to a file); your provider's tools (Atlas, Supabase, Neon...), mongodump or pg_dump also work."
 }
+

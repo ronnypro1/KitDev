@@ -67,6 +67,8 @@ class CustomAddonTests(unittest.IsolatedAsyncioTestCase):
         stub("kitdev.core.errors", report=lambda *a, **kw: None)
         stub("kitdev.core.logs", send_log=send_log)
         self.registry = load("addon_channels")
+        load("addon_signatures")
+        load("addon_policy")
         self.addons = load("addons")
         self.custom = load("custom_addons")
         self.registry.register(-1001, "One", -1000)
@@ -119,6 +121,11 @@ class CustomAddonTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.addons._tracked()["signed"]["version"], "2.0.0")
         self.assertTrue(self.addons.reserved("signed"))
 
+    async def test_reject_official_signature_envelope_in_external_channel(self):
+        result = await self.install(data=b"# kitdev-signature-v1 {}\nx=1")
+        self.assertEqual(result[1][0], "official")
+        self.assertFalse(self.loads)
+
     async def test_high_risk_and_stale_post(self):
         self.scanner.scan = lambda s: {"error": None, "commands": [], "findings": [("high", 1, "test")]}
         self.assertEqual((await self.install())[1][0], "review")
@@ -147,3 +154,4 @@ class CustomAddonTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

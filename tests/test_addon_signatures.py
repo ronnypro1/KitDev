@@ -15,6 +15,10 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(source, self.source)
         self.assertEqual(meta["version"], "1.0.0")
 
+    def test_noncanonical_header(self):
+        with self.assertRaises(ValueError):
+            verify(self.signed.replace(b"{", b"{ ", 1), "example", self.public)
+
     def test_tampered_source(self):
         with self.assertRaises(ValueError):
             verify(self.signed + b"# changed", "example", self.public)
@@ -40,3 +44,4 @@ class SignatureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -8,6 +8,7 @@ import time
 from kitdev.core import cmdprefix
 from kitdev.core import addons, loader, scanner
 from kitdev.core.addons import NAME_RE, name_from as _name_from, mark_removed, reserved
+from kitdev.core.addon_signatures import PREFIX
 from kitdev.core.decorators import HELP, PLUGINS, cmd
 from kitdev.core.devmode import dev_only
 from kitdev.core.i18n import t
@@ -87,6 +88,9 @@ async def install(client, message):
     if len(raw) > scanner.MAX_SIZE:
         await message.edit_text(t("install.too_big"))
         return
+    if raw.startswith(PREFIX):
+        await message.edit_text("La firma oficial está reservada al canal oficial. Usa el comando addons.")
+        return
     try:
         source = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -162,3 +166,4 @@ async def uninstall(client, message):
     mark_removed(name)
     await message.edit_text(t("uninstall.done", name=name))
     await send_log(client, f"🗑 **Addon quitado:** {name}")
+

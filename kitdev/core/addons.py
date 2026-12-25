@@ -14,7 +14,7 @@ import os
 import re
 
 from kitdev.config import ADDONS, ADDONS_CHANNEL
-from kitdev.core import addon_channels, db, loader, scanner, state
+from kitdev.core import addon_channels, addon_policy, db, loader, scanner, state
 from kitdev.core.decorators import HELP, PLUGINS
 from kitdev.core.errors import report
 from kitdev.core.logs import send_log
@@ -23,19 +23,19 @@ log = logging.getLogger("kitdev")
 
 NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
 DB_KEY = "Addons"
-TRACK_KEY = "addons_channel"  # en state.json: nombre -> {"msg": id, "edit": marca de edición}
+TRACK_KEY = addon_policy.TRACK_KEY
 HISTORY_LIMIT = 200
 INTERVAL = 6 * 3600  # cada cuánto se vuelve a mirar el canal (además de al arrancar)
 TRUE_VALUES = ("1", "true", "yes", "si", "sí", "on")
 
 _task = None
 SYNC_LOCK = asyncio.Lock()
-CATALOG_KEY = "addons_official_catalog"
+CATALOG_KEY = addon_policy.CATALOG_KEY
 
 
 def reserve_official(names):
     data = state.load()
-    known = set(data.get(CATALOG_KEY, [])) | set(names) | set(data.get(TRACK_KEY, {}))
+    known = addon_policy.official_names(data) | set(names)
     if known != set(data.get(CATALOG_KEY, [])):
         data[CATALOG_KEY] = sorted(known)
         state.save(data)
@@ -44,7 +44,7 @@ def reserve_official(names):
 
 def reserved(name):
     data = state.load()
-    return name in data.get(CATALOG_KEY, []) or name in data.get(TRACK_KEY, {}) or name in data.get(addon_channels.TRACK_KEY, {})
+    return name in addon_policy.official_names(data) or name in data.get(addon_channels.TRACK_KEY, {})
 
 
 class SyncError(Exception):
@@ -121,7 +121,6 @@ async def _latest(client, channel=ADDONS_CHANNEL):
 async def _install_one(client, name, message):
     """Instala o actualiza un addon. Devuelve (tipo, dato): new, updated, skip o ok (sin cambios)."""
     path = loader.ADDONS_DIR / f"{name}.py"
-    stamp = _stamp(message)
     previous = _tracked().get(name)
     if previous and previous.get("removed"):
         return "ok", None  # lo quitaste tú: no vuelve solo
@@ -131,8 +130,10 @@ async def _install_one(client, name, message):
         return "skip", ("builtin", None)
     if path.exists() and previous is None:
         return "skip", ("manual", None)
-    if previous and all(previous.get(k) == v for k, v in stamp.items()) and path.exists() and not os.environ.get("KITDEV_ADDON_PUBLIC_KEY"):
-        return "ok", None
+    try:
+        addon_policy.public_key()
+    except addon_policy.OfficialAddonError as exc:
+        return "skip", ("signature", str(exc))
     if (message.document.file_size or 0) > scanner.MAX_SIZE:
         return "skip", ("big", None)
 
@@ -146,24 +147,19 @@ async def _install_one(client, name, message):
         return "ok", None
     if name in addon_channels.tracked() or (path.exists() and previous is None):
         return "skip", ("manual", None)
-    signed_meta = None
-    public_key = os.environ.get("KITDEV_ADDON_PUBLIC_KEY", "").strip()
-    if public_key:
-        try:
-            from kitdev.core.addon_signatures import verify
-            signed_meta, _ = verify(raw, name, bytes.fromhex(public_key))
-            if previous and previous.get("version"):
-                old = tuple(map(int, previous["version"].split(".")))
-                new = tuple(map(int, signed_meta["version"].split(".")))
-                if new < old or (new == old and previous.get("sha256") != signed_meta["sha256"]):
-                    return "skip", ("signature", "versión antigua o reutilizada")
-            if previous and previous.get("sha256") == signed_meta["sha256"] and previous.get("version") == signed_meta["version"] and path.exists() and path.read_bytes() == raw:
-                return "ok", None
-        except Exception:
-            return "skip", ("signature", "firma inválida o clave incorrecta")
-    elif previous and previous.get("version"):
-        return "skip", ("signature", "falta la clave pública configurada")
-    source = raw.decode("utf-8")
+    try:
+        signed_meta, signed_source = addon_policy.verify_official(name, raw, previous)
+    except addon_policy.OfficialAddonError as exc:
+        return "skip", ("signature", str(exc))
+    if (previous and previous.get("sha256") == signed_meta["sha256"]
+            and previous.get("version") == signed_meta["version"]
+            and path.exists() and path.read_bytes() == raw and loader.addon_loaded(name)):
+        _track(name, message, signed_meta)
+        return "ok", None
+    try:
+        source = signed_source.decode("utf-8")
+    except UnicodeDecodeError:
+        return "skip", ("scan", "UTF-8 inválido")
     result = scanner.scan(source)
     if result["error"]:
         return "skip", ("scan", result["error"])
@@ -265,7 +261,7 @@ def summary(results):
             lines.append(f"🔄 {name} actualizado")
         else:
             why, extra = data
-            text = reasons.get(why) or {"scan": f"no se pudo revisar: {extra}", "taken": f"comandos repetidos: {extra}", "load": f"falló al cargar: {extra}"}[why]
+            text = (f"{reasons[why]}: {extra}" if why == "signature" and extra else reasons.get(why)) or {"scan": f"no se pudo revisar: {extra}", "taken": f"comandos repetidos: {extra}", "load": f"falló al cargar: {extra}"}[why]
             lines.append(f"⏭ {name} omitido: {text}")
     return lines
 
@@ -307,4 +303,5 @@ def start_auto(client):
 def stop_auto():
     if _task is not None and not _task.done():
         _task.cancel()
+
 

@@ -17,6 +17,9 @@ def main():
     sg.add_argument("--key", type=Path, required=True)
     sg.add_argument("--version", required=True)
     sg.add_argument("--output", type=Path, required=True)
+    check = sub.add_parser("verify")
+    check.add_argument("source", type=Path)
+    check.add_argument("--public-key", required=True, help="64 hexadecimal characters (Ed25519 public key)")
     args = parser.parse_args()
     if args.command == "keygen":
         password = getpass("Private key password: ").encode()
@@ -28,6 +31,16 @@ def main():
         with os.fdopen(fd, "wb") as stream:
             stream.write(pem)
         print("Public key (hex):", key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex())
+    elif args.command == "verify":
+        if args.source.suffix != ".py":
+            parser.error("Expected a .py file")
+        try:
+            name = args.source.stem.lower().replace("-", "_").replace(" ", "_")
+            meta, source = verify(args.source.read_bytes(), name, bytes.fromhex(args.public_key))
+            compile(source.decode("utf-8"), str(args.source), "exec")
+        except Exception:
+            parser.error("Signature, public key, source encoding or syntax is invalid")
+        print(f"Verified: {meta['name']} {meta['version']} SHA-256 {meta['sha256']}")
     else:
         key = serialization.load_pem_private_key(args.key.read_bytes(), password=getpass("Private key password: ").encode())
         if not isinstance(key, Ed25519PrivateKey):
@@ -36,7 +49,7 @@ def main():
             parser.error("Output must retain original .py filename")
         name = args.source.stem.lower().replace("-", "_").replace(" ", "_")
         source = args.source.read_bytes()
-        compile(source, str(args.source), "exec")
+        compile(source.decode("utf-8"), str(args.source), "exec")
         data = sign(source, name, args.version, key)
         verify(data, name, key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
         with args.output.open("xb") as stream:
@@ -45,3 +58,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

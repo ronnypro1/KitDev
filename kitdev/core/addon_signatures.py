@@ -33,11 +33,17 @@ def verify(data, expected_name, public_key_bytes):
     envelope = json.loads(header[len(PREFIX):])
     if not isinstance(envelope, dict) or set(envelope) != {"name", "version", "sha256", "signature"}:
         raise ValueError("Invalid metadata")
+    # The header is strictly the one-line canonical envelope produced by sign().
+    if header != PREFIX + json.dumps(envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii"):
+        raise ValueError("Non-canonical signature envelope")
     if envelope["name"] != expected_name:
         raise ValueError("Addon name mismatch")
     meta = payload(expected_name, envelope["version"], source)
     if envelope["sha256"] != meta["sha256"]:
         raise ValueError("Hash mismatch")
     signature = base64.b64decode(envelope["signature"], validate=True)
+    if base64.b64encode(signature).decode("ascii") != envelope["signature"]:
+        raise ValueError("Non-canonical signature")
     Ed25519PublicKey.from_public_bytes(public_key_bytes).verify(signature, canonical(meta))
     return meta, source
+

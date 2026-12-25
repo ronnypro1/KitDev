@@ -48,6 +48,10 @@ def load_plugin(name):
     return ok
 
 
+def addon_loaded(name):
+    return f"{ADDON_PREFIX}{name}" in sys.modules
+
+
 def load_addon(path):
     name = path.stem
     if name in plugin_names():
@@ -56,11 +60,24 @@ def load_addon(path):
     module_name = f"{ADDON_PREFIX}{name}"
 
     def run():
+        from kitdev.core import addon_policy
+
+        # Verification and compilation use the same in-memory bytes.
+        source, signed_meta = addon_policy.verified_source(name, path.read_bytes())
+        text = source.decode("utf-8")
+        if signed_meta is not None:
+            from kitdev.core import scanner
+
+            result = scanner.scan(text)
+            if result["error"] or any(f[0] == "high" for f in result["findings"]):
+                raise addon_policy.OfficialAddonError("La revisión estática del addon oficial fue rechazada")
+        code = compile(text, str(path), "exec")
         spec = importlib.util.spec_from_file_location(module_name, path)
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
         # Avoid stale .pyc files: execute precisely the source on disk.
-        exec(compile(path.read_bytes().decode("utf-8"), str(path), "exec"), module.__dict__)
+        exec(code, module.__dict__)
+        addon_policy.remember_verified(signed_meta)
 
     ok = _guard(f"addon {name}", run)
     if not ok:
@@ -150,4 +167,5 @@ def help_credit(name, kind):
     if tracked and not tracked.get("removed"):
         return CREDIT_HTML  # es un addon del canal oficial
     return None
+
 
