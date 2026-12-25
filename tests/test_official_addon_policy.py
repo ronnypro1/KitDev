@@ -21,6 +21,7 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.tmp.cleanup)
         self.data = {}
         self.runs = []
+        self.notices = []
         self.errors = []
         self.key = Ed25519PrivateKey.generate()
         self.public = self.key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
@@ -57,8 +58,8 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
         def save(data):
             self.data = copy.deepcopy(data)
 
-        async def send_log(*args):
-            pass
+        async def send_log(*args, **kwargs):
+            self.notices.append((args, kwargs))
 
         config = types.ModuleType("kitdev.config")
         config.ADDONS = True
@@ -79,6 +80,7 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
         self.registry = load("addon_channels")
         self.loader = load("loader")
         self.loader.ADDONS_DIR = Path(self.tmp.name)
+        load("addon_notices")
         self.addons = load("addons")
 
     def raw(self, version="1.0.0", label="first", name="paste", key=None, source=None):
@@ -97,6 +99,44 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
         client = types.SimpleNamespace(download_media=download)
         message = types.SimpleNamespace(id=msg, edit_date=None, document=types.SimpleNamespace(file_size=len(raw)))
         return await self.addons._install_one(client, name, message)
+
+    def test_runtime_official_status_is_not_stale_state(self):
+        self.data[self.policy.TRACK_KEY] = {"paste": {"version": "1.0.0", "sha256": "old"}}
+        self.assertEqual(self.loader.official_status(), ({}, set()))
+        self.data.clear()
+        self.assertTrue(self.startup(self.raw()))
+        verified, blocked = self.loader.official_status()
+        self.assertEqual(verified["paste"]["version"], "1.0.0")
+        self.assertFalse(blocked)
+        self.loader.unload_addon("paste")
+        self.assertEqual(self.loader.official_status(), ({}, set()))
+        self.assertFalse(self.startup(self.raw() + b"# modified"))
+        self.assertEqual(self.loader.official_status(), ({}, {"paste"}))
+
+    async def test_sync_log_deduplicates_rejection_and_reports_recovery(self):
+        rejected = [("paste", "skip", ("signature", "private diagnostic"))]
+        async def sync_rejected(client):
+            return rejected
+        with patch.object(self.addons, "sync", sync_rejected):
+            await self.addons.run(None)
+            await self.addons.run(None)
+            self.assertEqual(len(self.notices), 1)
+            self.assertIn("Bloqueado", self.notices[0][0][1])
+            self.assertNotIn("private diagnostic", self.notices[0][0][1])
+            self.assertIn("<table bordered compact>", self.notices[0][1]["rich_html"])
+            await self.addons.run(None, quiet=False)
+            self.assertEqual(len(self.notices), 2)
+        self.assertTrue(self.startup(self.raw()))
+        async def sync_installed(client):
+            return [("paste", "new", ".paste")]
+        with patch.object(self.addons, "sync", sync_installed):
+            await self.addons.run(None)
+        self.assertIn("Firma válida", self.notices[-1][0][1])
+        self.assertIn("1.0.0", self.notices[-1][0][1])
+        self.assertIn("SHA-256", self.notices[-1][0][1])
+        with patch.object(self.addons, "sync", sync_rejected):
+            await self.addons.run(None)
+        self.assertEqual(len(self.notices), 4)
 
     def test_startup_valid_remembers_version(self):
         self.assertTrue(self.startup(self.raw()))
@@ -214,4 +254,5 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 

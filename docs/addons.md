@@ -26,7 +26,7 @@ ADDONS=true
 
 - Se sincroniza poco después de arrancar y luego cada 6 horas. `.addons sync` lo hace ahora mismo.
 - Toda instalación y actualización oficial requiere una firma Ed25519 válida que autentica nombre, versión y SHA-256 del código. También se verifica el archivo local antes de cargarlo al arrancar; si falta la clave, la firma no es válida o la versión retrocede, el addon no se ejecuta. No se borra el archivo bloqueado.
-- Cada archivo pasa por la misma **revisión de seguridad** que `.install`. Los avisos **altos** (`eval`, `os.system`, leer la sesión…) bloquean la instalación y te dicen por qué; los **medios** (usar internet, leer variables de entorno) se aceptan y se anotan en la consola, porque el archivo viene del canal oficial. Con `.install` a mano se requiere confirmación del propietario incluso si no hay avisos. La revisión estática no garantiza seguridad.
+- Al arrancar, la consola indica cada firma oficial comprobada (versión y SHA-256) y el aviso de despliegue muestra el número de addons verificados o bloqueados. Las instalaciones, actualizaciones y nuevos rechazos de sincronización se informan en el grupo de logs con una tabla compacta y alternativa de texto. Los rechazos idénticos no se notifican repetidamente en las sincronizaciones automáticas del mismo proceso.\n- Cada archivo pasa por la misma **revisión de seguridad** que `.install`. Los avisos **altos** (`eval`, `os.system`, leer la sesión…) bloquean la instalación y te dicen por qué; los **medios** (usar internet, leer variables de entorno) se aceptan y se anotan en la consola, porque el archivo viene del canal oficial. Con `.install` a mano se requiere confirmación del propietario incluso si no hay avisos. La revisión estática no garantiza seguridad.
 - Se omiten los que usan el nombre de un plugin incluido, repiten comandos que ya existen, pesan demasiado o fallan al cargar. Si falla una actualización, se conserva la versión que ya funcionaba.
 - Un addon que instalaste **a mano** con `.install` no se toca.
 - Si quitas con `.uninstall` uno que vino del canal, **no vuelve solo**. Para traerlo de nuevo: `.addons install nombre`.
@@ -210,6 +210,7 @@ Su código está en [`kitdev/addons/paste.py`](../kitdev/addons/paste.py).
 5. Los addons oficiales llevan el crédito visual `ADDON_CREDIT = "© @kitDev_userbot"` (canal oficial: [@kitDev_userbot](https://t.me/kitDev_userbot)). Si defines `ADDON_CREDIT`, `.help nombre` la muestra al pie de la ayuda del addon. Los plugins incluidos muestran la misma firma del proyecto al pie de su ayuda.
 6. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.
 7. Para mandar un mensaje con botones de enlace desde un addon, usa `await inline.send_link_buttons(client, message, texto_html, [[("Texto", "https://…"), ("Otro", "https://…")]])` (con `from kitdev.core import inline`). Lo envía el asistente, borra tu comando y devuelve `False` si no se pudo (por ejemplo, sin asistente): entonces responde tú con el texto y los enlaces. Ejemplo: el addon `paste`.
+
 
 
 

@@ -69,6 +69,7 @@ class CustomAddonTests(unittest.IsolatedAsyncioTestCase):
         self.registry = load("addon_channels")
         load("addon_signatures")
         load("addon_policy")
+        load("addon_notices")
         self.addons = load("addons")
         self.custom = load("custom_addons")
         self.registry.register(-1001, "One", -1000)
@@ -154,4 +155,5 @@ class CustomAddonTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 

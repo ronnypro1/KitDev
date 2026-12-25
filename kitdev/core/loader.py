@@ -16,6 +16,8 @@ log = logging.getLogger("kitdev")
 ADDONS_DIR = Path("data/addons")
 
 FAILED = {}  # nombre del plugin -> motivo del fallo
+VERIFIED_ADDONS = {}  # firmas comprobadas durante una carga exitosa en este proceso
+BLOCKED_OFFICIAL = set()
 
 
 def plugin_names():
@@ -52,18 +54,33 @@ def addon_loaded(name):
     return f"{ADDON_PREFIX}{name}" in sys.modules
 
 
+def official_status():
+    """Report only live verification results, not persisted metadata from a past boot."""
+    return ({name: dict(meta) for name, meta in VERIFIED_ADDONS.items() if addon_loaded(name)},
+            set(BLOCKED_OFFICIAL))
+
+
 def load_addon(path):
     name = path.stem
+    VERIFIED_ADDONS.pop(name, None)
+    BLOCKED_OFFICIAL.discard(name)
     if name in plugin_names():
         FAILED[f"addon {name}"] = "Nombre reservado a un plugin incluido"
         return False
     module_name = f"{ADDON_PREFIX}{name}"
 
+    candidate = False
+    signed_meta = None
+
     def run():
+        nonlocal candidate, signed_meta
         from kitdev.core import addon_policy
 
         # Verification and compilation use the same in-memory bytes.
-        source, signed_meta = addon_policy.verified_source(name, path.read_bytes())
+        candidate = name in addon_policy.official_names()
+        raw = path.read_bytes()
+        candidate = candidate or raw.startswith(addon_policy.PREFIX)
+        source, signed_meta = addon_policy.verified_source(name, raw)
         text = source.decode("utf-8")
         if signed_meta is not None:
             from kitdev.core import scanner
@@ -83,10 +100,19 @@ def load_addon(path):
     if not ok:
         forget(module_name)
         sys.modules.pop(module_name, None)
+        if candidate:
+            BLOCKED_OFFICIAL.add(name)
+            log.warning("Addon oficial bloqueado: %s", name)
+    elif signed_meta is not None:
+        VERIFIED_ADDONS[name] = dict(signed_meta)
+        log.info("Addon oficial verificado: %s v%s | Ed25519 | SHA-256 %s",
+                 name, signed_meta["version"], signed_meta["sha256"])
     return ok
 
 
 def unload_addon(name):
+    VERIFIED_ADDONS.pop(name, None)
+    BLOCKED_OFFICIAL.discard(name)
     module_name = f"{ADDON_PREFIX}{name}"
     forget(module_name)
     sys.modules.pop(module_name, None)
@@ -167,5 +193,6 @@ def help_credit(name, kind):
     if tracked and not tracked.get("removed"):
         return CREDIT_HTML  # es un addon del canal oficial
     return None
+
 
 

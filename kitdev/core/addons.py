@@ -14,7 +14,7 @@ import os
 import re
 
 from kitdev.config import ADDONS, ADDONS_CHANNEL
-from kitdev.core import addon_channels, addon_policy, db, loader, scanner, state
+from kitdev.core import addon_channels, addon_notices, addon_policy, db, loader, scanner, state
 from kitdev.core.decorators import HELP, PLUGINS
 from kitdev.core.errors import report
 from kitdev.core.logs import send_log
@@ -29,6 +29,7 @@ INTERVAL = 6 * 3600  # cada cuánto se vuelve a mirar el canal (además de al ar
 TRUE_VALUES = ("1", "true", "yes", "si", "sí", "on")
 
 _task = None
+_reported_rejections = set()
 SYNC_LOCK = asyncio.Lock()
 CATALOG_KEY = addon_policy.CATALOG_KEY
 
@@ -268,12 +269,20 @@ def summary(results):
 
 async def run(client, quiet=True):
     """Sincroniza y lo anota en la consola y en el grupo de logs. Devuelve los resultados."""
+    global _reported_rejections
     results = await sync(client)
-    lines = summary(results)
-    for line in lines:
+    current_rejections = {(name, repr(data)) for name, kind, data in results if kind == "skip"}
+    visible = [
+        (name, kind, data) for name, kind, data in results
+        if kind != "skip" or not quiet or (name, repr(data)) not in _reported_rejections
+    ]
+    _reported_rejections = current_rejections
+    for line in summary(visible):
         log.info("Addons: %s", line)
-    if any(kind in ("new", "updated") for _, kind, _ in results):
-        await send_log(client, "📦 **Addons sincronizados**\n" + "\n".join(f"• {x}" for x in lines))
+    if visible:
+        verified, _ = loader.official_status()
+        text, rich = addon_notices.sync_notice(visible, verified)
+        await send_log(client, text, html_text=True, rich_html=rich)
     return results
 
 
@@ -303,5 +312,6 @@ def start_auto(client):
 def stop_auto():
     if _task is not None and not _task.done():
         _task.cancel()
+
 
 

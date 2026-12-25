@@ -27,7 +27,7 @@ async def _sync(client, message):
         return
     await message.edit_text(t("addons.syncing", channel=ADDONS_CHANNEL))
     try:
-        results = await addons.run(client)
+        results = await addons.run(client, quiet=False)
     except addons.SyncError as e:
         await message.edit_text(t("addons.sync_error", channel=ADDONS_CHANNEL, error=html.escape(str(e))))
         return
@@ -173,4 +173,5 @@ async def addons_cmd(client, message):
             hint=hint + "\n\n" + _lang("Canales externos:", "External channels:") + f" <code>{cmdprefix.current()}addons channel</code>",
         )
     )
+
 
