@@ -4,11 +4,11 @@
 
 Un addon es un plugin extra que se instala sin tocar el código. Los addons oficiales viven en `kitdev/addons/` (el dev los sube al canal desde ahí; esa carpeta no se carga sola). Se guardan en `data/addons/` (no se suben a Git) y aparecen en `.help` → 🧩 Addons.
 
-## Dos formas de instalarlos
+## Formas de instalarlos
 
 **1. Respondiendo a su archivo con `.install`**
 
-Respondes a un archivo `.py` con `.install` y queda cargado, sin reiniciar. Necesita el [modo dev](modo-dev.md) activo. Más detalles en [Plugins](plugins.md#addons-con-install).
+Responde a un archivo `.py` con `.install` para revisarlo. Después responde al mismo archivo con el comando de confirmación mostrado (válido cinco minutos y vinculado a su SHA-256). Tras confirmar, se carga sin reiniciar. Necesita el [modo dev](modo-dev.md) activo. Más detalles en [Plugins](plugins.md#addons-con-install).
 
 **2. Desde el canal oficial: [@addons_kitdevs](https://t.me/addons_kitdevs)**
 
@@ -25,7 +25,7 @@ ADDONS=true
 ```
 
 - Se sincroniza poco después de arrancar y luego cada 6 horas. `.addons sync` lo hace ahora mismo.
-- Cada archivo pasa por la misma **revisión de seguridad** que `.install`. Los avisos **altos** (`eval`, `os.system`, leer la sesión…) bloquean la instalación y te dicen por qué; los **medios** (usar internet, leer variables de entorno) se aceptan y se anotan en la consola, porque el archivo viene del canal oficial. Con `.install` a mano, cualquier aviso pide `.install force`.
+- Cada archivo pasa por la misma **revisión de seguridad** que `.install`. Los avisos **altos** (`eval`, `os.system`, leer la sesión…) bloquean la instalación y te dicen por qué; los **medios** (usar internet, leer variables de entorno) se aceptan y se anotan en la consola, porque el archivo viene del canal oficial. Con `.install` a mano se requiere confirmación del propietario incluso si no hay avisos. La revisión estática no garantiza seguridad.
 - Se omiten los que usan el nombre de un plugin incluido, repiten comandos que ya existen, pesan demasiado o fallan al cargar. Si falla una actualización, se conserva la versión que ya funcionaba.
 - Un addon que instalaste **a mano** con `.install` no se toca.
 - Si quitas con `.uninstall` uno que vino del canal, **no vuelve solo**. Para traerlo de nuevo: `.addons install nombre`.
@@ -34,11 +34,31 @@ ADDONS=true
 
 > Lo que publica el canal corre con acceso a tu cuenta, igual que cualquier plugin. Confía solo en el canal oficial y mantén protegida la cuenta que lo administra (verificación en dos pasos).
 
+## 3. Canales externos personalizados
+
+Solo el propietario, con modo dev activo, puede registrar y administrar canales.
+Puedes usar un @usuario público o el ID numérico de un canal al que tu cuenta ya tiene acceso (también privado).
+Se conserva el ID, no el @usuario, para evitar cambios de identidad.
+
+| Comando | Acción |
+| --- | --- |
+| `.addons channel add @canal` | Registra un canal; no instala nada |
+| `.addons channel list` | Muestra los ID y estado automático |
+| `.addons channel sync ID confirm` | Autoriza instalar y actualizar los addons del canal |
+| `.addons channel install ID nombre confirm` | Instala o restaura un addon concreto |
+| `.addons channel auto ID on confirm` | Autoriza instalar y actualizar automáticamente, cada 6 h y al arrancar |
+| `.addons channel auto ID off` | Revoca la sincronización automática |
+| `.addons channel remove ID` | Desvincula el canal sin borrar los addons instalados |
+
+La sincronización automática externa es independiente del ajuste del canal oficial. Se rechazan nombres del catálogo oficial conocido, módulos nativos, archivos manuales existentes y nombres ya asignados a otro canal. Si no puede consultarse el canal oficial, la instalación externa se aplaza. Los avisos altos bloquean la sincronización; los medios se registran. Se conserva el origen y el hash de cada instalación. Al desinstalar un addon de un canal, no vuelve automáticamente.
+
+**Riesgo:** autorizar un canal externo permite ejecutar Python con los permisos de tu cuenta, incluidos cambios posteriores si activas auto. SHA-256 identifica contenido, pero no autentica al autor externo. El análisis estático no es un entorno aislado. Revocar o desvincular un canal no desinstala lo que ya ejecutaste; usa `.uninstall nombre` para quitarlo.
+
 ## Comandos
 
 | Comando | Qué hace |
 | --- | --- |
-| `.addons` | Muestra el canal, si la sincronización está activa y los addons instalados (🌐 = vienen del canal) |
+| `.addons` | Muestra el canal, si la sincronización está activa y los addons instalados (🌐 = oficial; ⚠️ = canal externo) |
 | `.addons sync` | Busca addons nuevos o actualizados en el canal (modo dev) |
 | `.addons install nombre` | Vuelve a instalar un addon del canal que quitaste (modo dev) |
 | `.install` / `.uninstall nombre` | Instala (respondiendo a un `.py`) o quita un addon (modo dev) |
@@ -154,3 +174,4 @@ Su código está en [`kitdev/addons/paste.py`](../kitdev/addons/paste.py).
 5. Los addons oficiales llevan la firma `ADDON_CREDIT = "© @kitDev_userbot"` (canal oficial: [@kitDev_userbot](https://t.me/kitDev_userbot)). Si defines `ADDON_CREDIT`, `.help nombre` la muestra al pie de la ayuda del addon. Los plugins incluidos muestran la misma firma del proyecto al pie de su ayuda.
 6. Los textos van dentro del addon (no puede añadir claves a los JSON). El idioma actual se lee con `settings.get("lang")`.
 7. Para mandar un mensaje con botones de enlace desde un addon, usa `await inline.send_link_buttons(client, message, texto_html, [[("Texto", "https://…"), ("Otro", "https://…")]])` (con `from kitdev.core import inline`). Lo envía el asistente, borra tu comando y devuelve `False` si no se pudo (por ejemplo, sin asistente): entonces responde tú con el texto y los enlaces. Ejemplo: el addon `paste`.
+

@@ -27,11 +27,12 @@ def _plugin_info(module):
 def cmd(name, desc="", keep=None):
     """Registra un comando. `keep`: True conserva su respuesta aunque esté activado el autoborrado, False la borra;
     sin indicar, la conservan los comandos que muestran información (autodelete.KEEP) y los de los addons."""
-    HELP[name] = desc
-
     def decorator(func):
         module = func.__module__
         plugin, kind = _plugin_info(module)
+        if kind == "addon" and name in HELP:
+            raise ValueError(f"Comando ya registrado: {name}")
+        HELP[name] = desc
         entry = PLUGINS.setdefault(plugin, {"kind": kind, "commands": {}})
         entry["commands"][name] = desc
         keep_reply = autodelete.keeps(name, kind, keep)

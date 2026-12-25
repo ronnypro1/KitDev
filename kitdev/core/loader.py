@@ -50,13 +50,17 @@ def load_plugin(name):
 
 def load_addon(path):
     name = path.stem
+    if name in plugin_names():
+        FAILED[f"addon {name}"] = "Nombre reservado a un plugin incluido"
+        return False
     module_name = f"{ADDON_PREFIX}{name}"
 
     def run():
         spec = importlib.util.spec_from_file_location(module_name, path)
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
-        spec.loader.exec_module(module)
+        # Avoid stale .pyc files: execute precisely the source on disk.
+        exec(compile(path.read_bytes().decode("utf-8"), str(path), "exec"), module.__dict__)
 
     ok = _guard(f"addon {name}", run)
     if not ok:
@@ -146,3 +150,4 @@ def help_credit(name, kind):
     if tracked and not tracked.get("removed"):
         return CREDIT_HTML  # es un addon del canal oficial
     return None
+

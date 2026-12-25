@@ -35,3 +35,26 @@ def remove(chat_id):
     if removed is not None:
         state.save(data)
     return removed is not None
+
+
+TRACK_KEY = "addons_custom_sources"
+
+
+def tracked():
+    return state.load().get(TRACK_KEY, {})
+
+
+def mark_removed(name):
+    data = state.load()
+    record = data.get(TRACK_KEY, {}).get(name)
+    if record is not None:
+        record["removed"] = True
+        state.save(data)
+
+
+def record(name, chat_id, stamp, digest):
+    data = state.load()
+    data.setdefault(TRACK_KEY, {})[name] = {
+        **stamp, "channel_id": _id(chat_id), "sha256": digest,
+    }
+    state.save(data)

@@ -6,8 +6,8 @@ import secrets
 import time
 
 from kitdev.core import cmdprefix
-from kitdev.core import loader, scanner
-from kitdev.core.addons import NAME_RE, name_from as _name_from, mark_removed
+from kitdev.core import addons, loader, scanner
+from kitdev.core.addons import NAME_RE, name_from as _name_from, mark_removed, reserved
 from kitdev.core.decorators import HELP, PLUGINS, cmd
 from kitdev.core.devmode import dev_only
 from kitdev.core.i18n import t
@@ -68,7 +68,13 @@ async def install(client, message):
         await message.edit_text(t("install.bad_name"))
         return
     path = loader.ADDONS_DIR / f"{name}.py"
-    if name in loader.plugin_names() or path.exists():
+    try:
+        official, _ = await addons._latest(client)
+        addons.reserve_official(official)
+    except addons.SyncError:
+        await message.edit_text("No se pudo comprobar el catálogo oficial. Intenta instalar más tarde.")
+        return
+    if name in loader.plugin_names() or path.exists() or reserved(name):
         await message.edit_text(t("install.exists", name=name, prefix=cmdprefix.current()))
         return
     if (doc.file_size or 0) > scanner.MAX_SIZE:
@@ -111,6 +117,9 @@ async def install(client, message):
         await message.edit_text("Confirmación inválida, caducada o archivo modificado. Vuelve a revisarlo.")
         return
 
+    if reserved(name) or any(c in HELP for c in result["commands"]):
+        await message.edit_text(t("install.exists", name=name, prefix=cmdprefix.current()))
+        return
     loader.ADDONS_DIR.mkdir(parents=True, exist_ok=True)
     # No sobrescribir un archivo creado durante la descarga o revisión.
     try:
