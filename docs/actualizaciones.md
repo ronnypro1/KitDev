@@ -24,11 +24,13 @@ La línea **Base de datos** dice cuál usas (SQLite, MongoDB o PostgreSQL) y su 
 
 ## Caché
 
-La animación se guarda en `data/cache/` y **se reutiliza en cada arranque** mientras no cambie nada de lo que muestra: la versión de KitDev, la de Kurigram, la de Python o el número de plugins cargados. Si cambia alguno, se dibuja de nuevo y se borra lo anterior; también se regenera si el archivo guardado está dañado. Dibujar el MP4 tarda unos segundos, y por eso conviene la caché. `data/cache/` no entra en los [backups](backup.md).
+El MP4, GIF y PNG se guardan en `data/cache/` y se reutilizan si no cambian las versiones de KitDev, Kurigram, Python, el número de plugins o el render. Se conservan hasta cuatro variantes recientes. El asistente guarda además el `file_id` por identidad del bot, formato y SHA-256 del archivo; en el siguiente arranque con el mismo contenido Telegram reutiliza el medio sin una nueva subida. Si rechaza el identificador, se vuelve a subir el archivo y se renueva la caché. Un envío incierto no se reintenta automáticamente para evitar duplicados. `data/cache/` no entra en los [backups](backup.md).
+
+La animación se prepara mientras se sincronizan los addons y se verifica localmente la versión. Si la sincronización cambia la cantidad de plugins se usa la variante correcta. La consola indica cuándo se prepara el aviso, cuándo se envía y cuándo se confirma la tabla, con los segundos transcurridos. El primer envío de un medio nuevo puede tardar más; los tiempos reales dependen de Telegram, la red y el equipo.
 
 ## Botón «Actualización disponible»
 
-Al arrancar, KitDev ejecuta `git fetch` para ver si el repositorio tiene commits nuevos. Si existe una versión nueva con firma oficial Ed25519 válida, el mensaje lleva debajo el botón **Actualización disponible**. Si no hay cambios, no sale ningún botón.
+Al arrancar, KitDev consulta Git en segundo plano sin retrasar el envío del despliegue ni de la tabla. Si existe una versión nueva con firma oficial Ed25519 válida, el mensaje lleva debajo el botón **Actualización disponible**; si la consulta tarda, se añade después al mensaje ya enviado. Si no hay cambios, no sale ningún botón. La comprobación de firma y la autorización del propietario no se omiten.
 
 1. Toca el botón: el asistente envía una **imagen estilo Carbon** con los commits nuevos (hash, mensaje, autor y hace cuánto) y el botón **Actualizar ahora**.
 2. Toca **Actualizar ahora**: se verifica de nuevo la firma del commit exacto que viste, se aplica por fast-forward y el userbot se **reinicia por completo**. Si cambió el destino desde la revisión, vuelve a abrir el aviso. Al volver a arrancar, envía de nuevo el mensaje de despliegue.

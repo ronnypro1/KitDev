@@ -11,6 +11,7 @@ Si no hay git, no hay conexión o el repositorio es privado, simplemente no apar
 import asyncio
 import html
 import io
+import json
 import logging
 import os
 import platform
@@ -25,7 +26,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.core import carbon, consolepic, loader, store, release_signatures
-from kitdev.core.assistant import get_assistant
+from kitdev.core.assistant import bot_api, get_assistant
 from kitdev.core.errors import safe
 from kitdev.core.i18n import current, t
 from kitdev.core.logs import send_log
@@ -67,6 +68,11 @@ async def _run(*cmd, timeout=GIT_TIMEOUT):
         proc.kill()
         await proc.wait()
         return 124, "", "tiempo de espera agotado"
+    except asyncio.CancelledError:
+        if proc.returncode is None:
+            proc.kill()
+        await proc.wait()
+        raise
     return proc.returncode, out.decode(errors="replace"), err.decode(errors="replace")
 
 
@@ -209,25 +215,8 @@ def _update_markup():
     return {"inline_keyboard": [[{"text": t("upd.btn"), "callback_data": "upd:show"}]]}
 
 
-async def announce(client):
-    """Mensaje de «KitDev se ha desplegado»: animación de la consola con los datos debajo y, si hay cambios, el botón de actualizar."""
-    from kitdev.core.client import _visible  # import tardío: client carga este módulo al arrancar
-    from kitdev.core import addon_notices, addons
-
-    sync_status = await addons.wait_initial_sync()
-    verified, blocked = loader.official_status()
-    me = await client.get_me()
-    name = _visible(" ".join(filter(None, [me.first_name, me.last_name]))) or "?"
-    token, bot_username = await get_assistant(client)
-    bot_username = (bot_username or "").lstrip("@")
-    lines = [t("deploy.user", mention=f'<a href="tg://user?id={me.id}">{html.escape(name)}</a>')]
-    if bot_username:
-        lines.append(t("deploy.assistant", bot=bot_username))
-    lines.append(t("deploy.db", db=html.escape(store.db_label())))
-    lines.append(t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]))
-    # Verify local release metadata without accessing the network. This is informational:
-    # a manually executed, modified checkout is not a trusted bootstrap.
-    release_commit = None
+async def _local_release_commit():
+    """Report only the exact local release after signature and clean-tree checks."""
     try:
         code, branch, _ = await _git("symbolic-ref", "--short", "HEAD")
         if code:
@@ -235,32 +224,112 @@ async def announce(client):
         code, commit, _ = await _git("rev-parse", "HEAD")
         if code:
             raise release_signatures.ReleaseError("No Git checkout")
-        await asyncio.to_thread(release_signatures.verify_release, REPO_DIR, branch.strip(), commit.strip())
-        await asyncio.to_thread(release_signatures.check_clean, REPO_DIR, commit.strip())
-        release_commit = commit.strip()
-        log.info("Firma de la versión instalada verificada: %s / %s", branch.strip(), commit.strip())
+        branch, commit = branch.strip(), commit.strip()
+        await asyncio.to_thread(release_signatures.verify_release, REPO_DIR, branch, commit)
+        await asyncio.to_thread(release_signatures.check_clean, REPO_DIR, commit)
+        code, head, _ = await _git("rev-parse", "HEAD")
+        if code or head.strip() != commit:
+            raise release_signatures.ReleaseError("Installed commit changed during verification")
+        log.info("Firma de la versión instalada verificada: %s / %s", branch, commit)
+        return commit
     except release_signatures.ReleaseError:
         log.warning("Firma de la versión instalada no comprobada")
-    caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>"
-    verification_text, verification_rich = addon_notices.deployment_notice(
-        verified, blocked, addons.enabled(), release_commit, english=current() == "en", sync_status=sync_status
-    )
-    plugins = loader.loaded_count()
-    args = (__version__, pyrogram.__version__, platform.python_version(), plugins)
-    animations, photo = [], None
-    try:  # MP4 (si hay ffmpeg) y GIF con la barra que se llena y brilla; salen de la caché si nada cambió
-        animations = await asyncio.to_thread(consolepic.get_animations, *args)
-    except Exception as e:
-        log.warning("No se pudo preparar la animación de la consola: %s", e)
-    try:  # si Telegram rechaza las animaciones, la imagen fija
-        photo = ("kitdev-consola.png", await asyncio.to_thread(consolepic.render_console, *args))
-    except Exception as e:
-        log.warning("No se pudo dibujar la imagen de la consola: %s", e)
-    markup = _update_markup() if token and bot_username and await check() else None
-    await send_log(client, caption, html_text=True, reply_markup=markup, photo=photo, animation=animations)
-    # Rich native tables are separate from ordinary MP4/GIF captions. Preserve the
-    # animation and update button; deliver the security summary immediately afterwards.
-    await send_log(client, verification_text, html_text=True, rich_html=verification_rich)
+        return None
+
+
+async def _prepare_deployment_media(args):
+    try:
+        return await asyncio.to_thread(consolepic.get_deployment_media, *args)
+    except Exception as exc:
+        log.warning("No se pudo preparar la consola de despliegue: %s", type(exc).__name__)
+        return [], None
+
+
+async def _check_background():
+    try:
+        return await check()
+    except Exception as exc:
+        log.warning("No se pudo consultar la actualización oficial: %s", type(exc).__name__)
+        return None
+
+
+async def announce(client):
+    """Prepare media and trust checks concurrently; never wait for remote Git to send logs."""
+    from kitdev.core.client import _visible
+    from kitdev.core import addon_notices, addons
+
+    started = time.monotonic()
+    log.info("Preparando despliegue: sincronización de addons, firma local y animación...")
+    tasks = []
+
+    def spawn(coro):
+        task = asyncio.create_task(coro)
+        tasks.append(task)
+        return task
+
+    def media_args():
+        return (__version__, pyrogram.__version__, platform.python_version(), loader.loaded_count())
+
+    try:
+        initial_args = media_args()
+        media_task = spawn(_prepare_deployment_media(initial_args))
+        sync_task = spawn(addons.wait_initial_sync())
+        release_task = spawn(_local_release_commit())
+        me, (token, bot_username) = await asyncio.gather(client.get_me(), get_assistant(client))
+        bot_username = (bot_username or "").lstrip("@")
+        update_task = spawn(_check_background()) if token and bot_username else None
+        name = _visible(" ".join(filter(None, [me.first_name, me.last_name]))) or "?"
+        lines = [t("deploy.user", mention=f'<a href="tg://user?id={me.id}">{html.escape(name)}</a>')]
+        if bot_username:
+            lines.append(t("deploy.assistant", bot=bot_username))
+        lines.append(t("deploy.db", db=html.escape(store.db_label())))
+        lines.append(t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]))
+        caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>"
+
+        sync_status, release_commit, (animations, photo) = await asyncio.gather(sync_task, release_task, media_task)
+        # An initial sync can install a previously missing addon. Never send a
+        # cached illustration with a plugin count from before that sync.
+        final_args = media_args()
+        if final_args != initial_args:
+            animations, photo = await _prepare_deployment_media(final_args)
+        verified, blocked = loader.official_status()
+        verification_text, verification_rich = addon_notices.deployment_notice(
+            verified, blocked, addons.enabled(), release_commit, english=current() == "en", sync_status=sync_status
+        )
+        log.info("Aviso preparado: %s plugins · addons %s · enviando a Telegram...", final_args[-1], sync_status)
+        # A verified update that finished early can be attached immediately. A slow
+        # fetch never delays the deployment; its button is added later.
+        ready_update = update_task.result() if update_task and update_task.done() else None
+        markup = _update_markup() if ready_update else None
+        delivery = await send_log(client, caption, html_text=True, reply_markup=markup,
+                                  photo=photo, animation=animations, reuse_media=True)
+        if delivery:
+            log.info("Aviso de despliegue enviado (%.1f s)", time.monotonic() - started)
+        else:
+            log.warning("No se confirmó el envío del aviso de despliegue")
+        report_delivery = await send_log(client, verification_text, html_text=True,
+                                         rich_html=verification_rich,
+                                         chat_id=delivery.chat_id if delivery else None)
+        if report_delivery:
+            log.info("Tabla de verificación enviada (%.1f s)", time.monotonic() - started)
+        else:
+            log.warning("No se confirmó el envío de la tabla de verificación")
+
+        if update_task and not ready_update:
+            update = await update_task
+            if update and delivery and delivery.bot_message_id:
+                try:
+                    await bot_api(token, "editMessageReplyMarkup", chat_id=delivery.chat_id,
+                                  message_id=delivery.bot_message_id,
+                                  reply_markup=json.dumps(_update_markup()))
+                except Exception as exc:
+                    log.warning("No se pudo añadir el botón de actualización (%s)", type(exc).__name__)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 # ---------- botones ----------

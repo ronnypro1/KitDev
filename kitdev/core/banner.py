@@ -95,7 +95,7 @@ class Progress:
         sys.stdout.write(f"\r\033[38;5;39m[{bar}]{RESET} {percent:3d}% {text}\033[K")
         sys.stdout.flush()
         self.open = True
-        time.sleep(0.12)
+        time.sleep(0.035)
 
     def separate(self):
         if self.active and self.open:
@@ -135,11 +135,11 @@ async def show_ready():
         for step in range(12):
             out.write(f"\r\033[38;5;39m{SPINNER[step % len(SPINNER)]}{RESET} Activando KitDev…\033[K")
             out.flush()
-            await asyncio.sleep(0.08)
+            await asyncio.sleep(0.04)
         for shade in PULSE:
             out.write(f"\r\033[38;5;{shade}m●{RESET} {text}\033[K")
             out.flush()
-            await asyncio.sleep(0.09)
+            await asyncio.sleep(0.04)
         out.write("\n")
     finally:
         out.write("\033[?25h")

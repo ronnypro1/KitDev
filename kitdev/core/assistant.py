@@ -42,7 +42,7 @@ async def bot_send(token, chat_id, text, reply_markup=None, disable_web_page_pre
         params["link_preview_options"] = json.dumps({"is_disabled": True})
     if reply_markup:
         params["reply_markup"] = json.dumps(reply_markup)
-    await _api(token, "sendMessage", **params)
+    return await _api(token, "sendMessage", **params)
 
 
 async def bot_send_rich(token, chat_id, body):
@@ -243,7 +243,7 @@ def _send_file_request(token, method, field_name, mime, chat_id, filename, data,
 
 
 async def bot_send_photo(token, chat_id, filename, data, caption=None, reply_markup=None):
-    await asyncio.to_thread(
+    return await asyncio.to_thread(
         _send_file_request, token, "sendPhoto", "photo", "image/png", chat_id, filename, data, caption, reply_markup
     )
 
@@ -251,13 +251,13 @@ async def bot_send_photo(token, chat_id, filename, data, caption=None, reply_mar
 async def bot_send_animation(token, chat_id, filename, data, caption=None, reply_markup=None):
     """GIF o MP4 sin sonido (Telegram lo muestra como animación en bucle)."""
     mime = "video/mp4" if filename.lower().endswith(".mp4") else "image/gif"
-    await asyncio.to_thread(
+    return await asyncio.to_thread(
         _send_file_request, token, "sendAnimation", "animation", mime, chat_id, filename, data, caption, reply_markup
     )
 
 
 async def bot_send_document(token, chat_id, filename, data, caption=None):
-    await asyncio.to_thread(_send_document_request, token, chat_id, filename, data, caption)
+    return await asyncio.to_thread(_send_document_request, token, chat_id, filename, data, caption)
 
 bot_api = _api
 

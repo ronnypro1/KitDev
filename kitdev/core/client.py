@@ -71,6 +71,7 @@ class KitClient(Client):
 
         from kitdev.core.inline import start_bot
 
+        log.info("Iniciando el bot asistente...")
         await safe_call("bot asistente", start_bot(self))
         from kitdev.core.addons import start_auto
 
