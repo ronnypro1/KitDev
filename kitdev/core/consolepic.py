@@ -25,7 +25,7 @@ from kitdev.core.carbon import FONT_FILES, FONTS_DIR, SYSTEM_FONTS
 
 log = logging.getLogger("kitdev")
 
-RENDER = "3"  # súbelo cuando cambie el dibujo, para que la caché se regenere
+RENDER = "4"  # súbelo cuando cambie el dibujo, para que la caché se regenere
 CACHE_DIR = Path("data/cache")
 CACHE_VARIANTS = 4
 _media_lock = threading.Lock()
@@ -67,10 +67,11 @@ def _scene(version, kurigram, python, plugins):
     cell = font.getlength("M")
     subtitle = (f"Userbot de Telegram modular · v{version}", f"Kurigram {kurigram} · Python {python}")
     progress = f"[{' ' * BAR_WIDTH}]"
-    progress_text = f" 100% {plugins} plugins cargados"
+    progress_text = f" 100% Listo · {plugins} plugins"
     ready_more = "  escuchando mensajes · Ctrl+C para detener"
 
-    columns = max(len(ART[0]), *map(len, subtitle), len(progress + progress_text), len(ready_more))
+    columns = max(len(ART[0]), *map(len, subtitle), len(progress + progress_text),
+                  len(progress + f" 100% {plugins} plugins cargados"), len(ready_more))
     rows = 1 + len(ART) + len(subtitle) + 1 + 1 + 2  # blanco, logo, versiones, blanco, progreso, activo (2 líneas)
     width = int(columns * cell) + 2 * PAD
     height = BAR_H + PAD + rows * line + PAD

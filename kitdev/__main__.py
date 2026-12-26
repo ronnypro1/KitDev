@@ -3,7 +3,7 @@
 from pyrogram.errors import RPCError
 
 from kitdev.core import banner
-from kitdev.core.banner import Progress, show_banner
+from kitdev.core.banner import show_banner
 from kitdev.core.checks import (
     explain_rpc_error,
     report_problems,
@@ -17,22 +17,19 @@ def load_plugins():
 
     entries = [("plugin", name) for name in loader.plugin_names()]
     entries += [("addon", path) for path in loader.addon_files()]
-    progress = Progress(len(entries))
     loaded = []
-    try:
-        for step, (kind, item) in enumerate(entries, 1):
-            label = item if kind == "plugin" else item.stem
-            progress.update(step, f"Cargando {kind} {label}")
-            if kind == "plugin":
-                ok = loader.load_plugin(item)
-            else:
-                ok = loader.load_addon(item)
-            if ok:
-                loaded.append((kind, item))
-        progress.close(f"{len(loaded)} de {len(entries)} plugins cargados")
-        banner.LOADED = len(loaded)
-    finally:
-        progress.close()
+    for step, (kind, item) in enumerate(entries, 1):
+        label = item if kind == "plugin" else item.stem
+        banner.startup_plugin(step - 1, len(entries), f"Cargando {kind} {label}")
+        if kind == "plugin":
+            ok = loader.load_plugin(item)
+        else:
+            ok = loader.load_addon(item)
+        if ok:
+            loaded.append((kind, item))
+    banner.startup_step(60, f"{len(loaded)} de {len(entries)} plugins cargados",
+                        warning=len(loaded) != len(entries))
+    banner.LOADED = len(loaded)
     names = [item if kind == "plugin" else f"{item.stem} (addon)" for kind, item in loaded]
     log.info("Plugins: %s", ", ".join(names))
     verified, blocked = loader.official_status()
@@ -49,25 +46,27 @@ def main():
 
     apply_pending()  # si pediste .restore, se aplica ahora, antes de abrir la base
     show_banner()
-    report_problems()
-    warn_kurigram_version()
-    from kitdev.core import autobackup, store
-
-    # Primero la restauración (con el disco vacío, p. ej. en Heroku, recupera la última copia del grupo de logs)
-    # y después abrir la base: al abrirla se crea data/kitdev.sqlite3 y ya no se vería el disco como vacío.
-    autobackup.restore_if_empty()
-    store.bootstrap()  # SQLite, o MongoDB / PostgreSQL si hay DATABASE_URL (carga también los ajustes)
-
-    # El cliente se crea al importarlo, por eso se importa después de revisar el .env
-    from kitdev.core.client import app
-
-    load_plugins()
-    log.info("Conectando con Telegram...")
+    banner.startup_begin()
     try:
+        report_problems()
+        warn_kurigram_version()
+        from kitdev.core import autobackup, store
+
+        # Restaurar antes de abrir la base, para no ocultar una instalación vacía.
+        autobackup.restore_if_empty()
+        store.bootstrap()
+        banner.startup_step(10, "Base de datos lista · cargando plugins")
+
+        from kitdev.core.client import app
+
+        load_plugins()
+        log.info("Conectando con Telegram...")
         app.run()
     except RPCError as e:
         explain_rpc_error(e)
         raise SystemExit(1)
+    finally:
+        banner.startup_abort()
 
 
 if __name__ == "__main__":

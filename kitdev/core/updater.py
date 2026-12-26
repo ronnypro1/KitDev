@@ -256,7 +256,7 @@ async def _check_background():
 async def announce(client):
     """Prepare media and trust checks concurrently; never wait for remote Git to send logs."""
     from kitdev.core.client import _visible
-    from kitdev.core import addon_notices, addons
+    from kitdev.core import addon_notices, addons, banner
 
     started = time.monotonic()
     log.info("Preparando despliegue: sincronización de addons, firma local y animación...")
@@ -271,6 +271,7 @@ async def announce(client):
         return (__version__, pyrogram.__version__, platform.python_version(), loader.loaded_count())
 
     try:
+        banner.startup_step(85, "Sincronizando addons y verificando versión")
         initial_args = media_args()
         media_task = spawn(_prepare_deployment_media(initial_args))
         sync_task = spawn(addons.wait_initial_sync())
@@ -296,6 +297,8 @@ async def announce(client):
         verification_text, verification_rich = addon_notices.deployment_notice(
             verified, blocked, addons.enabled(), release_commit, english=current() == "en", sync_status=sync_status
         )
+        banner.startup_step(92, "Resultados de verificación listos · enviando despliegue",
+                            warning=not release_commit or bool(blocked) or sync_status not in ("complete", "disabled"))
         log.info("Aviso preparado: %s plugins · addons %s · enviando a Telegram...", final_args[-1], sync_status)
         # A verified update that finished early can be attached immediately. A slow
         # fetch never delays the deployment; its button is added later.
@@ -307,6 +310,9 @@ async def announce(client):
             log.info("Aviso de despliegue enviado (%.1f s)", time.monotonic() - started)
         else:
             log.warning("No se confirmó el envío del aviso de despliegue")
+        banner.startup_step(96 if delivery else 94,
+                            "Aviso enviado · enviando tabla" if delivery else "Aviso sin confirmar · enviando tabla",
+                            warning=not bool(delivery))
         report_delivery = await send_log(client, verification_text, html_text=True,
                                          rich_html=verification_rich,
                                          chat_id=delivery.chat_id if delivery else None)
@@ -314,6 +320,8 @@ async def announce(client):
             log.info("Tabla de verificación enviada (%.1f s)", time.monotonic() - started)
         else:
             log.warning("No se confirmó el envío de la tabla de verificación")
+        banner.startup_finish(bool(delivery and report_delivery))
+        await banner.show_ready()
 
         if update_task and not ready_update:
             update = await update_task
@@ -325,6 +333,7 @@ async def announce(client):
                 except Exception as exc:
                     log.warning("No se pudo añadir el botón de actualización (%s)", type(exc).__name__)
     finally:
+        banner.startup_abort("Despliegue interrumpido")
         for task in tasks:
             if not task.done():
                 task.cancel()

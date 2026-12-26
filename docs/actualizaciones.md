@@ -2,7 +2,7 @@
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
 
-Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot asistente envía al grupo de logs **una animación de la consola** (el logo, las versiones y los plugins cargados) con este texto debajo:
+Durante el arranque, KitDev comienza a escuchar mensajes antes de que termine el despliegue. El bot asistente envía al grupo de logs **una animación de la consola** (el logo, las versiones y los plugins cargados) con este texto debajo:
 
 > 🚀 **¡KitDev se ha desplegado!**
 >
@@ -11,7 +11,7 @@ Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot
 > 🗄 **Base de datos:** PostgreSQL 17.5
 > 💬 **Soporte:** @kitDev_userbot
 
-En la animación solo se mueve la barra de progreso: se llena y, ya llena, le pasa un destello de luz una y otra vez. Lo demás queda quieto. Dura unos 17 segundos y se repite desde el principio, así que cada vuelta la barra vuelve a llenarse.
+La animación es una ilustración reutilizable del estado local, no un seguimiento en directo de cada arranque. En ella solo se mueve la barra de progreso: se llena y, ya llena, le pasa un destello de luz una y otra vez. Lo demás queda quieto. Dura unos 17 segundos y se repite desde el principio, así que cada vuelta la barra vuelve a llenarse.
 
 La línea **Base de datos** dice cuál usas (SQLite, MongoDB o PostgreSQL) y su versión; es la misma que muestra `.alive` y la que aparece en el registro al arrancar. La animación y los datos de despliegue van en un mensaje; si hay actualizaciones, el botón queda debajo. A continuación se envía una tabla rica compacta con bordes: firma del commit instalado, totales de addons oficiales verificados y bloqueados y estado por addon. La tabla de verificación y la de sincronización de addons tienen un control nativo para plegar y desplegar. Hasta seis filas de datos se abren por defecto; si hay más, se muestran plegadas con los recuentos y advertencias en el encabezado. Si Telegram no admite el mensaje rico, se envía un resumen clásico de texto. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda.
 
@@ -26,7 +26,7 @@ La línea **Base de datos** dice cuál usas (SQLite, MongoDB o PostgreSQL) y su 
 
 El MP4, GIF y PNG se guardan en `data/cache/` y se reutilizan si no cambian las versiones de KitDev, Kurigram, Python, el número de plugins o el render. Se conservan hasta cuatro variantes recientes. El asistente guarda además el `file_id` por identidad del bot, formato y SHA-256 del archivo; en el siguiente arranque con el mismo contenido Telegram reutiliza el medio sin una nueva subida. Si rechaza el identificador, se vuelve a subir el archivo y se renueva la caché. Un envío incierto no se reintenta automáticamente para evitar duplicados. `data/cache/` no entra en los [backups](backup.md).
 
-La animación se prepara mientras se sincronizan los addons y se verifica localmente la versión. Si la sincronización cambia la cantidad de plugins se usa la variante correcta. La consola indica cuándo se prepara el aviso, cuándo se envía y cuándo se confirma la tabla, con los segundos transcurridos. El primer envío de un medio nuevo puede tardar más; los tiempos reales dependen de Telegram, la red y el equipo.
+La animación se prepara mientras se sincronizan los addons y se verifica localmente la versión. Si la sincronización cambia la cantidad de plugins se usa la variante correcta. La consola muestra una barra global: preparación y carga de plugins hasta el 60 %, conexión con Telegram y asistente hasta el 80 %, sincronización y verificación hasta el 92 %, envío del aviso hasta el 96 % y **100 % solo tras confirmar ambos mensajes**. Si hay advertencias, el cierre las indica; si un envío no se confirma, no muestra el 100 % y KitDev sigue escuchando. La búsqueda remota de actualizaciones sigue siendo independiente. También se registran los tiempos de envío de ambos mensajes. El primer envío de un medio nuevo puede tardar más; los tiempos reales dependen de Telegram, la red y el equipo.
 
 ## Botón «Actualización disponible»
 

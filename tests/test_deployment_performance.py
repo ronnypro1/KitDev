@@ -94,12 +94,23 @@ class RenderCacheTests(unittest.TestCase):
 
 class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
     async def test_slow_git_does_not_delay_report_and_button_is_added_later(self):
+        await self._run_pipeline()
+
+    async def test_unconfirmed_deployment_notice_does_not_complete(self):
+        await self._run_pipeline(failed="notice")
+
+    async def test_unconfirmed_verification_table_does_not_complete(self):
+        await self._run_pipeline(failed="report")
+
+    async def _run_pipeline(self, failed=None):
         from kitdev import core
         count = 25
         ready = asyncio.Event()
         media_started = asyncio.Event()
         report_sent = asyncio.Event()
         events = []
+        fake_banner = SimpleNamespace(startup_step=Mock(), startup_finish=Mock(),
+                                      startup_abort=Mock(), show_ready=AsyncMock())
 
         async def prepare(args):
             events.append(("media", args[-1]))
@@ -117,9 +128,14 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
             return {"verified": True}
 
         async def send(client, caption, **kwargs):
+            fake_banner.startup_finish.assert_not_called()
             events.append(("send", kwargs))
             if kwargs.get("rich_html"):
                 report_sent.set()
+                if failed == "report":
+                    return None
+            elif failed == "notice":
+                return None
             return SimpleNamespace(chat_id=-100123, bot_message_id=42)
 
         fake_addons = SimpleNamespace(wait_initial_sync=sync, enabled=lambda: True)
@@ -138,7 +154,9 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
                    _update_markup=lambda: {"inline_keyboard": [[{"text": "Actualizar", "callback_data": "upd:show"}]]},
                    send_log=send, bot_api=bot_api)
         exec(compile(ast.Module(body=nodes, type_ignores=[]), "<announce>", "exec"), env)
-        with patch.dict(sys.modules, {"kitdev.core.client": fake_client}), patch.object(core, "addons", fake_addons, create=True):
+        with patch.dict(sys.modules, {"kitdev.core.client": fake_client}), \
+             patch.object(core, "addons", fake_addons, create=True), \
+             patch.object(core, "banner", fake_banner, create=True):
             task = asyncio.create_task(env["announce"](client))
             try:
                 await asyncio.wait_for(report_sent.wait(), 2)
@@ -147,13 +165,18 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(sends[0]["animation"][0][0], "26.mp4")
                 self.assertIsNone(sends[0]["reply_markup"])
                 self.assertTrue(sends[0]["reuse_media"])
-                self.assertEqual(sends[1]["chat_id"], -100123)
+                self.assertEqual(sends[1]["chat_id"], None if failed == "notice" else -100123)
                 self.assertIn("<table bordered compact>", sends[1]["rich_html"])
+                fake_banner.startup_finish.assert_called_once_with(failed is None)
+                fake_banner.show_ready.assert_awaited_once()
                 bot_api.assert_not_awaited()
                 ready.set()
                 await asyncio.wait_for(task, 2)
-                self.assertEqual(bot_api.await_args.args[1], "editMessageReplyMarkup")
-                self.assertEqual(bot_api.await_args.kwargs["message_id"], 42)
+                if failed == "notice":
+                    bot_api.assert_not_awaited()
+                else:
+                    self.assertEqual(bot_api.await_args.args[1], "editMessageReplyMarkup")
+                    self.assertEqual(bot_api.await_args.kwargs["message_id"], 42)
             finally:
                 if not task.done():
                     task.cancel()

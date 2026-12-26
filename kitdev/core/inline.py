@@ -1112,6 +1112,7 @@ async def start_bot(client):
         return
     _bot = bot
     log.info("Bot asistente en línea: @%s", username)
+    return True
 
 
 async def stop_bot():
