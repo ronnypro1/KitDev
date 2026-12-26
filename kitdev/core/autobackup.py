@@ -17,7 +17,6 @@ import hashlib
 import json
 import logging
 import os
-import shutil
 import tempfile
 import time
 from contextlib import aclosing
@@ -28,7 +27,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.config import API_HASH, API_ID, AUTO_RESTORE, LOG_CHAT_ID, SESSION_STRING
-from kitdev.core import backup, settings, store
+from kitdev.core import backup, settings, store, backup_crypto as crypto
 from kitdev.core.i18n import t
 from kitdev.core.logs import get_log_chat
 
@@ -72,14 +71,13 @@ def signature():
     digest = hashlib.sha1()
     if backup.DATA.is_dir():
         for item in sorted(backup.DATA.rglob("*")):
-            if not item.is_file() or item == INFO:
-                continue
             rel = item.relative_to(backup.DATA)
-            if rel.parts[0] in backup.SKIP_DIRS:
+            if not backup.allowed(rel, wal=True) or not backup.file_safe(item):
                 continue
-            if item.name.endswith(backup.SKIP_SUFFIXES) and not item.name.endswith("-wal"):
-                continue  # el -wal sí: ahí están las últimas escrituras de la base
-            stat = item.stat()
+            try:
+                stat = item.stat()
+            except OSError:
+                continue
             digest.update(f"{rel.as_posix()}|{stat.st_size}|{stat.st_mtime_ns}\n".encode())
     return digest.hexdigest()
 
@@ -93,10 +91,14 @@ def last_info():
 
 
 def _write_info(info):
-    INFO.parent.mkdir(exist_ok=True)
-    tmp = INFO.with_suffix(".tmp")
-    tmp.write_text(json.dumps(info))
-    os.replace(tmp, INFO)
+    from kitdev.core.private_storage import private_directory
+    private_directory(INFO.parent)
+    tmp = crypto.private_temp(directory=INFO.parent, prefix=".autobackup-")
+    try:
+        tmp.write_text(json.dumps(info))
+        os.replace(tmp, INFO)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _mine(message):
@@ -129,12 +131,16 @@ async def send(client, *, force=False, shutdown=False):
     """
     if remote() or not (force or enabled()):
         return "off"
+    security = crypto.status()
+    if security != "ready":
+        log.warning("Copia automática omitida: %s. Configura la clave de backup en la terminal.", security)
+        return security
     async with _lock:
         sig = await asyncio.to_thread(signature)
         info = last_info()
-        if not force and sig == info.get("sig"):
+        if info.get("encrypted") and not force and sig == info.get("sig"):
             return "same"
-        if not (force or shutdown) and time.time() - info.get("time", 0) < minutes() * 60:
+        if info.get("encrypted") and not (force or shutdown) and time.time() - info.get("time", 0) < minutes() * 60:
             return "wait"
         path = None
         try:
@@ -152,7 +158,7 @@ async def send(client, *, force=False, shutdown=False):
         finally:
             if path:
                 path.unlink(missing_ok=True)
-        _write_info({"time": time.time(), "sig": sig, "files": files, "size": size})
+        _write_info({"time": time.time(), "sig": sig, "files": files, "size": size, "encrypted": True})
         log.info("Copia automática enviada al grupo de logs (%s archivos, %s)", files, size_text(size))
         await _prune(client, chat_id)
         return "sent"
@@ -219,21 +225,41 @@ async def _fetch(target):
             async for _ in client.get_dialogs(limit=100):  # la sesión no guarda caché de chats
                 pass
         results = client.search_messages(LOG_CHAT_ID, query=MARKER, filter=enums.MessagesFilter.DOCUMENT, limit=20)
-        async with aclosing(results) as found:  # de la más nueva a la más vieja; se cierra aunque salgamos antes
+        encrypted_seen = False
+        failed = False
+        async with aclosing(results) as found:
             async for message in found:
                 if not _mine(message):
                     continue
-                if (message.document.file_size or 0) > backup.MAX_UNPACKED:
+                named_encrypted = (message.document.file_name or "").lower().endswith(".kitbak")
+                if encrypted_seen and not named_encrypted:
                     continue
+                encrypted_seen |= named_encrypted
+                if named_encrypted and crypto.status() != "ready":
+                    raise backup.BackupError(crypto.status())
+                if (message.document.file_size or 0) > backup.MAX_DOWNLOAD:
+                    failed = True
+                    continue
+                target.unlink(missing_ok=True)
                 path = await client.download_media(message, file_name=str(target))
-                if not path:
+                if not path or Path(path).absolute() != target.absolute():
+                    failed = True
                     continue
                 try:
+                    actual_encrypted = crypto.encrypted(path)
+                    encrypted_seen |= actual_encrypted
+                    if named_encrypted and not actual_encrypted:
+                        raise backup.BackupError("format")
                     backup.inspect(path)
-                except backup.BackupError:
-                    Path(path).unlink(missing_ok=True)
+                except (backup.BackupError, crypto.CryptoError, OSError):
+                    failed = True
+                    target.unlink(missing_ok=True)
                     continue
+                if not actual_encrypted:
+                    log.warning("Restaurando copia antigua sin cifrar. Configura la clave antes de crear copias nuevas.")
                 return Path(path), message
+        if failed:
+            raise backup.BackupError("auth" if encrypted_seen else "bad_data")
     finally:
         await client.stop()
     return None
@@ -244,23 +270,24 @@ def restore_if_empty():
     if remote() or not (AUTO_RESTORE and LOG_CHAT_ID and _fresh()):
         return False
     log.info("No hay datos: buscando la última copia automática en el grupo de logs...")
-    target = Path(tempfile.gettempdir()) / f"kitdev-autorestore-{int(time.time())}.tar.gz"
-    loop = asyncio.new_event_loop()  # bucle propio y sin dejarlo como actual: después arranca el de Kurigram
+    loop = asyncio.new_event_loop()
     try:
-        found = loop.run_until_complete(_fetch(target))
+        with tempfile.TemporaryDirectory(prefix="kitdev-autorestore-") as folder:
+            found = loop.run_until_complete(_fetch(Path(folder) / "backup"))
+            if not found:
+                log.info("No hay copias automáticas en el grupo de logs: se empieza de cero")
+                return False
+            path, message = found
+            backup.stage_pending(path)
+            if not backup.apply_pending():
+                raise backup.BackupError("bad_data")
+            log.info("Datos restaurados desde la copia automática del %s", message.date.strftime("%Y-%m-%d %H:%M"))
+            return True
     except Exception as e:
-        log.warning("No se pudo buscar una copia automática: %s", e)
-        return False
+        log.error("Auto-restauración detenida: %s. Revisa la clave y el acceso al grupo de logs; no se iniciará una base vacía.", getattr(e, "code", type(e).__name__))
+        raise SystemExit(78) from None
     finally:
         loop.close()
-    if not found:
-        log.info("No hay copias automáticas en el grupo de logs: se empieza de cero")
-        return False
-    path, message = found
-    shutil.move(path, backup.PENDING)
-    backup.apply_pending()
-    log.info("Datos restaurados desde la copia automática del %s", message.date.strftime("%Y-%m-%d %H:%M"))
-    return True
 
 
 # ---------- panel del asistente: ajustes → 💾 Copias ----------
@@ -287,6 +314,8 @@ def screen(note=None):
     last = t("ab.last", ago=_ago(info["time"]), size=size_text(info.get("size", 0))) if info.get("time") else t("ab.last_none")
     interval = t(f"ab.int_{minutes()}") if minutes() in INTERVALS else f"{minutes()} min"
     text = t("ab.screen", state=t("ab.on" if on else "ab.off"), interval=interval, keep=KEEP, last=last)
+    security = crypto.status()
+    text += "\n\n" + t("ab.encrypted_ready" if security == "ready" else "ab." + security)
     if note:
         text += f"\n\n{note}"
     style = enums.ButtonStyle
@@ -323,7 +352,7 @@ async def handle(callback_query, action, *, userbot, edit):
     elif action == "now":
         await callback_query.answer(t("ab.toast_sending"))  # subir el archivo puede tardar: se contesta ya
         result = await send(userbot, force=True)
-        note = t({"sent": "ab.result_sent", "empty": "ab.result_empty"}.get(result, "ab.result_fail"))
+        note = t({"sent": "ab.result_sent", "empty": "ab.result_empty", "key_missing": "ab.key_missing", "key_invalid": "ab.key_invalid"}.get(result, "ab.result_fail"))
         text, markup = screen(note)
         await edit(callback_query, text, markup)
         return ANSWERED

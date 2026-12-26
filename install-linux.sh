@@ -272,6 +272,7 @@ help_bg|  bg             lo deja en segundo plano (tmux)|  bg             leaves
 help_attach|  attach         ve lo que hace en segundo plano (salir: Ctrl+B y luego D)|  attach         shows what it does in the background (leave: Ctrl+B then D)|  attach         mostra o que faz em segundo plano (sair: Ctrl+B e depois D)
 help_stop|  stop           lo detiene|  stop           stops it|  stop           para
 help_status|  status         dice si está instalado y corriendo|  status         tells whether it is installed and running|  status         diz se está instalado e rodando
+help_backup_key|  backup-key     configura la clave de copias|  backup-key     sets up the backup key|  backup-key     configura a chave de backup
 help_update|  update         actualiza KitDev|  update         updates KitDev|  update         atualiza o KitDev
 help_branch|  branch [main/dev] cambia la rama|  branch [main/dev] switches branch|  branch [main/dev] troca o ramo
 help_session|  session        genera la sesión (SESSION_STRING)|  session        generates the session (SESSION_STRING)|  session        gera a sessão (SESSION_STRING)
@@ -1324,6 +1325,11 @@ configure_database() {
   fi
 }
 
+configure_backup_key() {
+  release_current || return 1
+  (cd "$DIR" && KITDEV_LANG="$L" "$DIR/venv/bin/python" -m kitdev.core.backup_crypto)
+}
+
 configure_extras() {
   local cur
   echo
@@ -1341,6 +1347,7 @@ configure_extras() {
     env_set LOG_CHAT_ID "$REPLY"
   fi
   configure_database
+  configure_backup_key || true
   ok "$(m conf_saved "$ENV_FILE")"
 }
 
@@ -2104,7 +2111,7 @@ main_menu() {
 usage() {
   local k
   printf '%s\n' "$(m help_title)"
-  for k in menu install start bg pm2 attach stop status update branch session config env quote lang; do
+  for k in menu install start bg pm2 attach stop status update branch session config env quote backup_key lang; do
     printf '%s\n' "$(m "help_$k")"
   done
 }
@@ -2132,7 +2139,7 @@ case "$cmd" in
     check_host || exit 1
     main_menu
     ;;
-  install | start | bg | pm2 | pm2-run | attach | logs | stop | status | update | branch | session | config | env | quote)
+  install | start | bg | pm2 | pm2-run | attach | logs | stop | status | update | branch | session | config | env | quote | backup-key)
     quiet_language
     check_host || exit 1
     case "$cmd" in
@@ -2148,6 +2155,7 @@ case "$cmd" in
       branch) need_terminal; branch_menu "${2:-}" ;;
       session) need_installed && generate_session ;;
       config) need_installed && configure_all ;;
+      backup-key) need_installed && configure_backup_key ;;
       env) edit_env ;;
       quote) need_installed && install_quote_api ;;
     esac

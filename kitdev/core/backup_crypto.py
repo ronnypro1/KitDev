@@ -1,0 +1,250 @@
+"""Versioned, authenticated backup envelope. Keys are never stored in data/ or archives."""
+import base64
+import binascii
+from contextlib import contextmanager
+import getpass
+import os
+from pathlib import Path
+import re
+import secrets
+import stat
+import tempfile
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+KEY_NAME = "BACKUP_ENCRYPTION_KEY"
+MAGIC = b"KITDEV-BACKUP\x00"
+VERSION = b"\x01"
+TAR = b"T"
+DB = b"D"
+NONCE_SIZE = 12
+TAG_SIZE = 16
+HEADER_SIZE = len(MAGIC) + 2 + NONCE_SIZE
+OVERHEAD = HEADER_SIZE + TAG_SIZE
+CHUNK = 1024 * 1024
+
+
+# These belong in .env or the host's secret store, never in backed-up settings.
+# The assistant's generated bot_token is intentionally retained *only inside encrypted
+# backups* so the existing assistant can be recovered on migration.
+_EXCLUDED_SETTINGS = {"session_string", "api_hash", "backup_encryption_key", "database_url",
+                      "mongo_uri", "github_token", "gh_token", "kitdev_token", "kitdev_git_token", "dev_key"}
+
+def clean_settings(value):
+    if isinstance(value, dict):
+        return {k: clean_settings(v) for k, v in value.items() if k.casefold() not in _EXCLUDED_SETTINGS}
+    if isinstance(value, list):
+        return [clean_settings(v) for v in value]
+    return value
+
+
+class CryptoError(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+def decode_key(value):
+    # 32 random bytes, URL-safe unpadded base64 (or its canonical padded form).
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}=?", value):
+        raise CryptoError("key_invalid" if value else "key_missing")
+    try:
+        raw = base64.urlsafe_b64decode(value.rstrip("=") + "=")
+    except (ValueError, binascii.Error):
+        raise CryptoError("key_invalid") from None
+    if len(raw) != 32 or base64.urlsafe_b64encode(raw).decode().rstrip("=") != value.rstrip("="):
+        raise CryptoError("key_invalid")
+    return raw
+
+
+def key():
+    # config loads .env once, including external environment secrets on hosted services.
+    from kitdev import config  # noqa: F401
+    return decode_key(os.environ.get(KEY_NAME, "").strip())
+
+
+def status():
+    try:
+        key()
+        return "ready"
+    except CryptoError as exc:
+        return exc.code
+
+
+def new_key():
+    return secrets.token_urlsafe(32)
+
+
+def private_temp(*, prefix="kitdev-", suffix="", directory=None):
+    # mkstemp uses O_EXCL and 0600, even with an open umask.
+    fd, name = tempfile.mkstemp(prefix=prefix, suffix=suffix, dir=directory)
+    os.close(fd)
+    return Path(name)
+
+
+def encrypted(path):
+    with Path(path).open("rb") as f:
+        return f.read(len(MAGIC)) == MAGIC
+
+
+def encrypt(source, target, kind, *, max_payload):
+    k = key()  # no unencrypted uploads if a key is missing or malformed
+    if kind not in (TAR, DB):
+        raise ValueError("invalid kind")
+    if Path(source).stat().st_size > max_payload:
+        raise CryptoError("too_big")
+    nonce = secrets.token_bytes(NONCE_SIZE)
+    header = MAGIC + VERSION + kind + nonce
+    enc = Cipher(algorithms.AES(k), modes.GCM(nonce)).encryptor()
+    enc.authenticate_additional_data(header)
+    total = 0
+    try:
+        with Path(source).open("rb") as src, Path(target).open("wb") as dst:
+            dst.write(header)
+            while chunk := src.read(CHUNK):
+                total += len(chunk)
+                if total > max_payload:
+                    raise CryptoError("too_big")
+                dst.write(enc.update(chunk))
+            dst.write(enc.finalize())
+            dst.write(enc.tag)
+    except BaseException:
+        Path(target).unlink(missing_ok=True)
+        raise
+
+
+@contextmanager
+def plaintext(path, kind, *, max_payload):
+    """Only yield authenticated data. Legacy archives are readable, but are never generated anew."""
+    path = Path(path)
+    size = path.stat().st_size
+    if size > max_payload + OVERHEAD:
+        raise CryptoError("too_big")
+    with path.open("rb") as src:
+        magic = src.read(len(MAGIC))
+        if magic != MAGIC:
+            if size > max_payload:
+                raise CryptoError("too_big")
+            yield path
+            return
+        rest = src.read(2 + NONCE_SIZE)
+        header = magic + rest
+        if len(header) != HEADER_SIZE or rest[:1] != VERSION:
+            raise CryptoError("format")
+        if rest[1:2] != kind:
+            raise CryptoError("wrong_kind")
+        length = size - OVERHEAD
+        if length < 0 or length > max_payload:
+            raise CryptoError("format" if length < 0 else "too_big")
+        k = key()
+        src.seek(-TAG_SIZE, os.SEEK_END)
+        tag = src.read(TAG_SIZE)
+        src.seek(HEADER_SIZE)
+        dec = Cipher(algorithms.AES(k), modes.GCM(rest[2:], tag)).decryptor()
+        dec.authenticate_additional_data(header)
+        target = private_temp(prefix="kitdev-decrypt-")
+        try:
+            with target.open("wb") as dst:
+                remaining = length
+                while remaining:
+                    chunk = src.read(min(CHUNK, remaining))
+                    if not chunk:
+                        raise CryptoError("auth")
+                    remaining -= len(chunk)
+                    dst.write(dec.update(chunk))
+                try:
+                    dst.write(dec.finalize())
+                except InvalidTag:
+                    raise CryptoError("auth") from None
+            # No caller can read the decrypted payload until the tag has been checked.
+            yield target
+        finally:
+            target.unlink(missing_ok=True)
+
+
+def cleanup_download(directory):
+    import shutil
+    shutil.rmtree(directory, ignore_errors=True)
+
+
+def save_key(path, value):
+    """Atomically insert a key into an existing, owned .env; don't overwrite a live key."""
+    decode_key(value)
+    path = Path(path)
+    if not path.is_file() or path.is_symlink():
+        raise CryptoError("env_unsafe")
+    info = path.lstat()
+    if os.name == "posix" and (info.st_uid != os.getuid() or info.st_nlink != 1 or not stat.S_ISREG(info.st_mode)):
+        raise CryptoError("env_unsafe")
+    from dotenv import dotenv_values
+    existing = dotenv_values(path).get(KEY_NAME)
+    if existing:
+        decode_key(existing)
+        return False
+    text = path.read_text(encoding="utf-8")
+    # Preserve unrelated configuration verbatim; remove empty/commented key lines
+    # and reject unexpected duplicates instead of silently picking one.
+    lines = text.splitlines(keepends=True)
+    matching = [line for line in lines if re.match(r"^\s*(?:export\s+)?"+KEY_NAME+r"\s*=", line)]
+    if len(matching) > 1:
+        raise CryptoError("env_unsafe")
+    keep = [line for line in lines if not re.match(r"^\s*(?:#\s*)?(?:export\s+)?"+KEY_NAME+r"\s*=", line)]
+    content = "".join(keep)
+    if content and not content.endswith("\n"):
+        content += "\n"
+    content += KEY_NAME + "=" + value + "\n"
+    tmp = private_temp(prefix=".kitdev-env-", directory=path.parent)
+    try:
+        with tmp.open("w", encoding="utf-8") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        changed = path.lstat()
+        if (changed.st_dev, changed.st_ino, changed.st_mtime_ns, changed.st_size) != (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size):
+            raise CryptoError("env_unsafe")
+        os.replace(tmp, path)
+        return True
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def setup():
+    """Local terminal only: reuse a saved key on migration or create a new one."""
+    from dotenv import dotenv_values
+    language = os.environ.get("KITDEV_LANG", "es")
+    messages = {
+        "es": ("Clave de backups ya configurada; no se cambió.", "Clave existente para migrar (Enter = generar una nueva): ",
+               "Clave guardada en .env. Conserva BACKUP_ENCRYPTION_KEY en un gestor seguro; nunca por Telegram.",
+               "No se pudo configurar la clave. Revisa el .env privado y no borres una clave existente."),
+        "en": ("Backup key already configured; unchanged.", "Existing migration key (Enter = generate a new one): ",
+               "Key saved in .env. Keep BACKUP_ENCRYPTION_KEY in a secure manager; never in Telegram.",
+               "Could not configure the key. Check the private .env and don't delete an existing key."),
+        "pt": ("Chave de backup já configurada; mantida.", "Chave existente para migração (Enter = gerar uma nova): ",
+               "Chave salva no .env. Guarde BACKUP_ENCRYPTION_KEY num gestor seguro; nunca no Telegram.",
+               "Não foi possível configurar a chave. Verifique o .env privado e não apague uma chave existente."),
+    }
+    msg = messages.get(language, messages["en"])
+    path = Path(".env")
+    try:
+        if path.is_symlink() or not path.is_file():
+            raise CryptoError("env_unsafe")
+        existing = dotenv_values(path).get(KEY_NAME) or os.environ.get(KEY_NAME)
+        if existing:
+            decode_key(existing)
+            print(msg[0])
+            return 0
+        import sys
+        if not sys.stdin.isatty():
+            raise CryptoError("env_unsafe")
+        supplied = getpass.getpass(msg[1]).strip()
+        save_key(path, supplied or new_key())
+        print(msg[2])
+        return 0
+    except (CryptoError, OSError, EOFError, KeyboardInterrupt):
+        print(msg[3])
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(setup())

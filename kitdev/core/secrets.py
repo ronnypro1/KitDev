@@ -4,7 +4,7 @@ import os
 import re
 from urllib.parse import unquote
 
-NAMES = ("API_HASH", "SESSION_STRING", "BOT_TOKEN", "DEV_KEY", "DATABASE_URL", "MONGO_URI",
+NAMES = ("BACKUP_ENCRYPTION_KEY", "API_HASH", "SESSION_STRING", "BOT_TOKEN", "DEV_KEY", "DATABASE_URL", "MONGO_URI",
          "GITHUB_TOKEN", "GH_TOKEN", "KITDEV_TOKEN", "KITDEV_GIT_TOKEN")
 PATTERNS = (
     re.compile(r"(?:mongodb(?:\+srv)?|postgres(?:ql)?)://[^\s<>\"']+", re.I),

@@ -1,19 +1,17 @@
 # kitdev/plugins/backup.py
 
 import asyncio
-import shutil
 import tempfile
-import time
 from pathlib import Path
 
 from kitdev import __version__
 from kitdev.core import cmdprefix
-from kitdev.core import backup, dbexport, inline, store, updater
+from kitdev.core import backup, backup_crypto as crypto, dbexport, inline, store, updater
 from kitdev.core.decorators import cmd
 from kitdev.core.i18n import t
 from kitdev.core.logs import log
 
-MAX_DOWNLOAD = backup.MAX_UNPACKED
+MAX_DOWNLOAD = backup.MAX_DOWNLOAD
 
 
 def _prefix(message):
@@ -33,7 +31,15 @@ async def backup_cmd(client, message):
         await _backup_remote(client, message)
         return
     await message.edit_text(t("backup.working"))
-    path, files, size = await asyncio.to_thread(backup.create_backup)
+    try:
+        path, files, size = await asyncio.to_thread(backup.create_backup)
+    except backup.BackupError as exc:
+        await message.edit_text(t(f"backup.err_{exc.code}"))
+        return
+    except Exception as exc:
+        log.warning("No pude crear el backup: %s", type(exc).__name__)
+        await message.edit_text(t("backup.err_create"))
+        return
     try:
         if not files:
             await message.edit_text(t("backup.empty"))
@@ -63,37 +69,54 @@ async def restore_cmd(client, message):
         await message.edit_text(t("backup.err_too_big"))
         return
     await message.edit_text(t("backup.downloading"))
-    target = Path(tempfile.gettempdir()) / f"kitdev-restore-{int(time.time())}.tar.gz"
-    downloaded = await client.download_media(reply, file_name=str(target))
-    if not downloaded:
-        await message.edit_text(t("backup.download_fail"))
-        return
+    # A private per-download directory prevents predictable names, symlink races
+    # and accidentally overwriting another restore's file.
+    directory = tempfile.mkdtemp(prefix="kitdev-restore-")
+    target = Path(directory) / "download.kitbak"
     try:
-        files, _ = await asyncio.to_thread(backup.inspect, downloaded)
+        downloaded = await client.download_media(reply, file_name=str(target))
+        if not downloaded or Path(downloaded).absolute() != target.absolute():
+            crypto.cleanup_download(directory)
+            await message.edit_text(t("backup.download_fail"))
+            return
+        legacy = not crypto.encrypted(target)
+        if legacy and (document.file_name or "").lower().endswith(".kitbak"):
+            raise backup.BackupError("format")
+        files, _ = await asyncio.to_thread(backup.inspect, target)
     except backup.BackupError as e:
-        Path(downloaded).unlink(missing_ok=True)
+        crypto.cleanup_download(directory)
         await message.edit_text(t(f"backup.err_{e.code}"))
         return
+    except BaseException:
+        crypto.cleanup_download(directory)
+        raise
 
     async def restore(update=None):
-        """Deja el backup pendiente y reinicia: al arrancar se aplica (data/ pasa a data.old-fecha)."""
-        shutil.move(downloaded, backup.PENDING)
+        """Leave a private pending file and restart only if staging succeeded."""
+        try:
+            await asyncio.to_thread(backup.stage_pending, target)
+        except backup.BackupError as e:
+            return t(f"backup.err_{e.code}")
+        except Exception as exc:
+            log.warning("No pude preparar la restauración: %s", type(exc).__name__)
+            return t("backup.err_create")
+        finally:
+            crypto.cleanup_download(directory)
         log.info("Reiniciando para restaurar un backup (%s archivos)", files)
-        task = asyncio.create_task(_restart_soon(client))  # tras dejar que se muestre el último aviso
+        task = asyncio.create_task(_restart_soon(client))
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
         return t("backup.restoring", files=files)
 
     if skip_confirm:
-        await message.edit_text(t("backup.restoring", files=files))
-        await restore()
+        await message.edit_text(await restore())
         return
     # Si nadie responde, el archivo descargado no se queda en la carpeta temporal
-    asyncio.get_running_loop().call_later(inline.CONFIRM_TTL + 5, lambda: Path(downloaded).unlink(missing_ok=True))
+    asyncio.get_running_loop().call_later(inline.CONFIRM_TTL + 5, crypto.cleanup_download, directory)
     asked = await inline.ask_confirm(
         client,
         message,
-        t("backup.confirm", files=files, keep=backup.MAX_OLD),
+        t("backup.confirm", files=files, keep=backup.MAX_OLD) + ("\n\n" + t("backup.legacy_notice") if legacy else ""),
         restore,
         yes_label=t("backup.yes_btn"),
         no_label=t("backup.no_btn"),
@@ -101,14 +124,22 @@ async def restore_cmd(client, message):
         working_text=t("backup.restoring", files=files),
     )
     if not asked:
-        Path(downloaded).unlink(missing_ok=True)
+        crypto.cleanup_download(directory)
         await message.edit_text(t("backup.need_yes", prefix=_prefix(message), cmd=message.command[0]))
 
 
 async def _backup_remote(client, message):
-    """Con MongoDB o PostgreSQL: exporta las tablas y los ajustes a un .json.gz en Mensajes guardados."""
+    """Con MongoDB o PostgreSQL: exporta las tablas y los ajustes a un .kitbak cifrado en Mensajes guardados."""
     await message.edit_text(t("backup.r_working"))
-    path, rows, size, settings = await dbexport.create()
+    try:
+        path, rows, size, settings = await dbexport.create()
+    except dbexport.ExportError as exc:
+        await message.edit_text(t(f"backup.r_err_{exc.code}"))
+        return
+    except Exception as exc:
+        log.warning("No pude crear la copia remota: %s", type(exc).__name__)
+        await message.edit_text(t("backup.err_create"))
+        return
     try:
         if not rows and not settings:
             await message.edit_text(t("backup.r_empty"))
@@ -132,39 +163,45 @@ async def _restore_remote(client, message):
         await message.edit_text(t("backup.r_err_too_big"))
         return
     await message.edit_text(t("backup.downloading"))
-    target = Path(tempfile.gettempdir()) / f"kitdev-restore-{int(time.time())}.json.gz"
-    downloaded = await client.download_media(reply, file_name=str(target))
-    if not downloaded:
-        await message.edit_text(t("backup.download_fail"))
-        return
+    directory = tempfile.mkdtemp(prefix="kitdev-db-restore-")
+    target = Path(directory) / "download.kitbak"
     try:
-        export = await asyncio.to_thread(dbexport.read, downloaded)
+        downloaded = await client.download_media(reply, file_name=str(target))
+        if not downloaded or Path(downloaded).absolute() != target.absolute():
+            await message.edit_text(t("backup.download_fail"))
+            return
+        legacy = not crypto.encrypted(target)
+        if legacy and (document.file_name or "").lower().endswith(".kitbak"):
+            raise dbexport.ExportError("format")
+        export = await asyncio.to_thread(dbexport.read, target)
     except dbexport.ExportError as e:
         await message.edit_text(t(f"backup.r_err_{e.code}"))
         return
     finally:
-        Path(downloaded).unlink(missing_ok=True)  # ya está leído en memoria
+        crypto.cleanup_download(directory)
 
     async def restore(update=None):
         """Guarda una copia de lo actual, reemplaza las tablas y reinicia (la memoria ya no coincide con la base)."""
         if update:
             await update(t("backup.r_saving"))
         try:
-            path, rows, _, _ = await dbexport.create()
+            # Keep the same pre-restore snapshot in memory and in the encrypted
+            # recovery file. MongoDB can use it immediately if a write fails.
+            data = await dbexport.snapshot()
+            previous = dbexport.Export(data["tables"], data["settings"])
+            path, rows, _ = await asyncio.to_thread(dbexport.write, data)
             try:
                 await client.send_document("me", str(path), caption=t("backup.r_safety_caption", rows=rows))
             finally:
                 path.unlink(missing_ok=True)
         except Exception as e:
-            log.error("No pude guardar la copia previa a restaurar: %s", e)
+            log.error("No pude guardar la copia previa a restaurar: %s", type(e).__name__)
             return t("backup.r_safety_fail")
         if update:
             await update(t("backup.r_restoring", rows=export.rows))
-        try:
-            await dbexport.apply(export)
-        except Exception as e:
-            log.error("No pude restaurar la copia de la base de datos: %s", e)
-            return t("backup.r_apply_fail", error=type(e).__name__)
+        result = await dbexport.apply_with_rollback(export, previous)
+        if result != "restored":
+            return t(f"backup.r_{result}")
         task = asyncio.create_task(_restart_soon(client))  # tras dejar que se muestre el último aviso
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
@@ -177,7 +214,7 @@ async def _restore_remote(client, message):
     asked = await inline.ask_confirm(
         client,
         message,
-        t("backup.r_confirm", rows=export.rows, tables=len(export.tables)),
+        t("backup.r_confirm", rows=export.rows, tables=len(export.tables)) + ("\n\n" + t("backup.legacy_notice") if legacy else ""),
         restore,
         yes_label=t("backup.yes_btn"),
         no_label=t("backup.no_btn"),

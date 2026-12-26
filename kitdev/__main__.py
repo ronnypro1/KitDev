@@ -47,13 +47,15 @@ def _main():
     if os.name == "posix":
         os.umask(0o077)
     setup_logging()
-    from kitdev.core.backup import apply_pending
+    from kitdev.core.backup import apply_pending, PENDING, DATA
 
     from pathlib import Path
     from kitdev.core.private_storage import private_directory
     if Path("data").exists() or Path("data").is_symlink():
         private_directory("data")
-    apply_pending()  # si pediste .restore, se aplica ahora, antes de abrir la base
+    pending = PENDING.exists() or PENDING.is_symlink()
+    if pending and not apply_pending() and not any((DATA / n).exists() for n in ("kitdev.sqlite3", "state.json")):
+        raise SystemExit("Restauración fallida; no se iniciará una base vacía.")
     show_banner()
     banner.startup_begin()
     try:

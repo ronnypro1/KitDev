@@ -154,7 +154,7 @@ Con KitDev ya funcionando no necesitas la consola: el comando `.migrate` pasa la
 ## Qué cambia con MongoDB o PostgreSQL
 
 - **Ajustes:** también pasan a la base. Se leen de memoria y se guardan en segundo plano; al cerrar KitDev se guarda lo pendiente.
-- **Copias:** `.backup` y `.restore` exportan e importan la base y tus ajustes en un archivo `.json.gz` (mira [Backup](backup.md#con-mongodb-o-postgresql)). Las [copias automáticas](backup.md#copias-automáticas) no se usan, porque la base remota ya conserva tus datos; el panel **💾 Copias** lo explica. También sirven las copias de tu proveedor, `mongodump` o `pg_dump`. Los archivos de `data/` (addons y media) siguen siendo locales y no van en el `.json.gz`.
+- **Copias:** `.backup` y `.restore` exportan e importan la base y tus ajustes en un archivo cifrado `.kitbak` (mira [Backup](backup.md#con-mongodb-o-postgresql)). Las [copias automáticas](backup.md#copias-automáticas) no se usan, porque la base remota ya conserva tus datos; el panel **💾 Copias** lo explica. También sirven las copias de tu proveedor, `mongodump` o `pg_dump`. Los archivos de `data/` (addons y media) siguen siendo locales y no van en el `.kitbak`.
 - **Heroku:** ya no pierdes datos al reiniciar, sin depender de las copias. Mira la guía de [Heroku](heroku.md).
 - **Velocidad:** cada consulta viaja por la red (unos 50 a 150 ms con un servicio en la nube). Lo que se usa en cada mensaje (sudo, gban y AFK) está en memoria, así que no se nota.
 - **Al arrancar:** si no puede conectar con la base, KitDev se detiene con un mensaje claro en vez de empezar con los datos vacíos.

@@ -1022,6 +1022,11 @@ configure_database() {
   fi
 }
 
+configure_backup_key() {
+  release_current || return 1
+  (cd "$DIR" && KITDEV_LANG="$L" "$DIR/venv/bin/python" -m kitdev.core.backup_crypto)
+}
+
 configure_extras() {
   local cur
   echo
@@ -1039,6 +1044,7 @@ configure_extras() {
     env_set LOG_CHAT_ID "$REPLY"
   fi
   configure_database
+  configure_backup_key || true
   ok "$(m conf_saved "$ENV_FILE")"
 }
 
@@ -1370,5 +1376,8 @@ fi
 if ! command -v wget >/dev/null 2>&1 && ! command -v curl >/dev/null 2>&1; then
   warn "$(m no_wget)"
 fi
-main_menu
-
+if [ "${1:-}" = backup-key ]; then
+  need_installed && configure_backup_key
+else
+  main_menu
+fi

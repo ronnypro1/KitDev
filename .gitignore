@@ -5,3 +5,14 @@ venv/
 data/
 unknown_errors.txt
 /.kitdev-runtime.lock
+
+.env.*
+!.env.example
+*.session-*
+*.kitbak
+/data.old-*/
+/restore-pending*
+/.kitdev-restore-*/
+/.kitdev-pending-*
+/.kitdev-env-*
+/restore-tmp/

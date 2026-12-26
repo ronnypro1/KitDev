@@ -9,11 +9,25 @@ Para mudarte a otro VPS o a Termux sin perder tus datos, usa estos dos comandos.
 | `backup` | Crea un archivo con tus datos y te lo envía a **Mensajes guardados** |
 | `restore [-y]` | Respondiendo a ese archivo, lo restaura y reinicia el userbot. Antes pide confirmación con botones; con `-y` la omite |
 
+## Clave de cifrado (obligatoria para nuevas copias)
+
+Las nuevas copias manuales, automáticas y previas a una restauración usan un archivo `.kitbak` cifrado y autenticado con **AES-256-GCM**. El instalador permite crear la clave de 32 bytes o importar una existente. En instalaciones anteriores, después de actualizar, ejecuta:
+
+```bash
+kitdev backup-key
+```
+
+En Termux: `bash install-termux.sh backup-key`. También puedes ejecutar `./venv/bin/python -m kitdev.core.backup_crypto` desde la instalación ya verificada.
+
+Guarda `BACKUP_ENCRYPTION_KEY` del `.env` en un gestor de contraseñas o almacén de secretos **fuera de Telegram**, con una copia independiente del VPS. En servicios con disco efímero configura la misma variable como secreto persistente del proveedor. Sin la clave original no se puede descifrar una copia. No generes otra al migrar: importa la misma. No se envían nuevas copias sin clave válida; el panel informa del estado.
+
+Las copias antiguas `.tar.gz` y `.json.gz` se pueden restaurar previa validación, pero **no están cifradas retroactivamente**. Prueba primero una nueva copia cifrada y su recuperación; después elimina manualmente las antiguas que ya no necesites (sin olvidar otras descargas o copias).
+
 ## Qué incluye
 
-Todo lo que hay en la carpeta `data/`: ajustes e idioma, base de datos (usuarios del bot, advertencias, lista de **gban**, personas con [sudo](sudo.md)), addons instalados y media (fotos, GIFs y videos del menú, bienvenida y PM Permit).
+Los datos permitidos de la carpeta `data/`: ajustes e idioma, base de datos (usuarios del bot, advertencias, lista de **gban**, personas con [sudo](sudo.md)), addons instalados y media (fotos, GIFs y videos del menú, bienvenida y PM Permit).
 
-**No incluye el `.env`**: ahí está tu sesión y es mejor no enviarla por Telegram. Tampoco incluye `data/cache/` (la animación del mensaje de despliegue), que se regenera sola.
+**No incluye el `.env`**: ahí está tu sesión y es mejor no enviarla por Telegram. Tampoco incluye sesiones, archivos de claves, temporales ni `data/cache/` (la animación del mensaje de despliegue), que se regenera sola.
 
 > [!NOTE]
 > Si usas [MongoDB o PostgreSQL](base-de-datos.md) en vez de SQLite, tus datos no están en `data/`: `.backup` y `.restore` trabajan con otro archivo (mira [Con MongoDB o PostgreSQL](#con-mongodb-o-postgresql)) y las copias automáticas no se usan.
@@ -21,7 +35,7 @@ Todo lo que hay en la carpeta `data/`: ajustes e idioma, base de datos (usuarios
 ## Mudarte paso a paso
 
 1. En el userbot viejo: `.backup`. Te llega el archivo a Mensajes guardados.
-2. En el lugar nuevo: clona KitDev, crea el `.env` (puedes copiarlo a mano) e inicia el userbot.
+2. En el lugar nuevo: clona KitDev, crea el `.env`, importa la misma clave de backup desde un lugar seguro e inicia el userbot.
 3. Desde Mensajes guardados, responde al archivo del backup con `.restore`.
 4. El asistente te avisa con botones de que **se reemplazará toda tu carpeta `data/`** (base de datos, ajustes, token del bot y addons). Toca **Sí, restaurar** y KitDev se reinicia y aplica el backup. Ya tienes todo como estaba.
 
@@ -31,10 +45,10 @@ Todo lo que hay en la carpeta `data/`: ajustes e idioma, base de datos (usuarios
 
 Si usas [MongoDB o PostgreSQL](base-de-datos.md), `backup` y `restore` también funcionan, pero con la base de datos en vez de la carpeta `data/`:
 
-- `backup` exporta todas las tablas de KitDev y tus ajustes a un archivo `.json.gz` y te lo envía a **Mensajes guardados**. No incluye la carpeta `data/` (addons y media, que siguen siendo locales) ni el `.env`. Lleva tus ajustes, incluido el token del bot asistente: no lo compartas.
+- `backup` exporta todas las tablas de KitDev y tus ajustes a un archivo cifrado `.kitbak` y te lo envía a **Mensajes guardados**. No incluye la carpeta `data/` (addons y media, que siguen siendo locales) ni el `.env`. Lleva tus ajustes, incluido el token del bot asistente: no lo compartas.
 - `restore [-y]`, respondiendo a ese archivo, **reemplaza esas tablas y tus ajustes** en la base y reinicia el userbot. Antes pide confirmación con botones (con `-y` la omite) y te envía a **Mensajes guardados** una copia de lo que había; si no puede guardarla, no restaura nada.
 - Las tablas que el archivo no traiga no se tocan. El archivo puede pesar hasta 256 MB descomprimido.
-- Con PostgreSQL la restauración es todo o nada: si falla, no cambia nada. MongoDB no tiene esa garantía: si falla a medias, restaura la copia previa.
+- Con PostgreSQL la restauración es todo o nada: si falla, no cambia nada. MongoDB no garantiza una transacción global: si falla se intenta revertir de inmediato. Si también falla la reversión, detén KitDev y utiliza la copia cifrada previa.
 - Sirve también para cambiar de motor: una copia hecha con PostgreSQL se restaura en MongoDB y al revés (probado con un MongoDB simulado).
 - Las [copias automáticas](#copias-automáticas) no hacen falta: la base remota conserva tus datos aunque se reinicie el servidor. También puedes usar las copias de tu proveedor (Atlas, Supabase, Neon...), `mongodump` o `pg_dump`.
 
@@ -42,14 +56,14 @@ Si usas [MongoDB o PostgreSQL](base-de-datos.md), `backup` y `restore` también 
 
 Además de `.backup`, KitDev puede enviar solo una copia de `data/` al **grupo de logs** cada vez que tus datos cambian. Vienen activadas.
 
-- **Cuándo se envía:** cada 5 minutos KitDev mira si algo cambió (por el tamaño y la fecha de los archivos, sin leerlos). Si cambió y pasó el tiempo mínimo que elijas, manda una copia. **Otra se envía al cerrarse**, aunque no haya pasado ese tiempo.
+- **Cuándo se envía:** cada 5 minutos KitDev mira si algo cambió (por el tamaño y la fecha de los archivos, sin leerlos). Si cambió y pasó el tiempo mínimo que elijas, manda una copia cifrada si tiene una clave válida. **Otra se envía al cerrarse**, aunque no haya pasado ese tiempo.
 - **Cuántas se guardan:** las últimas 5. Las más viejas se borran del grupo.
 - **El panel:** `/start` → **⚙️ Ajustes** → **💾 Copias**. Ahí las activas o desactivas, eliges cada cuánto (30 min, 1 h, 6 h o 24 h; por defecto 1 h), ves cuándo fue la última y puedes tocar **📤 Enviar ahora**.
 - **Cómo reconocerlas:** las envía tu cuenta con la marca `#kitdev_backup` en el texto. Para restaurar una a mano, responde al archivo con `.restore`, igual que con un `.backup`.
 
 ### Restaurar solas al arrancar
 
-Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada reinicio de [Heroku](heroku.md)) y tienes `LOG_CHAT_ID` en el `.env`, KitDev busca en ese grupo la última copia automática válida y la restaura **antes de cargar nada**. Si no hay ninguna, empieza de cero.
+Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada reinicio de [Heroku](heroku.md)) y tienes `LOG_CHAT_ID` en el `.env`, KitDev busca en ese grupo la última copia automática válida y la restaura **antes de cargar nada**. Si no hay ninguna, empieza de cero. Si encuentra copias pero no puede validarlas o descifrarlas, o no puede consultar el grupo, detiene el arranque para evitar una base vacía accidental.
 
 - Con `AUTO_RESTORE=false` en el `.env` nunca lo hace.
 - No actúa si ya hay datos, ni si hay una restauración pendiente.
@@ -58,9 +72,9 @@ Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada rei
 
 ## Seguridad
 
-- `restore` solo acepta archivos `.tar.gz` con rutas dentro de `data/` y los revisa antes de aplicarlos (sin rutas fuera de `data/`, enlaces ni archivos de tamaño desmedido).
+- `restore` acepta copias cifradas `.kitbak` y copias antiguas `.tar.gz` con rutas dentro de `data/` y los revisa antes de aplicarlos (sin rutas fuera de `data/`, enlaces ni archivos de tamaño desmedido).
 - La confirmación usa el [bot asistente](asistente.md). Si no está disponible, `.restore` te lo dice y puedes usar `.restore -y`. Si cancelas, o no respondes en 5 minutos, no se restaura nada y se borra el archivo descargado.
 - Tus datos anteriores no se borran: quedan en `data.old-<fecha>` (se conservan los dos últimos).
 - El backup se aplica al reiniciar, no con el userbot corriendo, para no tocar la base mientras está abierta.
-- Con una base remota, `restore` solo acepta archivos `.json.gz` con el formato de KitDev y revisa las tablas, las columnas y los valores antes de tocar la base; nada del archivo se ejecuta como SQL.
-- Las copias automáticas llevan tus ajustes (incluido el token del bot) y los datos de tus contactos. El grupo de logs tiene que ser solo tuyo y de tu bot asistente: no añadas a nadie más.
+- Con una base remota, `restore` acepta copias cifradas `.kitbak` y antiguas `.json.gz` con el formato de KitDev y revisa las tablas, las columnas y los valores antes de tocar la base; nada del archivo se ejecuta como SQL.
+- El contenido de las copias nuevas se autentica antes de restaurar y los temporales son privados. Las copias automáticas llevan tus ajustes (incluido el token del bot) y los datos de tus contactos. El grupo de logs tiene que ser solo tuyo y de tu bot asistente: no añadas a nadie más.
