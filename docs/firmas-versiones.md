@@ -11,7 +11,9 @@ La clave independiente SSH Ed25519 de publicaciones autentica el **commit comple
 - La etiqueta firmada debe identificar la rama y el commit exactos. Se rechazan etiquetas ausentes, ligeras, alteradas, de otra rama o de otro firmante.
 - Los instaladores verifican antes de materializar un clon nuevo, actualizar o cambiar a una rama. Se aplica el SHA verificado, por fast-forward si ya existe historial. Se preservan los datos locales; si hay archivos sin rastrear, guárdalos fuera del clon antes de actualizar.
 - Se requiere Git con soporte de firmas SSH y OpenSSH (`ssh-keygen`). En Termux usa `pkg install openssh` y mantén los paquetes actualizados. En Linux instala el paquete OpenSSH cliente de tu distribución.
-- Al iniciar mediante el instalador se vuelve a verificar la versión local sin conexión. El despliegue informa del resultado; el botón de Telegram solo aparece para versiones válidas y el propietario debe aprobar el commit exacto.
+- Al instalar o actualizar, el usuario solo elige la acción. La firma se verifica automáticamente con la clave pública fijada; no se pide que confirme un SHA, firme, tenga la clave privada ni conozca su contraseña. La confirmación de cambios de rama es independiente (especialmente al entrar en `dev`).
+- Al iniciar se verifica la etiqueta local sin conexión. Si falta (por ejemplo, tras actualizar con un instalador antiguo o clonar sin etiquetas), se intenta descargar únicamente la etiqueta exacta de la rama y el commit instalados desde `origin`, sin preguntas de firma y con tiempo de espera limitado. No se cambia el checkout ni se sustituye una etiqueta local inválida. Si no se puede obtener o verificar, el instalador bloquea el arranque y un arranque manual informa «Sin verificar».
+- En Telegram solo se ofrece una actualización con firma válida; el propietario elige «Actualizar ahora» y se vuelve a verificar el commit exacto. No es una aprobación criptográfica del propietario de la instalación.
 
 ## Publicar una versión (solo mantenedor)
 
@@ -29,7 +31,7 @@ Firma ese SHA completo con la clave privada de publicaciones que conservas fuera
 python tools/sign_release.py dev SHA_COMPLETO_REVISADO
 ```
 
-Confirma el SHA y escribe la contraseña de la clave cuando se solicite. El programa verifica la firma con la clave pública oficial fijada y muestra el comando exacto `git push origin refs/tags/kitdev-release-dev-…`. Ejecuta **ese** comando después de verificarlo. Cambia `dev` por `main` para una versión estable. La herramienta no publica automáticamente; no sobrescribas tags existentes. Cada nuevo commit que se quiera instalar necesita su etiqueta, incluido el commit de merge final de main. No es necesario firmar cada commit intermedio.
+Confirma el SHA y escribe la contraseña de la clave cuando se solicite. El programa verifica la firma con la clave pública oficial fijada y muestra el comando exacto `git push origin refs/tags/kitdev-release-dev-…`. Ejecuta **ese** comando después de verificarlo. Cambia `dev` por `main` para una versión estable. La herramienta no publica automáticamente; no sobrescribas tags existentes. Cada nuevo commit que se quiera instalar necesita su etiqueta, incluido el commit de merge final de main. No es necesario firmar cada commit intermedio. Prepara el commit estable en una rama de publicación, verifica y publica su etiqueta **antes de mover main** al commit exacto firmado; así el usuario no encuentra una punta estable sin firma. No hagas otro merge que genere un SHA diferente después de firmarlo.
 
 Comprobación independiente desde una copia confiable del verificador:
 

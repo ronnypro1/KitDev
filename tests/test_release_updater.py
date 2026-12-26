@@ -39,6 +39,42 @@ class ReleaseUpdaterTests(unittest.IsolatedAsyncioTestCase):
         await env["_on_update"](None, q)
         run.assert_awaited_once_with(None, q, "a"*40)
 
+    async def test_local_deployment_recovers_missing_exact_tag(self):
+        from unittest.mock import patch
+        sha = "a"*40
+        git = AsyncMock(side_effect=[(0, "main", ""), (0, sha, ""),
+                                     (0, sha, ""), (0, "main", "")])
+        env = isolated("_local_release_commit", _git=git, REPO_DIR=ROOT, log=Mock())
+        with patch.object(release_signatures, "check_clean") as clean, patch.object(
+            release_signatures, "verify_release", return_value="verified"
+        ) as verify:
+            self.assertEqual(sha, await env["_local_release_commit"]())
+            verify.assert_called_once_with(ROOT, "main", sha, recover_missing=True)
+            self.assertEqual(clean.call_count, 2)
+
+    async def test_local_deployment_never_reports_unverified_tag_as_valid(self):
+        from unittest.mock import patch
+        sha = "a"*40
+        git = AsyncMock(side_effect=[(0, "main", ""), (0, sha, "")])
+        log = Mock()
+        env = isolated("_local_release_commit", _git=git, REPO_DIR=ROOT, log=log)
+        with patch.object(release_signatures, "check_clean"), patch.object(
+            release_signatures, "verify_release", side_effect=release_signatures.ReleaseError("Git fetch failed (128)")
+        ):
+            self.assertIsNone(await env["_local_release_commit"]())
+        log.warning.assert_called_once()
+
+    async def test_local_deployment_rejects_branch_change(self):
+        from unittest.mock import patch
+        sha = "a"*40
+        git = AsyncMock(side_effect=[(0, "main", ""), (0, sha, ""),
+                                     (0, sha, ""), (0, "dev", "")])
+        env = isolated("_local_release_commit", _git=git, REPO_DIR=ROOT, log=Mock())
+        with patch.object(release_signatures, "check_clean"), patch.object(
+            release_signatures, "verify_release", return_value="verified"
+        ):
+            self.assertIsNone(await env["_local_release_commit"]())
+
     async def test_pull_rejects_bad_signature(self):
         from unittest.mock import patch
         git = AsyncMock(return_value=(0, "dev", ""))

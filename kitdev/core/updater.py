@@ -225,15 +225,20 @@ async def _local_release_commit():
         if code:
             raise release_signatures.ReleaseError("No Git checkout")
         branch, commit = branch.strip(), commit.strip()
-        await asyncio.to_thread(release_signatures.verify_release, REPO_DIR, branch, commit)
+        await asyncio.to_thread(release_signatures.check_clean, REPO_DIR, commit)
+        await asyncio.to_thread(
+            release_signatures.verify_release, REPO_DIR, branch, commit, recover_missing=True
+        )
         await asyncio.to_thread(release_signatures.check_clean, REPO_DIR, commit)
         code, head, _ = await _git("rev-parse", "HEAD")
-        if code or head.strip() != commit:
-            raise release_signatures.ReleaseError("Installed commit changed during verification")
+        branch_code, current_branch, _ = await _git("symbolic-ref", "--short", "HEAD")
+        if code or head.strip() != commit or branch_code or current_branch.strip() != branch:
+            raise release_signatures.ReleaseError("Installed commit or branch changed during verification")
         log.info("Firma de la versión instalada verificada: %s / %s", branch, commit)
         return commit
-    except release_signatures.ReleaseError:
-        log.warning("Firma de la versión instalada no comprobada")
+    except release_signatures.ReleaseError as exc:
+        # ReleaseError contains sanitized diagnostics, never raw Git/credential output.
+        log.warning("Firma de la versión instalada no comprobada: %s", exc)
         return None
 
 

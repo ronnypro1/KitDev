@@ -48,6 +48,42 @@ class ReleaseSignatureTests(unittest.TestCase):
         tag = self.sign()
         self.assertEqual(tag, r.verify_release(self.repo, "main", self.sha))
 
+    def clone_without_tags(self):
+        clone = self.root / "clone"
+        git(self.root, "clone", "--no-tags", str(self.repo), str(clone))
+        return clone
+
+    def test_recover_missing_tag_then_verify_offline(self):
+        tag = self.sign()
+        clone = self.clone_without_tags()
+        with self.assertRaises(r.ReleaseError):
+            r.verify_release(clone, "main", self.sha)
+        self.assertEqual(tag, r.verify_release(clone, "main", self.sha, recover_missing=True))
+        # Once cached, no network or access to origin is needed.
+        git(clone, "remote", "set-url", "origin", str(self.root / "unavailable"))
+        self.assertEqual(tag, r.verify_release(clone, "main", self.sha, recover_missing=True))
+        self.assertEqual(self.sha, git(clone, "rev-parse", "HEAD"))
+
+    def test_recovery_rejects_remote_without_signed_tag(self):
+        clone = self.clone_without_tags()
+        with self.assertRaises(r.ReleaseError):
+            r.verify_release(clone, "main", self.sha, recover_missing=True)
+        self.assertEqual(self.sha, git(clone, "rev-parse", "HEAD"))
+
+    def test_recovery_never_replaces_invalid_local_tag(self):
+        tag = self.sign()
+        clone = self.clone_without_tags()
+        git(clone, "tag", tag, self.sha)
+        with self.assertRaises(r.ReleaseError):
+            r.verify_release(clone, "main", self.sha, recover_missing=True)
+        self.assertEqual(self.sha, git(clone, "rev-parse", tag))
+
+    def test_recovery_rejects_wrong_signer(self):
+        self.sign(key=self.other)
+        clone = self.clone_without_tags()
+        with self.assertRaises(r.ReleaseError):
+            r.verify_release(clone, "main", self.sha, recover_missing=True)
+
     def test_missing_unsigned_and_wrong_key(self):
         with self.assertRaises(r.ReleaseError):
             r.verify_release(self.repo, "main", self.sha)

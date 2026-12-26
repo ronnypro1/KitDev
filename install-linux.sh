@@ -60,7 +60,6 @@ log_full|Registro completo: {1}|Full log: {1}|Log completo: {1}
 lang_title|Idioma / Language / Idioma|Idioma / Language / Idioma|Idioma / Language / Idioma
 release_check|Verificando firma de versión: {1}|Verifying release signature: {1}|Verificando assinatura da versão: {1}
 release_blocked|Versión no autorizada: falta una firma válida. No ejecutes código nuevo; verifica el tag oficial y el registro.|Unauthorized release: a valid signature is missing. Do not run new code; check the official tag and the log.|Versão não autorizada: falta assinatura válida. Não execute código novo; verifique a tag oficial e o log.
-release_confirm|Firma válida. ¿Instalar exactamente el commit {1}?|Valid signature. Install exactly commit {1}?|Assinatura válida. Instalar exatamente o commit {1}?
 tok_none|No puedo descargar KitDev: el repositorio es privado (o ese nombre no existe).|I can't download KitDev: the repository is private (or that name doesn't exist).|Não consigo baixar o KitDev: o repositório é privado (ou esse nome não existe).
 tok_need|  Necesitas un token de GitHub de solo lectura:|  You need a read-only GitHub token:|  Você precisa de um token do GitHub somente leitura:
 tok_1|   1. Abre https://github.com/settings/personal-access-tokens/new|   1. Open https://github.com/settings/personal-access-tokens/new|   1. Abra https://github.com/settings/personal-access-tokens/new
@@ -594,10 +593,16 @@ ensure_repo_access() {
 
 # ---------- versiones oficiales firmadas ----------
 # Embedded from the trusted installer, not read from the incoming Git checkout.
-release_verify_local() {
-  local python_bin
+release_verify_local() (
+  local python_bin header
   python_bin=$(command -v python3 || command -v python) || return 1
-  "$python_bin" -I - "$1" "$2" --repo "$DIR" <<'KITDEV_RELEASE_PY'
+  # Reuse an already provided read-only token only inside this subprocess.
+  # Never request credentials just to check an installed release.
+  if [ "${3:-}" = --recover-missing ] && [ -n "$TOKEN" ]; then
+    header="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+    export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="$header"
+  fi
+  "$python_bin" -I - "$@" --repo "$DIR" <<'KITDEV_RELEASE_PY'
 # BEGIN EMBEDDED RELEASE VERIFIER
 """Verify exact KitDev releases using maintainer-owned SSH Ed25519 signed Git tags.
 
@@ -618,6 +623,7 @@ RELEASE_PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICvUaOq8aFmqqTe0PUir/5
 BRANCHES = frozenset(("main", "dev"))
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 TAG_PREFIX = "kitdev-release"
+RECOVERY_TIMEOUT = 12  # A missing local tag must not stall deployment indefinitely.
 
 
 class ReleaseError(ValueError):
@@ -646,14 +652,25 @@ def git(repo: Path, *args: str, timeout: int = 30) -> str:
     return result.stdout.strip()
 
 
-def verify_release(repo: Path, branch: str, commit: str, *, fetch: bool = False) -> str:
-    """Return the authenticated tag, or raise. Only origin and a pinned key are trusted."""
+def verify_release(
+    repo: Path, branch: str, commit: str, *, fetch: bool = False, recover_missing: bool = False,
+) -> str:
+    """Authenticate the exact release with the pinned key; never replace an invalid local tag.
+
+    Recovery is only for a missing local ref (e.g. a legacy installer or a no-tags clone).
+    It fetches the exact tag, not a branch, with a short noninteractive timeout.
+    """
     name = tag_name(branch, commit)
     if not re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}", RELEASE_PUBLIC_KEY):
         raise ReleaseError("Release signing public key is not configured")
     ref = f"refs/tags/{name}"
     if fetch:
         git(repo, "fetch", "--no-tags", "origin", f"{ref}:{ref}", timeout=120)
+    elif recover_missing:
+        local_refs = git(repo, "for-each-ref", "--format=%(refname)", ref).splitlines()
+        if ref not in local_refs:
+            # No force refspec: a conflicting local tag is never silently replaced.
+            git(repo, "fetch", "--no-tags", "origin", f"{ref}:{ref}", timeout=RECOVERY_TIMEOUT)
     oid = git(repo, "rev-parse", "--verify", ref)
     if not SHA_PATTERN.fullmatch(oid) or git(repo, "cat-file", "-t", oid) != "tag":
         raise ReleaseError("Release requires an annotated signed tag")
@@ -689,11 +706,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Verify a signed KitDev Git release")
     parser.add_argument("branch", choices=sorted(BRANCHES))
     parser.add_argument("commit")
-    parser.add_argument("--fetch", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--fetch", action="store_true")
+    modes.add_argument("--recover-missing", action="store_true",
+                       help="Fetch the exact tag only if it is absent locally (no prompts)")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     args = parser.parse_args()
     try:
-        print("Verified:", verify_release(args.repo, args.branch, args.commit, fetch=args.fetch))
+        print("Verified:", verify_release(args.repo, args.branch, args.commit, fetch=args.fetch,
+                                          recover_missing=args.recover_missing))
     except ReleaseError as exc:
         parser.exit(1, f"Blocked: {exc}\n")
 
@@ -702,7 +723,7 @@ if __name__ == "__main__":
     main()
 # END EMBEDDED RELEASE VERIFIER
 KITDEV_RELEASE_PY
-}
+)
 
 # Fetch an exact tag without auto-following unrelated tags. Verification uses the pinned key.
 release_fetch_verify() {
@@ -741,8 +762,8 @@ release_current() {
   branch=$(current_branch)
   sha=$(git --no-replace-objects -C "$DIR" rev-parse --verify HEAD) || return 1
   release_clean || return 1
-  # Offline starts use the previously fetched signed tag. Never fetch code at startup.
-  run "$(m release_check "$sha")" release_verify_local "$branch" "$sha" ||
+  # Use the local signed tag offline; recover only the exact tag if it is missing.
+  run "$(m release_check "$sha")" release_verify_local "$branch" "$sha" --recover-missing ||
     { fail "$(m release_blocked)"; return 1; }
 }
 
@@ -1357,7 +1378,7 @@ update_kitdev() {
   fi
   printf '%s%s%s\n' "$C_BOLD" "$(m upd_changes)" "$C_RESET"
   git --no-replace-objects -C "$DIR" log --oneline "$old..$new" | head -n 15 | sed 's/^/  /'
-  confirm "$(m release_confirm "$new")" n || return 1
+  # The user already selected Update; the maintainer signature authorizes this exact SHA.
   release_clean || return 1
   [ "$(current_branch)" = "$branch" ] && [ "$(git --no-replace-objects -C "$DIR" rev-parse HEAD)" = "$old" ] || return 1
   # Apply the authenticated SHA, not a second pull of a mutable remote branch.

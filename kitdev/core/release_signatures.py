@@ -17,6 +17,7 @@ RELEASE_PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICvUaOq8aFmqqTe0PUir/5
 BRANCHES = frozenset(("main", "dev"))
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 TAG_PREFIX = "kitdev-release"
+RECOVERY_TIMEOUT = 12  # A missing local tag must not stall deployment indefinitely.
 
 
 class ReleaseError(ValueError):
@@ -45,14 +46,25 @@ def git(repo: Path, *args: str, timeout: int = 30) -> str:
     return result.stdout.strip()
 
 
-def verify_release(repo: Path, branch: str, commit: str, *, fetch: bool = False) -> str:
-    """Return the authenticated tag, or raise. Only origin and a pinned key are trusted."""
+def verify_release(
+    repo: Path, branch: str, commit: str, *, fetch: bool = False, recover_missing: bool = False,
+) -> str:
+    """Authenticate the exact release with the pinned key; never replace an invalid local tag.
+
+    Recovery is only for a missing local ref (e.g. a legacy installer or a no-tags clone).
+    It fetches the exact tag, not a branch, with a short noninteractive timeout.
+    """
     name = tag_name(branch, commit)
     if not re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}", RELEASE_PUBLIC_KEY):
         raise ReleaseError("Release signing public key is not configured")
     ref = f"refs/tags/{name}"
     if fetch:
         git(repo, "fetch", "--no-tags", "origin", f"{ref}:{ref}", timeout=120)
+    elif recover_missing:
+        local_refs = git(repo, "for-each-ref", "--format=%(refname)", ref).splitlines()
+        if ref not in local_refs:
+            # No force refspec: a conflicting local tag is never silently replaced.
+            git(repo, "fetch", "--no-tags", "origin", f"{ref}:{ref}", timeout=RECOVERY_TIMEOUT)
     oid = git(repo, "rev-parse", "--verify", ref)
     if not SHA_PATTERN.fullmatch(oid) or git(repo, "cat-file", "-t", oid) != "tag":
         raise ReleaseError("Release requires an annotated signed tag")
@@ -88,11 +100,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Verify a signed KitDev Git release")
     parser.add_argument("branch", choices=sorted(BRANCHES))
     parser.add_argument("commit")
-    parser.add_argument("--fetch", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--fetch", action="store_true")
+    modes.add_argument("--recover-missing", action="store_true",
+                       help="Fetch the exact tag only if it is absent locally (no prompts)")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     args = parser.parse_args()
     try:
-        print("Verified:", verify_release(args.repo, args.branch, args.commit, fetch=args.fetch))
+        print("Verified:", verify_release(args.repo, args.branch, args.commit, fetch=args.fetch,
+                                          recover_missing=args.recover_missing))
     except ReleaseError as exc:
         parser.exit(1, f"Blocked: {exc}\n")
 

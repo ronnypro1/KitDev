@@ -150,10 +150,36 @@ tmux() { return 1; }
             path = self.clone("valid-update-" + script)
             new = self.unsigned_next("main")
             self.sign("main")
-            r = self.invoke(script, path, "update_kitdev")
+            r = self.invoke(script, path, "confirm() { echo unexpected-confirmation; return 1; }; update_kitdev")
             self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertNotIn("unexpected-confirmation", r.stdout)
             self.assertEqual(git(path, "rev-parse", "HEAD"), new)
             self.assertTrue((path / "venv/deps-ran").exists())
+
+    def test_start_recovers_exact_missing_tag_without_confirmation(self):
+        for script in ("install-termux.sh", "install-linux.sh"):
+            with self.subTest(script=script):
+                path = self.clone("recover-" + script)
+                head = git(path, "rev-parse", "HEAD")
+                tag = f"kitdev-release-main-{head}"
+                git(path, "tag", "-d", tag)
+                r = self.invoke(script, path, "confirm() { return 1; }; release_current")
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertEqual(git(path, "rev-parse", tag + "^{commit}"), head)
+                git(path, "remote", "set-url", "origin", str(self.root / "unavailable"))
+                r = self.invoke(script, path, "confirm() { return 1; }; release_current")
+                self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_start_blocks_missing_tag_when_unavailable(self):
+        for script in ("install-termux.sh", "install-linux.sh"):
+            with self.subTest(script=script):
+                path = self.clone("offline-no-tag-" + script)
+                head = git(path, "rev-parse", "HEAD")
+                git(path, "tag", "-d", f"kitdev-release-main-{head}")
+                git(path, "remote", "set-url", "origin", str(self.root / "unavailable"))
+                r = self.invoke(script, path, "release_current")
+                self.assertNotEqual(r.returncode, 0, r.stdout)
+                self.assertEqual(git(path, "rev-parse", "HEAD"), head)
 
     def test_dirty_worktree_is_never_discarded(self):
         for script in ("install-termux.sh", "install-linux.sh"):
