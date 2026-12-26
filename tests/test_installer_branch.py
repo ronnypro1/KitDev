@@ -1,5 +1,6 @@
 """Exercise both standalone Bash installers with real isolated Git repositories."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -18,6 +19,9 @@ class InstallerBranchTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.key = self.root / "release-key"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.key)], check=True)
+        self.public = " ".join(self.key.with_suffix(".pub").read_text().split()[:2])
         self.origin = self.root / "origin.git"
         self.seed = self.root / "seed"
         self.seed.mkdir()
@@ -36,6 +40,24 @@ class InstallerBranchTests(unittest.TestCase):
         git(self.origin, "init", "--bare", "-b", "main")
         git(self.seed, "remote", "add", "origin", str(self.origin))
         git(self.seed, "push", "origin", "main", "dev")
+        self.sign("main")
+        self.sign("dev")
+
+    def sign(self, branch, key=None):
+        commit = git(self.seed, "rev-parse", branch)
+        tag = f"kitdev-release-{branch}-{commit}"
+        git(self.seed, "-c", "gpg.format=ssh", "-c", f"user.signingkey={key or self.key}",
+            "tag", "-s", "-m", f"Test release {branch}", tag, commit)
+        git(self.seed, "push", "origin", f"refs/tags/{tag}")
+        return commit
+
+    def unsigned_next(self, branch="dev"):
+        git(self.seed, "switch", branch)
+        (self.seed / "branch.txt").write_text(git(self.seed, "rev-parse", "HEAD") + "\n")
+        git(self.seed, "commit", "-am", "unsigned")
+        git(self.seed, "push", "origin", branch)
+        return git(self.seed, "rev-parse", branch)
+
 
     def clone(self, name):
         path = self.root / name
@@ -61,7 +83,12 @@ tmux() { return 1; }
         if mock_deps:
             bootstrap += 'install_python_deps() { printf "%s\\n" "$(current_branch)" >> "$DIR/venv/deps-ran"; }\n'
         bootstrap += commands
-        return subprocess.run(["bash", "-c", bootstrap, "_", str(ROOT / script)],
+        # Test copies use ephemeral public keys. Production has no test-mode key override.
+        test_script = self.root / ("test-" + script)
+        test_script.write_text(re.sub(r'^RELEASE_PUBLIC_KEY = "[^"]*"$',
+                                      'RELEASE_PUBLIC_KEY = "' + self.public + '"',
+                                      (ROOT / script).read_text(), flags=re.M))
+        return subprocess.run(["bash", "-c", bootstrap, "_", str(test_script)],
                               env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
     def test_round_trip_single_branch_and_preserve_data(self):
@@ -81,6 +108,53 @@ tmux() { return 1; }
                 self.assertEqual(git(path, "branch", "--show-current"), "main")
                 self.assertEqual((path / "branch.txt").read_text(), "main\n")
 
+    def test_unsigned_branch_and_update_never_apply(self):
+        self.unsigned_next()
+        for script in ("install-termux.sh", "install-linux.sh"):
+            path = self.clone("unsigned-" + script)
+            old = git(path, "rev-parse", "HEAD")
+            r = self.invoke(script, path, "switch_branch dev")
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertEqual(git(path, "rev-parse", "HEAD"), old)
+            self.assertFalse((path / "venv/deps-ran").exists())
+        self.unsigned_next("main")
+        for script in ("install-termux.sh", "install-linux.sh"):
+            # clone has received the unsigned tip; reset fixture only to preceding signed commit
+            path = self.clone("update-" + script)
+            git(path, "reset", "--hard", "HEAD^")
+            old = git(path, "rev-parse", "HEAD")
+            r = self.invoke(script, path, "update_kitdev")
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertEqual(git(path, "rev-parse", "HEAD"), old)
+            self.assertFalse((path / "venv/deps-ran").exists())
+
+    def test_signed_initial_checkout(self):
+        for script in ("install-termux.sh", "install-linux.sh"):
+            path = self.root / ("fresh-" + script)
+            r = self.invoke(script, path, "BRANCH=main; clone_repo")
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertEqual((path / "branch.txt").read_text(), "main\n")
+            self.assertEqual(git(path, "status", "--porcelain"), "")
+
+    def test_unsigned_initial_checkout_never_materializes(self):
+        self.unsigned_next("main")
+        for script in ("install-termux.sh", "install-linux.sh"):
+            path = self.root / ("fresh-bad-" + script)
+            r = self.invoke(script, path, "BRANCH=main; clone_repo")
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertFalse((path / "branch.txt").exists())
+            self.assertFalse((path / "requirements.txt").exists())
+
+    def test_signed_update_applies_exact_commit(self):
+        for script in ("install-termux.sh", "install-linux.sh"):
+            path = self.clone("valid-update-" + script)
+            new = self.unsigned_next("main")
+            self.sign("main")
+            r = self.invoke(script, path, "update_kitdev")
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertEqual(git(path, "rev-parse", "HEAD"), new)
+            self.assertTrue((path / "venv/deps-ran").exists())
+
     def test_dirty_worktree_is_never_discarded(self):
         for script in ("install-termux.sh", "install-linux.sh"):
             with self.subTest(script=script):
@@ -97,6 +171,7 @@ tmux() { return 1; }
         git(self.seed, "add", "-f", ".env")
         git(self.seed, "commit", "-m", "bad tracked env")
         git(self.seed, "push", "origin", "dev")
+        self.sign("dev")
         for script in ("install-termux.sh", "install-linux.sh"):
             with self.subTest(script=script):
                 path = self.clone("protected-" + script)

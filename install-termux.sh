@@ -49,6 +49,9 @@ choose_warn|Escribe un número entre 1 y {1}|Type a number from 1 to {1}|Digite 
 main_warn|Escribe un número del 0 al 9|Type a number from 0 to 9|Digite um número de 0 a 9
 log_full|Registro completo: {1}|Full log: {1}|Log completo: {1}
 lang_title|Idioma / Language / Idioma|Idioma / Language / Idioma|Idioma / Language / Idioma
+release_check|Verificando firma de versión: {1}|Verifying release signature: {1}|Verificando assinatura da versão: {1}
+release_blocked|Versión no autorizada: falta una firma válida. No ejecutes código nuevo; verifica el tag oficial y el registro.|Unauthorized release: a valid signature is missing. Do not run new code; check the official tag and the log.|Versão não autorizada: falta assinatura válida. Não execute código novo; verifique a tag oficial e o log.
+release_confirm|Firma válida. ¿Instalar exactamente el commit {1}?|Valid signature. Install exactly commit {1}?|Assinatura válida. Instalar exatamente o commit {1}?
 tok_none|No puedo descargar KitDev: el repositorio es privado (o ese nombre no existe).|I can't download KitDev: the repository is private (or that name doesn't exist).|Não consigo baixar o KitDev: o repositório é privado (ou esse nome não existe).
 tok_need|  Necesitas un token de GitHub de solo lectura:|  You need a read-only GitHub token:|  Você precisa de um token do GitHub somente leitura:
 tok_1|   1. Abre https://github.com/settings/personal-access-tokens/new|   1. Open https://github.com/settings/personal-access-tokens/new|   1. Abra https://github.com/settings/personal-access-tokens/new
@@ -511,6 +514,161 @@ ensure_repo_access() {
   done
 }
 
+
+# ---------- versiones oficiales firmadas ----------
+# Embedded from the trusted installer, not read from the incoming Git checkout.
+release_verify_local() {
+  local python_bin
+  python_bin=$(command -v python3 || command -v python) || return 1
+  "$python_bin" -I - "$1" "$2" --repo "$DIR" <<'KITDEV_RELEASE_PY'
+# BEGIN EMBEDDED RELEASE VERIFIER
+"""Verify exact KitDev releases using maintainer-owned SSH Ed25519 signed Git tags.
+
+This module must be executed from an already trusted installation. It never trusts
+a key, helper or tag message obtained from the candidate checkout.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+# Separate trust root from the official addon signing key.
+RELEASE_PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICvUaOq8aFmqqTe0PUir/52+3+30mgRkJWZfkLFrmk6S"
+BRANCHES = frozenset(("main", "dev"))
+SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
+TAG_PREFIX = "kitdev-release"
+
+
+class ReleaseError(ValueError):
+    pass
+
+
+def tag_name(branch: str, commit: str) -> str:
+    if branch not in BRANCHES or not SHA_PATTERN.fullmatch(commit):
+        raise ReleaseError("Unsupported release branch or invalid commit ID")
+    return f"{TAG_PREFIX}-{branch}-{commit}"
+
+
+def git(repo: Path, *args: str, timeout: int = 30) -> str:
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    try:
+        result = subprocess.run(
+            ["git", "--no-replace-objects", "-C", str(repo), *args],
+            env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ReleaseError("Git unavailable or timed out") from exc
+    if result.returncode:
+        # Git transport errors can contain credentials. Never forward raw stderr to Telegram.
+        raise ReleaseError(f"Git {args[0]} failed ({result.returncode})")
+    return result.stdout.strip()
+
+
+def verify_release(repo: Path, branch: str, commit: str, *, fetch: bool = False) -> str:
+    """Return the authenticated tag, or raise. Only origin and a pinned key are trusted."""
+    name = tag_name(branch, commit)
+    if not re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}", RELEASE_PUBLIC_KEY):
+        raise ReleaseError("Release signing public key is not configured")
+    ref = f"refs/tags/{name}"
+    if fetch:
+        git(repo, "fetch", "--no-tags", "origin", f"{ref}:{ref}", timeout=120)
+    oid = git(repo, "rev-parse", "--verify", ref)
+    if not SHA_PATTERN.fullmatch(oid) or git(repo, "cat-file", "-t", oid) != "tag":
+        raise ReleaseError("Release requires an annotated signed tag")
+    # The signed tag's internal name is bound to the reviewed branch and commit.
+    # Checking the ref/peeled commit alone would permit relabeling a dev tag as main.
+    header = git(repo, "cat-file", "-p", oid).splitlines()[:3]
+    if header != [f"object {commit}", "type commit", f"tag {name}"]:
+        raise ReleaseError("Signed tag does not identify the exact branch and commit")
+    if git(repo, "cat-file", "-t", commit) != "commit":
+        raise ReleaseError("Release target is not a commit")
+    with tempfile.TemporaryDirectory(prefix="kitdev-release-") as d:
+        allowed = Path(d) / "allowed_signers"
+        allowed.write_text(f"kitdev-release namespaces=\"git\" {RELEASE_PUBLIC_KEY}\n", encoding="ascii")
+        try:
+            git(repo, "-c", "gpg.format=ssh", "-c", "gpg.ssh.program=ssh-keygen",
+                "-c", f"gpg.ssh.allowedSignersFile={allowed}",
+                "-c", "gpg.minTrustLevel=fully", "verify-tag", oid)
+        except ReleaseError as exc:
+            raise ReleaseError("Release signature is invalid or signer is not trusted") from exc
+    return name
+
+
+def check_clean(repo: Path, commit: str) -> None:
+    """Reject tracked modifications and versioned private/runtime paths before updating."""
+    if git(repo, "status", "--porcelain", "--untracked-files=normal"):
+        raise ReleaseError("Local changes or untracked files; preserve them before updating")
+    for revision in ("HEAD", commit):
+        if git(repo, "ls-tree", "-r", "--name-only", revision, "--", ".env", "data", "venv"):
+            raise ReleaseError("A release tracks protected local data")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Verify a signed KitDev Git release")
+    parser.add_argument("branch", choices=sorted(BRANCHES))
+    parser.add_argument("commit")
+    parser.add_argument("--fetch", action="store_true")
+    parser.add_argument("--repo", type=Path, default=Path.cwd())
+    args = parser.parse_args()
+    try:
+        print("Verified:", verify_release(args.repo, args.branch, args.commit, fetch=args.fetch))
+    except ReleaseError as exc:
+        parser.exit(1, f"Blocked: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()
+# END EMBEDDED RELEASE VERIFIER
+KITDEV_RELEASE_PY
+}
+
+# Fetch an exact tag without auto-following unrelated tags. Verification uses the pinned key.
+release_fetch_verify() {
+  local branch="$1" sha="$2" tag
+  case "$branch" in main|dev) ;; *) return 1 ;; esac
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+  tag="refs/tags/kitdev-release-$branch-$sha"
+  git_auth --no-replace-objects -C "$DIR" fetch --no-tags origin "$tag:$tag" || return 1
+  release_verify_local "$branch" "$sha"
+}
+
+release_fetch_branch() {
+  local branch="$1" ref="refs/remotes/origin/$1"
+  case "$branch" in main|dev) ;; *) return 1 ;; esac
+  if ! run "$(m branch_fetch "$branch")" git_auth --no-replace-objects -C "$DIR" fetch --no-tags origin "refs/heads/$branch:$ref"; then
+    [ -z "$TOKEN" ] && ensure_repo_access || return 1
+    run "$(m branch_fetch "$branch")" git_auth --no-replace-objects -C "$DIR" fetch --no-tags origin "refs/heads/$branch:$ref" || return 1
+  fi
+}
+
+release_protect_paths() {
+  local tracked
+  tracked=$(git --no-replace-objects -C "$DIR" ls-tree -r --name-only "$1" -- .env data venv) || return 1
+  [ -z "$tracked" ] || { warn "$(m branch_protected)"; return 1; }
+}
+
+release_clean() {
+  local dirty
+  dirty=$(git --no-replace-objects -C "$DIR" status --porcelain --untracked-files=normal) || return 1
+  [ -z "$dirty" ] || { warn "$(m branch_dirty)"; return 1; }
+  release_protect_paths HEAD
+}
+
+release_current() {
+  local branch sha
+  branch=$(current_branch)
+  sha=$(git --no-replace-objects -C "$DIR" rev-parse --verify HEAD) || return 1
+  release_clean || return 1
+  # Offline starts use the previously fetched signed tag. Never fetch code at startup.
+  run "$(m release_check "$sha")" release_verify_local "$branch" "$sha" ||
+    { fail "$(m release_blocked)"; return 1; }
+}
+
 # ---------- comprobaciones ----------
 
 is_termux() {
@@ -556,7 +714,7 @@ upgrade_termux_packages() {
 
 install_packages() {
   upgrade_termux_packages || return 1
-  run "$(m pk_core)" pkg install -y python git clang make || return 1
+  run "$(m pk_core)" pkg install -y python git clang make openssh || return 1
   run "$(m pk_opt)" pkg install -y ffmpeg tmux nano libjpeg-turbo \
     || warn "$(m pk_opt_w)"
   if ! python -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
@@ -567,8 +725,20 @@ install_packages() {
 }
 
 clone_repo() {
+  local sha
+  case "$BRANCH" in main|dev) ;; *) warn "$(m branch_invalid)"; return 1 ;; esac
   ensure_repo_access || return 1
-  run "$(m cloning "$BRANCH")" git_auth clone --branch "$BRANCH" "$REPO" "$DIR" || return 1
+  # No candidate files are checked out until the exact commit has been authenticated.
+  run "$(m cloning "$BRANCH")" git_auth --no-replace-objects clone --no-checkout --no-tags --branch "$BRANCH" "$REPO" "$DIR" || return 1
+  sha=$(git --no-replace-objects -C "$DIR" rev-parse --verify HEAD) || return 1
+  if ! run "$(m release_check "$sha")" release_fetch_verify "$BRANCH" "$sha"; then
+    fail "$(m release_blocked)"
+    return 1
+  fi
+  release_protect_paths "$sha" || return 1
+  # Fresh no-checkout clone only: populate the verified commit without discarding user files.
+  run "$(m cloning "$BRANCH")" git --no-replace-objects -c core.hooksPath=/dev/null -C "$DIR" checkout --no-overwrite-ignore "$BRANCH" || return 1
+  release_current
 }
 
 make_venv() {
@@ -694,6 +864,7 @@ save_session() {
 }
 
 generate_session() {
+  release_current || return 1
   local api_id api_hash session
   api_id=$(env_get API_ID)
   api_hash=$(env_get API_HASH)
@@ -822,6 +993,7 @@ configure_all() {
 
 start_foreground() {
   need_installed || return 1
+  release_current || return 1
   check_crypto_before_start || return 1
   local session
   session=$(env_get SESSION_STRING)
@@ -837,6 +1009,7 @@ start_foreground() {
 
 start_background() {
   need_installed || return 1
+  release_current || return 1
   check_crypto_before_start || return 1
   local session
   session=$(env_get SESSION_STRING)
@@ -866,28 +1039,35 @@ start_background() {
 
 update_kitdev() {
   need_installed || return 1
-  local old new
-  old=$(git -C "$DIR" rev-parse HEAD)
-  if ! run "$(m upd_search)" git_auth -C "$DIR" pull --ff-only; then
-    if tail -n 20 "$LOG" | grep -qiE "overwritten|fast-forward|local changes|diverg"; then
-      warn "$(m upd_conflict)"
-      info "$(m upd_stash "$DIR")"
-      return 1
-    fi
-    if [ -z "$TOKEN" ] && ensure_repo_access; then
-      run "$(m upd_search)" git_auth -C "$DIR" pull --ff-only || return 1
-    else
-      return 1
-    fi
+  local old new branch
+  branch=$(current_branch)
+  case "$branch" in main|dev) ;; *) warn "$(m branch_invalid)"; return 1 ;; esac
+  release_clean || return 1
+  old=$(git --no-replace-objects -C "$DIR" rev-parse --verify HEAD) || return 1
+  release_fetch_branch "$branch" || return 1
+  new=$(git --no-replace-objects -C "$DIR" rev-parse --verify "refs/remotes/origin/$branch") || return 1
+  if ! run "$(m release_check "$new")" release_fetch_verify "$branch" "$new"; then
+    fail "$(m release_blocked)"
+    return 1
   fi
-  new=$(git -C "$DIR" rev-parse HEAD)
+  release_protect_paths "$new" || return 1
+  if ! git --no-replace-objects -C "$DIR" merge-base --is-ancestor "$old" "$new"; then
+    warn "$(m upd_conflict)"
+    return 1
+  fi
   if [ "$old" = "$new" ]; then
     ok "$(m upd_latest)"
     install_python_deps || { fail "$(m deps_fail "$LOG")"; return 1; }
     return 0
   fi
   printf '%s%s%s\n' "$C_BOLD" "$(m upd_changes)" "$C_RESET"
-  git -C "$DIR" log --oneline "$old..$new" | head -n 15 | sed 's/^/  /'
+  git --no-replace-objects -C "$DIR" log --oneline "$old..$new" | head -n 15 | sed 's/^/  /'
+  confirm "$(m release_confirm "$new")" n || return 1
+  release_clean || return 1
+  [ "$(current_branch)" = "$branch" ] && [ "$(git --no-replace-objects -C "$DIR" rev-parse HEAD)" = "$old" ] || return 1
+  # Apply the authenticated SHA, not a second pull of a mutable remote branch.
+  run "$(m upd_search)" git --no-replace-objects -c core.hooksPath=/dev/null -C "$DIR" merge --ff-only --no-overwrite-ignore "$new" || return 1
+  [ "$(git --no-replace-objects -C "$DIR" rev-parse HEAD)" = "$new" ] || return 1
   install_python_deps || { fail "$(m deps_fail "$LOG")"; return 1; }
   ok "$(m upd_done)"
 }
@@ -901,7 +1081,7 @@ current_branch() {
 # Comprueba el repositorio antes de modificar el checkout. No se detienen sesiones a la fuerza.
 switch_branch() {
   need_installed || return 1
-  local target="${1:-}" current remote_ref fetch_specs dirty protected
+  local target="${1:-}" current remote_ref fetch_specs dirty protected signed_sha
   case "$target" in main | dev) ;; *) warn "$(m branch_invalid)"; return 1 ;; esac
   current=$(current_branch)
   if [ "$current" = "$target" ]; then
@@ -925,14 +1105,15 @@ switch_branch() {
   confirm "$(m branch_confirm "$current" "$target")" n || return 0
 
   remote_ref="refs/remotes/origin/$target"
-  if ! run "$(m branch_fetch "$target")" git_auth -C "$DIR" fetch --no-tags origin "refs/heads/$target:$remote_ref"; then
-    ensure_repo_access || return 1
-    run "$(m branch_fetch "$target")" git_auth -C "$DIR" fetch --no-tags origin "refs/heads/$target:$remote_ref" || return 1
+  release_fetch_branch "$target" || return 1
+  signed_sha=$(git --no-replace-objects -C "$DIR" rev-parse --verify "$remote_ref") || return 1
+  if ! run "$(m release_check "$signed_sha")" release_fetch_verify "$target" "$signed_sha"; then
+    fail "$(m release_blocked)"
+    return 1
   fi
-  git -C "$DIR" show-ref --verify --quiet "$remote_ref" || return 1
   # No permitir que la rama entrante tenga archivos versionados sobre datos/configuración.
   protected=$(git -C "$DIR" ls-tree -r --name-only HEAD -- .env data venv &&
-              git -C "$DIR" ls-tree -r --name-only "$remote_ref" -- .env data venv) || return 1
+              git -C "$DIR" ls-tree -r --name-only "$signed_sha" -- .env data venv) || return 1
   if [ -n "$protected" ]; then
     warn "$(m branch_protected)"
     return 1
@@ -943,7 +1124,7 @@ switch_branch() {
       warn "$(m branch_protected)"
       return 1
     fi
-    if ! git -C "$DIR" merge-base --is-ancestor "refs/heads/$target" "$remote_ref"; then
+    if ! git -C "$DIR" merge-base --is-ancestor "refs/heads/$target" "$signed_sha"; then
       warn "$(m branch_diverged "$target")"
       return 1
     fi
@@ -957,16 +1138,18 @@ switch_branch() {
     git -C "$DIR" remote set-branches --add origin "$target" || return 1
   fi
   if git -C "$DIR" show-ref --verify --quiet "refs/heads/$target"; then
-    run "$(m branch_switch "$target")" git -C "$DIR" switch --no-overwrite-ignore "$target" || return 1
-    if ! run "$(m branch_fetch "$target")" git -C "$DIR" merge --ff-only --no-overwrite-ignore "$remote_ref"; then
+    run "$(m branch_switch "$target")" git --no-replace-objects -c core.hooksPath=/dev/null -C "$DIR" switch --no-overwrite-ignore "$target" || return 1
+    if ! run "$(m branch_fetch "$target")" git --no-replace-objects -c core.hooksPath=/dev/null -C "$DIR" merge --ff-only --no-overwrite-ignore "$signed_sha"; then
       warn "$(m branch_partial "$target")"
       return 1
     fi
     git -C "$DIR" branch --set-upstream-to="origin/$target" "$target" >>"$LOG" 2>&1 || { warn "$(m branch_partial "$target")"; return 1; }
   else
-    run "$(m branch_switch "$target")" git -C "$DIR" switch --no-overwrite-ignore --track -c "$target" "origin/$target" || return 1
+    run "$(m branch_switch "$target")" git --no-replace-objects -c core.hooksPath=/dev/null -C "$DIR" switch --no-overwrite-ignore -c "$target" "$signed_sha" || return 1
+    git -C "$DIR" branch --set-upstream-to="origin/$target" "$target" >>"$LOG" 2>&1 || return 1
   fi
   BRANCH="$target"
+  [ "$(git --no-replace-objects -C "$DIR" rev-parse HEAD)" = "$signed_sha" ] || return 1
   if ! install_python_deps; then
     warn "$(m branch_deps_failed "$target")"
     return 1
@@ -1050,7 +1233,8 @@ full_install() {
   step 3 $total "$(m s_dl)"
   if [ -d "$DIR/.git" ]; then
     ok "$(m dl_have)"
-    [ "${UPDATE_FIRST:-}" = 1 ] && update_kitdev
+    if [ "${UPDATE_FIRST:-}" = 1 ]; then update_kitdev || return 1; fi
+    release_current || return 1
   else
     clone_repo || return 1
   fi

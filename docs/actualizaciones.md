@@ -2,7 +2,7 @@
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
 
-Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot asistente envía al grupo de logs **una animación de la consola** (el logo, las versiones y los plugins cargados) con este texto debajo:
+Durante el arranque, KitDev comienza a escuchar mensajes antes de que termine el despliegue. El bot asistente envía al grupo de logs **una animación de la consola** (el logo, las versiones y los plugins cargados) con este texto debajo:
 
 > 🚀 **¡KitDev se ha desplegado!**
 >
@@ -11,9 +11,9 @@ Cuando KitDev termina de arrancar y la consola muestra **KitDev activo**, el bot
 > 🗄 **Base de datos:** PostgreSQL 17.5
 > 💬 **Soporte:** @kitDev_userbot
 
-En la animación solo se mueve la barra de progreso: se llena y, ya llena, le pasa un destello de luz una y otra vez. Lo demás queda quieto. Dura unos 17 segundos y se repite desde el principio, así que cada vuelta la barra vuelve a llenarse.
+La animación es una ilustración reutilizable del estado local, no un seguimiento en directo de cada arranque. En ella solo se mueve la barra de progreso: se llena y, ya llena, le pasa un destello de luz una y otra vez. Lo demás queda quieto. Dura unos 17 segundos y se repite desde el principio, así que cada vuelta la barra vuelve a llenarse.
 
-La línea **Base de datos** dice cuál usas (SQLite, MongoDB o PostgreSQL) y su versión; es la misma que muestra `.alive` y la que aparece en el registro al arrancar. Todo va en un solo mensaje, y si hay actualizaciones, el botón queda debajo. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda.
+La línea **Base de datos** dice cuál usas (SQLite, MongoDB o PostgreSQL) y su versión; es la misma que muestra `.alive` y la que aparece en el registro al arrancar. La animación y los datos de despliegue van en un mensaje; si hay actualizaciones, el botón queda debajo. A continuación se envía una tabla rica compacta con bordes: firma del commit instalado, totales de addons oficiales verificados y bloqueados y estado por addon. La tabla de verificación y la de sincronización de addons tienen un control nativo para plegar y desplegar. Hasta seis filas de datos se abren por defecto; si hay más, se muestran plegadas con los recuentos y advertencias en el encabezado. Si Telegram no admite el mensaje rico, se envía un resumen clásico de texto. El soporte es el canal oficial del userbot, el mismo que firma el pie de cada ayuda.
 
 ## Calidad de la animación
 
@@ -24,16 +24,18 @@ La línea **Base de datos** dice cuál usas (SQLite, MongoDB o PostgreSQL) y su 
 
 ## Caché
 
-La animación se guarda en `data/cache/` y **se reutiliza en cada arranque** mientras no cambie nada de lo que muestra: la versión de KitDev, la de Kurigram, la de Python o el número de plugins cargados. Si cambia alguno, se dibuja de nuevo y se borra lo anterior; también se regenera si el archivo guardado está dañado. Dibujar el MP4 tarda unos segundos, y por eso conviene la caché. `data/cache/` no entra en los [backups](backup.md).
+El MP4, GIF y PNG se guardan en `data/cache/` y se reutilizan si no cambian las versiones de KitDev, Kurigram, Python, el número de plugins o el render. Se conservan hasta cuatro variantes recientes. El asistente guarda además el `file_id` por identidad del bot, formato y SHA-256 del archivo; en el siguiente arranque con el mismo contenido Telegram reutiliza el medio sin una nueva subida. Si rechaza el identificador, se vuelve a subir el archivo y se renueva la caché. Un envío incierto no se reintenta automáticamente para evitar duplicados. `data/cache/` no entra en los [backups](backup.md).
+
+La animación se prepara mientras se sincronizan los addons y se verifica localmente la versión. Si la sincronización cambia la cantidad de plugins se usa la variante correcta. La consola muestra una barra global: preparación y carga de plugins hasta el 60 %, conexión con Telegram y asistente hasta el 80 %, sincronización y verificación hasta el 92 %, envío del aviso hasta el 96 % y **100 % solo tras confirmar ambos mensajes**. Si hay advertencias, el cierre las indica; si un envío no se confirma, no muestra el 100 % y KitDev sigue escuchando. La búsqueda remota de actualizaciones sigue siendo independiente. También se registran los tiempos de envío de ambos mensajes. El primer envío de un medio nuevo puede tardar más; los tiempos reales dependen de Telegram, la red y el equipo.
 
 ## Botón «Actualización disponible»
 
-Al arrancar, KitDev ejecuta `git fetch` para ver si el repositorio tiene commits nuevos. Si los hay, el mensaje lleva debajo el botón **Actualización disponible**. Si no hay cambios, no sale ningún botón.
+Al arrancar, KitDev consulta Git en segundo plano sin retrasar el envío del despliegue ni de la tabla. Si existe una versión nueva con firma oficial Ed25519 válida, el mensaje lleva debajo el botón **Actualización disponible**; si la consulta tarda, se añade después al mensaje ya enviado. Si no hay cambios, no sale ningún botón. La comprobación de firma y la autorización del propietario no se omiten.
 
 1. Toca el botón: el asistente envía una **imagen estilo Carbon** con los commits nuevos (hash, mensaje, autor y hace cuánto) y el botón **Actualizar ahora**.
-2. Toca **Actualizar ahora**: se ejecuta `git pull --ff-only` y el userbot se **reinicia por completo**. Al volver a arrancar, envía de nuevo el mensaje de despliegue.
+2. Toca **Actualizar ahora**: se verifica de nuevo la firma del commit exacto que viste, se aplica por fast-forward y el userbot se **reinicia por completo**. Si cambió el destino desde la revisión, vuelve a abrir el aviso. Al volver a arrancar, envía de nuevo el mensaje de despliegue.
 
-Solo tú puedes usar los botones. La imagen muestra hasta 12 commits; si hay más, lo resume en una línea.
+Solo el propietario puede usar los botones, ni siquiera un fullsudo. El despliegue indica si se pudo comprobar la firma de la versión local. La imagen muestra hasta 12 commits; si hay más, lo resume en una línea.
 
 ## Cuándo no aparece el botón
 
@@ -42,15 +44,16 @@ No se muestra nada, sin errores, en estos casos:
 - El repositorio es **privado** (o no hay credenciales): KitDev nunca pide usuario ni contraseña, simplemente no puede consultar. Cuando el repositorio sea público aparecerá solo.
 - No hay conexión, o la carpeta no es un clon de git, o estás en un HEAD suelto.
 - Ya tienes la última versión.
+- La punta de la rama no tiene una etiqueta de versión oficial válida, o el historial diverge. No se instala nada.
 
-La rama que se consulta es la **rama de seguimiento** de la que tienes activa (`origin/dev` si estás en `dev`). Si no tiene rama de seguimiento, usa `origin/<tu rama>`.
+Solo se consulta `origin/main` o `origin/dev` según la rama activa. Si la rama de seguimiento es distinta, se bloquea la actualización.
 
 ## Al actualizar
 
 - **`requirements.txt` cambió:** antes de reiniciar se ejecuta `pip install -r requirements.txt` con el mismo Python del userbot. Si falla, el código ya está actualizado pero **no se reinicia**, y se muestra el error.
-- **Historial reescrito:** si tu copia tiene commits propios y el remoto cambió su historial (por ejemplo un `commit --amend` con force push), `git pull --ff-only` no puede avanzar. KitDev te lo avisa y **no toca nada**; en ese caso actualiza a mano, por ejemplo con `git reset --hard origin/<rama>` (esto descarta los commits locales).
-- **Cambios locales** en archivos que el remoto también modifica hacen fallar el pull; se muestra el motivo.
-- `data/` y `.env` no se tocan: están fuera de Git.
+- **Historial divergente o cambios locales:** se bloquea la actualización; conserva tus archivos y revisa el historial antes de continuar. No uses `reset --hard` como solución automática.
+- `data/`, `.env` y `venv/` se protegen: no se acepta una versión que los versione.
+- Véase [Firmas de versiones](firmas-versiones.md) para los requisitos y límites de la verificación.
 
 ---
 

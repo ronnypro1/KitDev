@@ -95,7 +95,7 @@ class Progress:
         sys.stdout.write(f"\r\033[38;5;39m[{bar}]{RESET} {percent:3d}% {text}\033[K")
         sys.stdout.flush()
         self.open = True
-        time.sleep(0.12)
+        time.sleep(0.035)
 
     def separate(self):
         if self.active and self.open:
@@ -121,6 +121,65 @@ class Progress:
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 PULSE = (22, 28, 34, 40, 46, 40, 34, 28, 34, 40, 46)  # verdes: el punto "late" y queda encendido
 
+_startup = None
+_startup_percent = 0
+_startup_warnings = False
+
+
+def startup_begin():
+    """One progress bar for the entire startup, not just the plugin loop."""
+    global _startup, _startup_percent, _startup_warnings
+    startup_abort()
+    _startup = Progress(100)
+    _startup_percent = 0
+    _startup_warnings = False
+    startup_step(5, "Preparando configuración y base de datos")
+
+
+def startup_step(percent, text, *, warning=False):
+    global _startup_percent, _startup_warnings
+    if _startup is None:
+        return
+    _startup_warnings |= warning
+    _startup_percent = max(_startup_percent, min(99, percent))
+    _startup.update(_startup_percent, text)
+
+
+def startup_plugin(step, total, text):
+    # 10–60% is the plugin-loading phase. Completion is reported after loading.
+    percent = 10 + 50 * step // max(total, 1)
+    startup_step(percent, text)
+
+
+def startup_finish(delivered, *, warning=False):
+    """100% requires confirmation of both deployment and verification messages."""
+    global _startup
+    if _startup is None:
+        return
+    if delivered:
+        text = "Despliegue completado con avisos" if warning or _startup_warnings else "Despliegue completado"
+        if _startup.active:
+            _startup.close(text)
+        else:
+            print(f"100% {text}", flush=True)
+        _startup = None
+    else:
+        startup_abort("Despliegue sin confirmar · KitDev sigue activo")
+
+
+def startup_abort(text=None):
+    """Restore the cursor and remove the filter without displaying a false 100%."""
+    global _startup
+    if _startup is None:
+        return
+    if text:
+        if _startup.active:
+            _startup.update(_startup_percent, text)
+        else:
+            print(text, flush=True)
+    _startup.close()
+    _startup = None
+
 
 async def show_ready():
     """Aviso final de arranque: una animación corta y la línea "KitDev activo"."""
@@ -132,14 +191,10 @@ async def show_ready():
     out = sys.stdout
     out.write("\033[?25l")
     try:
-        for step in range(12):
-            out.write(f"\r\033[38;5;39m{SPINNER[step % len(SPINNER)]}{RESET} Activando KitDev…\033[K")
-            out.flush()
-            await asyncio.sleep(0.08)
         for shade in PULSE:
             out.write(f"\r\033[38;5;{shade}m●{RESET} {text}\033[K")
             out.flush()
-            await asyncio.sleep(0.09)
+            await asyncio.sleep(0.04)
         out.write("\n")
     finally:
         out.write("\033[?25h")

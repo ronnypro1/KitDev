@@ -10,8 +10,11 @@ data/cache y solo se vuelven a dibujar cuando cambia algo de lo que muestran (ve
 import hashlib
 import io
 import logging
+import re
 import shutil
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -22,8 +25,10 @@ from kitdev.core.carbon import FONT_FILES, FONTS_DIR, SYSTEM_FONTS
 
 log = logging.getLogger("kitdev")
 
-RENDER = "3"  # súbelo cuando cambie el dibujo, para que la caché se regenere
+RENDER = "4"  # súbelo cuando cambie el dibujo, para que la caché se regenere
 CACHE_DIR = Path("data/cache")
+CACHE_VARIANTS = 4
+_media_lock = threading.Lock()
 
 FONT_SIZE = 39
 PAD = 44  # margen dentro de la ventana
@@ -62,10 +67,11 @@ def _scene(version, kurigram, python, plugins):
     cell = font.getlength("M")
     subtitle = (f"Userbot de Telegram modular · v{version}", f"Kurigram {kurigram} · Python {python}")
     progress = f"[{' ' * BAR_WIDTH}]"
-    progress_text = f" 100% {plugins} plugins cargados"
+    progress_text = f" 100% Listo · {plugins} plugins"
     ready_more = "  escuchando mensajes · Ctrl+C para detener"
 
-    columns = max(len(ART[0]), *map(len, subtitle), len(progress + progress_text), len(ready_more))
+    columns = max(len(ART[0]), *map(len, subtitle), len(progress + progress_text),
+                  len(progress + f" 100% {plugins} plugins cargados"), len(ready_more))
     rows = 1 + len(ART) + len(subtitle) + 1 + 1 + 2  # blanco, logo, versiones, blanco, progreso, activo (2 líneas)
     width = int(columns * cell) + 2 * PAD
     height = BAR_H + PAD + rows * line + PAD
@@ -201,14 +207,16 @@ def render_console_mp4(version, kurigram, python, plugins):
     image, (bx0, by0, bx1, by1) = _scene(version, kurigram, python, plugins)
     bar = _bar_colors()
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    target = CACHE_DIR / "consola-render.mp4.tmp"
+    with tempfile.NamedTemporaryFile(dir=CACHE_DIR, suffix=".mp4.tmp", delete=False) as temp:
+        target = Path(temp.name)
     command = [
         ffmpeg, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{image.width}x{image.height}",
         "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "14", "-tune", "animation",
         "-profile:v", "high", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-f", "mp4", str(target),
     ]
-    proc = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = None
     try:
+        proc = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         for columns, ms in _timeline(bx1 - bx0 + 1):
             frame = image.copy()
             draw = ImageDraw.Draw(frame)
@@ -225,8 +233,9 @@ def render_console_mp4(version, kurigram, python, plugins):
     except BrokenPipeError:
         raise RuntimeError(f"ffmpeg se cerró: {proc.stderr.read().decode(errors='replace').strip()[-300:]}") from None
     finally:
-        if proc.poll() is None:
+        if proc is not None and proc.poll() is None:
             proc.kill()
+            proc.wait()
         target.unlink(missing_ok=True)
 
 
@@ -235,10 +244,61 @@ def render_console_mp4(version, kurigram, python, plugins):
 
 def _valid(path, kind):
     try:
-        head = path.read_bytes()[:12]
+        with path.open("rb") as stream:
+            head = stream.read(12)
     except OSError:
         return False
-    return head[:6] == b"GIF89a" if kind == "gif" else head[4:8] == b"ftyp"
+    return {
+        "gif": head[:6] in (b"GIF89a", b"GIF87a"),
+        "mp4": head[4:8] == b"ftyp",
+        "png": head[:8] == b"\x89PNG\r\n\x1a\n",
+    }.get(kind, False)
+
+
+def _cache_key(args):
+    # This is only a cache name, not a release signature.
+    return hashlib.sha1("|".join([RENDER, *map(str, args)]).encode()).hexdigest()[:12]
+
+
+def _cached(kind, args, render):
+    path = CACHE_DIR / f"consola-{_cache_key(args)}.{kind}"
+    if _valid(path, kind):
+        return path.read_bytes()
+    data = render(*args)
+    temp = None
+    try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=CACHE_DIR, delete=False) as stream:
+            temp = Path(stream.name)
+            stream.write(data)
+        temp.replace(path)
+    except OSError:
+        log.debug("No se pudo guardar la versión %s de la consola", kind)
+    finally:
+        if temp:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return data
+
+
+def _prune_cache(args):
+    """Keep recent variants, never delete the selected scene or unrelated files."""
+    current = _cache_key(args)
+    groups = {}
+    for path in CACHE_DIR.glob("consola-*"):
+        match = re.fullmatch(r"consola-([0-9a-f]{12})\.(mp4|gif|png)", path.name)
+        if match:
+            groups.setdefault(match[1], []).append(path)
+    try:
+        others = sorted((key for key in groups if key != current),
+                        key=lambda key: max(p.stat().st_mtime for p in groups[key]), reverse=True)
+        for key in others[CACHE_VARIANTS - 1:]:
+            for path in groups[key]:
+                path.unlink(missing_ok=True)
+    except OSError:
+        log.debug("No se pudo limpiar la caché de la consola")
 
 
 def get_animations(version, kurigram, python, plugins):
@@ -247,25 +307,35 @@ def get_animations(version, kurigram, python, plugins):
     Se guardan en data/cache y se reutilizan mientras no cambien las versiones, los plugins ni el dibujo.
     """
     args = (version, kurigram, python, plugins)
-    key = hashlib.sha1("|".join([RENDER, *map(str, args)]).encode()).hexdigest()[:12]
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    for old in CACHE_DIR.glob("consola-*"):  # lo de versiones anteriores ya no sirve
-        if key not in old.name:
-            old.unlink(missing_ok=True)
+    key = _cache_key(args)
     result = []
     for kind, render in (("mp4", render_console_mp4), ("gif", render_console_gif)):
         path = CACHE_DIR / f"consola-{key}.{kind}"
-        if not _valid(path, kind):
-            if kind == "mp4" and not ffm.working():
-                ffm.warn_once(" Se usa el GIF de la consola.")  # si no hay ffmpeg, calla; si está roto, lo explica una vez
-                continue
-            try:
-                data = render(*args)
-            except Exception as e:
-                log.warning("No se pudo dibujar la animación %s de la consola: %s", kind.upper(), e)
-                continue
-            temp = path.with_suffix(f".{kind}.tmp")
-            temp.write_bytes(data)
-            temp.replace(path)  # así nunca queda un archivo a medias en la caché
-        result.append((f"kitdev-consola.{kind}", path.read_bytes()))
+        if kind == "mp4" and not _valid(path, kind) and not ffm.working():
+            ffm.warn_once(" Se usa el GIF de la consola.")
+            continue
+        try:
+            data = _cached(kind, args, render)
+        except Exception as e:
+            log.warning("No se pudo preparar la animación %s de la consola: %s", kind.upper(), e)
+            continue
+        result.append((f"kitdev-consola.{kind}", data))
     return result
+
+
+def get_deployment_media(version, kurigram, python, plugins):
+    """Reuse every format, including the PNG fallback, without parallel renders."""
+    args = (version, kurigram, python, plugins)
+    with _media_lock:
+        try:
+            animations = get_animations(*args)
+        except Exception as exc:
+            log.warning("No se pudieron preparar las animaciones: %s", type(exc).__name__)
+            animations = []
+        photo = None
+        try:
+            photo = ("kitdev-consola.png", _cached("png", args, render_console))
+        except Exception as exc:
+            log.warning("No se pudo preparar la imagen de la consola: %s", exc)
+        _prune_cache(args)
+        return animations, photo

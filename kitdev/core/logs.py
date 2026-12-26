@@ -3,15 +3,19 @@
 import logging
 import re
 import io
+import json
+from dataclasses import dataclass
 from urllib.error import HTTPError
 
 from kitdev.config import LOG_CHAT_ID
 from kitdev.core import state
+from kitdev.core import deployment_media
 from kitdev.core.errors import report
 from pyrogram.enums import ParseMode
 from pyrogram.errors import RPCError
 from kitdev.core.assistant import (
     add_bot_to_chat,
+    bot_api,
     bot_send,
     bot_send_animation,
     bot_send_document,
@@ -23,6 +27,12 @@ from kitdev.core.assistant import (
 log = logging.getLogger("kitdev")
 
 GROUP_TITLE = "KitDev Logs"
+
+
+@dataclass(frozen=True)
+class LogDelivery:
+    chat_id: int | str
+    bot_message_id: int | None = None
 
 
 def setup_logging():
@@ -69,16 +79,28 @@ async def get_log_chat(client):
     return chat.id
 
 
-async def _bot_deliver(token, chat_id, kind, media, document, body, reply_markup, disable_web_page_preview=False):
-    if kind == "animation":
-        await bot_send_animation(token, chat_id, *media, body, reply_markup=reply_markup)
-    elif kind == "photo":
-        await bot_send_photo(token, chat_id, *media, body, reply_markup=reply_markup)
-    elif document:
-        await bot_send_document(token, chat_id, *document, body)
-    else:
-        await bot_send(token, chat_id, body, reply_markup=reply_markup,
-                       disable_web_page_preview=disable_web_page_preview)
+async def _bot_deliver(token, chat_id, kind, media, document, body, reply_markup,
+                       disable_web_page_preview=False, reuse_media=False):
+    if kind in ("animation", "photo"):
+        send = bot_send_animation if kind == "animation" else bot_send_photo
+
+        async def upload():
+            return await send(token, chat_id, *media, body, reply_markup=reply_markup)
+
+        if reuse_media:
+            async def send_id(file_id):
+                params = {"chat_id": chat_id, kind: file_id, "caption": body, "parse_mode": "HTML"}
+                if reply_markup:
+                    params["reply_markup"] = json.dumps(reply_markup)
+                method = "sendAnimation" if kind == "animation" else "sendPhoto"
+                return await bot_api(token, method, **params)
+
+            return await deployment_media.send_cached(token, kind, media[1], send_id, upload)
+        return await upload()
+    if document:
+        return await bot_send_document(token, chat_id, *document, body)
+    return await bot_send(token, chat_id, body, reply_markup=reply_markup,
+                          disable_web_page_preview=disable_web_page_preview)
 
 
 async def _send_rich_notice(client, token, username, chat_id, body):
@@ -115,7 +137,7 @@ async def _send_rich_notice(client, token, username, chat_id, body):
 
 
 async def send_log(client, text, document=None, html_text=False, reply_markup=None, photo=None, animation=None,
-                   disable_web_page_preview=False, rich_html=None):
+                   disable_web_page_preview=False, rich_html=None, reuse_media=False, chat_id=None):
     """Envía un aviso al grupo de logs, con un archivo opcional.
 
     rich_html permite una tabla nativa (sin preformateado); si Telegram la rechaza, usa text.
@@ -125,10 +147,13 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
     animation=(nombre, bytes) envía un GIF o MP4 y photo=(nombre, bytes) una imagen, con `text` de pie
     (como mucho 1024 caracteres). `animation` puede ser una lista (de mejor a peor): si Telegram rechaza
     una se prueba la siguiente, después la foto y por último solo el texto.
+    reuse_media permite reutilizar el file_id del despliegue; devuelve LogDelivery
+    si se confirmó el envío, o None. chat_id reutiliza un destino ya resuelto.
     """
     animations = animation if isinstance(animation, list) else ([animation] if animation else [])
     try:
-        chat_id = await get_log_chat(client)
+        if chat_id is None:
+            chat_id = await get_log_chat(client)
     except Exception as e:
         report(e, "grupo de logs", notify=False)
         return
@@ -137,8 +162,10 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
     token, username = await get_assistant(client)
     if rich_html and not (animations or photo or document or reply_markup):
         result = await _send_rich_notice(client, token, username, chat_id, rich_html)
-        if result is not False:
-            return  # ya enviado, o entrega incierta: no duplicar
+        if result is True:
+            return LogDelivery(chat_id)
+        if result is None:
+            return None  # entrega incierta: no duplicar
     if token:
         chain = [("animation", media) for media in animations]
         chain += [("photo", photo)] if photo else []
@@ -148,10 +175,21 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
             last = n == len(chain) - 1
             for intento in range(2):
                 try:
-                    await _bot_deliver(token, chat_id, kind, media, document, body, reply_markup,
-                                       disable_web_page_preview=disable_web_page_preview)
-                    return
+                    result = await _bot_deliver(token, chat_id, kind, media, document, body, reply_markup,
+                                                disable_web_page_preview=disable_web_page_preview,
+                                                reuse_media=reuse_media)
+                    message_id = result.get("result", {}).get("message_id") if isinstance(result, dict) else None
+                    return LogDelivery(chat_id, message_id)
                 except Exception as e:
+                    if reuse_media:
+                        # A timeout, rate limit or server error may already have delivered
+                        # the animation. Do not blindly upload another copy.
+                        if not isinstance(e, HTTPError) or not 400 <= e.code < 500 or e.code == 429:
+                            log.warning("No se pudo confirmar el aviso de despliegue (%s)", type(e).__name__)
+                            return None
+                        if e.code != 403:
+                            log.info("Telegram rechazó %s (HTTP %s); se prueba el formato siguiente", kind, e.code)
+                            break
                     if intento == 0 and not added:
                         added = True
                         await add_bot_to_chat(client, chat_id, username)
@@ -170,7 +208,8 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
                 buffer = io.BytesIO(data)
                 buffer.name = filename
                 await getattr(client, method)(chat_id, buffer, caption=text, **options)
-                return
+                return LogDelivery(chat_id)
         await client.send_message(chat_id, text, disable_web_page_preview=disable_web_page_preview, **options)
+        return LogDelivery(chat_id)
     except Exception as e:
         report(e, "envío de logs", notify=False)

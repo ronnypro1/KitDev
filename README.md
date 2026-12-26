@@ -108,6 +108,10 @@ En los instaladores actualizados, el menú muestra la rama actual. Detén KitDev
 
 Todo el detalle está en la [página de documentación](https://darkangelbots.dev/kitdev/kitdev) y en las [guías](https://darkangelbots.dev/kitdev/docs/index.html): configuración del `.env`, bot asistente, PM Permit, administración, sudo y fullsudo, addons, Docker, Heroku, backup, solución de problemas y más. Las guías en Markdown también están en [`docs/`](docs/).
 
+## Versiones oficiales firmadas
+
+Los instaladores actualizados de Linux y Termux y el botón de actualización verifican una etiqueta Git Ed25519 del commit exacto, utilizando una clave pública propia de KitDev distinta de la de addons. No se acepta una versión sin firma válida. El botón de actualización es exclusivo del propietario. Consulta [Firmas de versiones](docs/firmas-versiones.md) para el procedimiento, sus límites y la primera migración de confianza.
+
 ## Comandos
 
 | Comando | Descripción |

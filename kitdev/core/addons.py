@@ -25,7 +25,7 @@ NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
 DB_KEY = "Addons"
 TRACK_KEY = addon_policy.TRACK_KEY
 HISTORY_LIMIT = 200
-INITIAL_DELAY = 5
+INITIAL_DELAY = 1
 INTERVAL = 6 * 3600  # cada cuánto se vuelve a mirar el canal (además de al arrancar)
 TRUE_VALUES = ("1", "true", "yes", "si", "sí", "on")
 

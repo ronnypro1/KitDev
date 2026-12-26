@@ -8,6 +8,7 @@ from pyrogram import Client
 
 from kitdev import __version__
 from kitdev.config import API_HASH, API_ID, SESSION_STRING
+from kitdev.core import banner
 from kitdev.core.emoji import set_premium
 from kitdev.core.errors import safe_call, set_notifier
 from kitdev.core.logs import log, send_log
@@ -46,8 +47,10 @@ async def load_data():
 class KitClient(Client):
     async def start(self, *args, **kwargs):
         await load_data()  # antes de recibir nada: las listas (sudo, gban...) deben estar cargadas
+        banner.startup_step(63, "Conectando con Telegram")
         await super().start(*args, **kwargs)
         me = await self.get_me()
+        banner.startup_step(70, "Conexión con Telegram establecida")
         log.info("KitDev v%s iniciado como %s", __version__, _describe(me))
         set_premium(me.is_premium)
         log.info(
@@ -71,7 +74,11 @@ class KitClient(Client):
 
         from kitdev.core.inline import start_bot
 
-        await safe_call("bot asistente", start_bot(self))
+        log.info("Iniciando el bot asistente...")
+        banner.startup_step(75, "Iniciando bot asistente")
+        assistant_ready = bool(await safe_call("bot asistente", start_bot(self)))
+        banner.startup_step(80, "Bot asistente en línea" if assistant_ready else
+                            "Asistente no disponible · aviso alternativo", warning=not assistant_ready)
         from kitdev.core.addons import start_auto
 
         start_auto(self)
@@ -84,16 +91,16 @@ class KitClient(Client):
         from kitdev.core import sanctions
 
         sanctions.start_auto(self)
-        from kitdev.core.banner import show_ready
-
-        await safe_call("aviso de arranque", show_ready())
-        # Ya activo: el mensaje de despliegue va aparte para que buscar actualizaciones no retrase nada
+        banner.startup_step(82, "KitDev escuchando · preparando despliegue")
+        log.info("KitDev escuchando mensajes; completando despliegue...")
+        # Ya escucha: el aviso de despliegue no debe retrasar la recepción de mensajes.
         from kitdev.core.updater import announce
 
         self._deploy_task = asyncio.create_task(safe_call("mensaje de despliegue", announce(self)))
         return self
 
     async def stop(self, *args, **kwargs):
+        banner.startup_abort("Arranque interrumpido")
         task = getattr(self, "_deploy_task", None)
         if task is not None and not task.done():
             task.cancel()
