@@ -68,12 +68,12 @@ Agrega la misma clave en los dos archivos:
 
 También se pueden instalar desde el canal oficial: mira [Addons](addons.md).
 
-Un addon es un plugin que instalas sin tocar el código: respondes a un archivo `.py` con `.install` y queda cargado, sin reiniciar. Se guardan en `data/addons/` (no se suben a Git) y aparecen en `.help` → 🧩 Addons. Necesita el [modo dev](modo-dev.md) activo.
+Un addon es un plugin que instalas sin tocar el código: respondes a un archivo `.py` con `.install`, lo revisas y, si lo confirmas, queda cargado sin reiniciar. Se guardan en `data/addons/` (no se suben a Git) y aparecen en `.help` → 🧩 Addons. Necesita el [modo dev](modo-dev.md) activo.
 
 | Comando | Qué hace |
 | --- | --- |
-| `.install` | Respondiendo a un archivo `.py`, lo revisa y lo instala |
-| `.install force` | Lo instala aunque la revisión haya encontrado avisos |
+| `.install` | Respondiendo a un archivo `.py`, lo revisa y muestra el hash y el comando de confirmación |
+| `.install confirm TOKEN` | Confirma el archivo exacto en el mismo chat durante cinco minutos; solo el propietario |
 | `.uninstall nombre` | Quita un addon. Sin nombre, lista los instalados |
 
 **Requisitos del archivo:** el nombre en minúsculas, números y `_` (hasta 32 caracteres), de menos de 200 KB, que no se llame como un plugin que ya existe y que sus comandos no repitan los de otro plugin.
@@ -86,7 +86,7 @@ Un addon es un plugin que instalas sin tocar el código: respondes a un archivo 
 - Usar la API cruda de Telegram o exportar la sesión
 - Importar módulos de red
 
-Si encuentra algo, muestra la lista y **no instala**. Si confías en quien lo escribió, responde de nuevo al archivo con `.install force`. Si el addon falla al cargar, tampoco se instala.
+Nunca instala a mano sin confirmación. Lee la revisión y, si confías en el autor y aceptas el riesgo, responde al mismo archivo con el comando `.install confirm TOKEN` mostrado. El token caduca tras cinco minutos y está vinculado al SHA-256; no sirve si cambia el archivo. Los nombres oficiales y las firmas oficiales están reservados al canal oficial. Si el addon falla al cargar, tampoco se instala.
 
 > [!WARNING]
 > Un addon corre con acceso a tu cuenta. La revisión es una ayuda, no una garantía: lee el código antes de instalar algo de otra persona.

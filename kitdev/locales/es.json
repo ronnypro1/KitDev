@@ -327,7 +327,7 @@
   "dev.keys_title": "<b>Claves guardadas ({count})</b>",
   "install.review_title": "⚠️ <b>Revisión de «{name}»</b>",
   "install.review_line": "{icon} línea {line}: {text}",
-  "install.review_footer": "No se instaló. Si confías en quien lo escribió, responde de nuevo al archivo con <code>{prefix}install force</code>.",
+  "install.review_footer": "No se instaló. Sigue las instrucciones de confirmación si confías en el archivo.",
   "install.review_legend": "🔴 alto · 🟡 medio. Esta revisión es una ayuda, no una garantía.",
   "install.reply_hint": "Responde a un archivo <code>.py</code> con <code>{prefix}install</code>.",
   "install.bad_name": "El nombre del archivo no es válido. Usa minúsculas, números y _ (máx. 32).",
@@ -602,7 +602,7 @@
   "emoji.reset_all_toast": "Emojis restablecidos",
   "cmd.addons": "Muestra los addons instalados y busca nuevos en el canal oficial",
   "plugin.addons": "Los addons son plugins extra. Se instalan respondiendo a su archivo con <code>{prefix}install</code> o, si activas <code>{prefix}setdb Addons true</code> (o <code>ADDONS=true</code> en el <code>.env</code>), se instalan y actualizan solos desde el canal oficial. <code>{prefix}addons sync</code> busca nuevos ahora (modo dev).",
-  "addons.status": "🧩 <b>Addons</b>\n\nCanal oficial: @{channel}\nSincronización automática: {state}\n\nInstalados ({count}): {list}\n🌐 = viene del canal oficial\n\nPara buscar nuevos ahora: <code>{prefix}addons sync</code>{hint}",
+  "addons.status": "🧩 <b>Addons</b>\n\nCanal oficial: @{channel}\nSincronización automática: {state}\n\nInstalados ({count}): {list}\n🌐 = oficial · ⚠️ = externo\n\nPara buscar nuevos ahora: <code>{prefix}addons sync</code>{hint}",
   "addons.off_hint": "La sincronización automática está apagada. Actívala con <code>{prefix}setdb Addons true</code> o con <code>ADDONS=true</code> en el <code>.env</code>.",
   "addons.sync_off": "La sincronización está apagada. Actívala con <code>{prefix}setdb Addons true</code> (o <code>ADDONS=true</code> en el <code>.env</code>).",
   "addons.syncing": "🔄 Buscando addons en @{channel}…",
@@ -617,9 +617,14 @@
   "addons.r_big": "pesa demasiado",
   "addons.r_name": "nombre de archivo no válido",
   "addons.r_taken": "usa comandos que ya existen: {extra}",
-  "addons.r_review": "la revisión de seguridad encontró avisos (si confías, instálalo a mano con <code>{prefix}install force</code>)",
+  "addons.r_review": "la revisión de seguridad encontró avisos de riesgo alto",
   "addons.r_scan": "no se pudo revisar: {extra}",
   "addons.r_load": "falló al cargar: {extra}",
+  "addons.r_signature": "verificación criptográfica rechazada: {extra}",
+  "addons.r_official": "nombre reservado al canal oficial",
+  "addons.r_channel": "nombre reservado a otro canal",
+  "addons.r_disabled": "canal desactivado",
+  "addons.r_older": "publicación anterior a la instalada",
   "addons.bad_name": "Nombre no válido. Usa letras minúsculas, números y _.",
   "addons.already": "<code>{name}</code> ya está instalado.",
   "addons.install_usage": "Uso: <code>{prefix}addons install nombre</code>. Vuelve a instalar un addon del canal que quitaste con <code>{prefix}uninstall</code>.",
@@ -1125,3 +1130,4 @@
   "backup.r_err_bad_rows": "La copia trae tablas, columnas o valores que no corresponden. No se restauró nada.",
   "ab.remote": "💾 <b>Copias automáticas</b>\n\nNo hacen falta: tus datos están en una base remota (MongoDB o PostgreSQL), no en esta carpeta, y se conservan aunque se reinicie el servidor. Para una copia manual usa el comando de backup (exporta la base y los ajustes en un archivo); también sirven las de tu proveedor (Atlas, Supabase, Neon...), mongodump o pg_dump."
 }
+
