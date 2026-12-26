@@ -74,6 +74,10 @@ venv_make|Creando el entorno virtual|Creating the virtual environment|Criando o 
 deps_run|Instalando las dependencias de Python|Installing the Python dependencies|Instalando as dependências do Python
 deps_retry|Falló la instalación completa. reintento sin aceleradores opcionales, conservando todas las dependencias obligatorias.|The full installation failed. retrying without optional speedups, keeping all required dependencies.|A instalação completa falhou. tento sem aceleradores opcionais, mantendo todas as dependências obrigatórias.
 deps_min|Instalando lo mínimo|Installing the minimum|Instalando o mínimo
+crypto_pkg|Instalando cryptography nativo de Termux|Installing native Termux cryptography|Instalando cryptography nativo do Termux
+crypto_venv|Habilitando los paquetes nativos de Termux en el entorno de KitDev|Enabling native Termux packages in the KitDev environment|Ativando os pacotes nativos do Termux no ambiente do KitDev
+crypto_ok|Verificación Ed25519 disponible|Ed25519 verification available|Verificação Ed25519 disponível
+crypto_fail|No funciona cryptography >= 44 con Ed25519. Revisa el log, actualiza los paquetes de Termux y vuelve a Actualizar KitDev. No inicies el userbot todavía.|cryptography >= 44 with Ed25519 is unavailable. Check the log, update Termux packages and retry Update KitDev. Do not start the userbot yet.|cryptography >= 44 com Ed25519 indisponível. Consulte o log, atualize os pacotes do Termux e tente Atualizar KitDev novamente. Não inicie o userbot ainda.
 deps_pillow|Instalando Pillow (imágenes y stickers)|Installing Pillow (images and stickers)|Instalando o Pillow (imagens e stickers)
 deps_pillow_w|Sin Pillow no funcionan algunas imágenes de KitDev.|Without Pillow some KitDev images don't work.|Sem o Pillow algumas imagens do KitDev não funcionam.
 deps_tgc|Instalando tgcrypto (más velocidad)|Installing tgcrypto (more speed)|Instalando o tgcrypto (mais velocidade)
@@ -565,10 +569,65 @@ make_venv() {
   run "$(m venv_make)" python -m venv "$DIR/venv"
 }
 
+# PyPI may attempt to compile Rust dependencies on Android. Prefer the
+# official Termux package, exposing it to the venv without deleting the venv.
+crypto_required() {
+  grep -qiE '^[[:space:]]*cryptography([[:space:]<>=!~;#\[]|$)' "$DIR/requirements.txt"
+}
+
+crypto_ready() {
+  "$1" -I -c '
+import sys
+from cryptography import __version__
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+if int(__version__.split(".")[0]) < 44:
+    sys.exit("cryptography >= 44 is required")
+key = Ed25519PrivateKey.generate()
+message = b"kitdev-check"
+key.public_key().verify(key.sign(message), message)
+' >>"$LOG" 2>&1
+}
+
+ensure_termux_crypto() {
+  crypto_required || return 0
+  local py="$DIR/venv/bin/python" system_py="${PREFIX:-/data/data/com.termux/files/usr}/bin/python"
+  if crypto_ready "$py"; then
+    ok "$(m crypto_ok)"
+    return 0
+  fi
+  if ! crypto_ready "$system_py"; then
+    if ! run "$(m crypto_pkg)" pkg install -y python-cryptography; then
+      fail "$(m crypto_fail)"
+      return 1
+    fi
+  fi
+  if ! crypto_ready "$system_py"; then
+    fail "$(m crypto_fail)"
+    return 1
+  fi
+  # venv without --clear preserves existing dependencies and local data.
+  if ! run "$(m crypto_venv)" "$system_py" -m venv --system-site-packages "$DIR/venv" ||
+     ! crypto_ready "$py"; then
+    fail "$(m crypto_fail)"
+    return 1
+  fi
+  ok "$(m crypto_ok)"
+}
+
+check_crypto_before_start() {
+  if crypto_required && ! crypto_ready "$DIR/venv/bin/python"; then
+    fail "$(m crypto_fail)"
+    return 1
+  fi
+  return 0
+}
+
 install_python_deps() {
   local py="$DIR/venv/bin/python" required
+  ensure_termux_crypto || return 1
   if run "$(m deps_run)" "$py" -m pip install -r "$DIR/requirements.txt"; then
-    return 0
+    check_crypto_before_start
+    return $?
   fi
   warn "$(m deps_retry)"
   required=$(mktemp "${TMPDIR:-/tmp}/kitdev-required-XXXXXX") || return 1
@@ -582,7 +641,7 @@ install_python_deps() {
     return 1
   fi
   rm -f -- "$required"
-  return 0
+  check_crypto_before_start
 }
 
 # ---------- configuración: credenciales, sesión y .env ----------
@@ -739,6 +798,7 @@ configure_all() {
 
 start_foreground() {
   need_installed || return 1
+  check_crypto_before_start || return 1
   local session
   session=$(env_get SESSION_STRING)
   valid_session "$session" || { warn "$(m no_session)"; return 1; }
@@ -753,6 +813,7 @@ start_foreground() {
 
 start_background() {
   need_installed || return 1
+  check_crypto_before_start || return 1
   local session
   session=$(env_get SESSION_STRING)
   valid_session "$session" || { warn "$(m no_session)"; return 1; }

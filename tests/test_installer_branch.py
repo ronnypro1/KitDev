@@ -134,6 +134,55 @@ install_python_deps
                     ["kurigram==2.2.26", "cryptography>=44.0.0", "pymongo", "pg8000"],
                 )
 
+    def test_termux_uses_native_crypto_before_pip(self):
+        path = self.clone("native-crypto")
+        r = self.invoke("install-termux.sh", path, r"""
+crypto_ready() {
+  if [ "$1" = "$DIR/venv/bin/python" ]; then
+    test -f "$DIR/venv/native-visible"
+  else
+    test -f "$DIR/venv/native-installed"
+  fi
+}
+run() {
+  shift
+  if [ "$1" = pkg ]; then
+    [ "$*" = 'pkg install -y python-cryptography' ] || return 1
+    touch "$DIR/venv/native-installed"
+  elif [ "$2 $3 $4" = '-m venv --system-site-packages' ]; then
+    test -f "$DIR/venv/native-installed" || return 1
+    touch "$DIR/venv/native-visible"
+  elif [ "$2 $3 $4" = '-m pip install' ]; then
+    test -f "$DIR/venv/native-visible" || return 1
+    touch "$DIR/venv/pip-ran"
+  else
+    return 1
+  fi
+}
+install_python_deps
+""", mock_deps=False)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue((path / "venv/pip-ran").exists())
+        self.assertEqual((path / ".env").read_text(), "private-configuration\n")
+        self.assertEqual((path / "data/state.json").read_text(), "test-state\n")
+
+    def test_termux_invalid_crypto_blocks_pip_and_start(self):
+        path = self.clone("broken-crypto")
+        r = self.invoke("install-termux.sh", path, r"""
+crypto_ready() { return 1; }
+run() {
+  shift
+  if [ "$1" = pkg ]; then return 0; fi
+  touch "$DIR/venv/unexpected-run"
+  return 1
+}
+if install_python_deps; then exit 2; fi
+if check_crypto_before_start; then exit 3; fi
+test ! -f "$DIR/venv/unexpected-run"
+""", mock_deps=False)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("cryptography >= 44 with Ed25519 is unavailable", r.stdout)
+
     def test_active_tmux_refuses_switch(self):
         for script in ("install-termux.sh", "install-linux.sh"):
             with self.subTest(script=script):
