@@ -147,8 +147,17 @@ crypto_ready() {
 run() {
   shift
   if [ "$1" = pkg ]; then
-    [ "$*" = 'pkg install -y python-cryptography' ] || return 1
-    touch "$DIR/venv/native-installed"
+    case "$2" in
+      update) touch "$DIR/venv/pkg-updated" ;;
+      upgrade)
+        test -f "$DIR/venv/pkg-updated" || return 1
+        touch "$DIR/venv/pkg-upgraded" ;;
+      install)
+        test -f "$DIR/venv/pkg-upgraded" || return 1
+        [ "$*" = 'pkg install -y python-cryptography' ] || return 1
+        touch "$DIR/venv/native-installed" ;;
+      *) return 1 ;;
+    esac
   elif [ "$2 $3 $4" = '-m venv --system-site-packages' ]; then
     test -f "$DIR/venv/native-installed" || return 1
     touch "$DIR/venv/native-visible"
@@ -182,6 +191,26 @@ test ! -f "$DIR/venv/unexpected-run"
 """, mock_deps=False)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("cryptography >= 44 with Ed25519 is unavailable", r.stdout)
+
+    def test_termux_declined_or_failed_upgrade_prevents_partial_install(self):
+        for decline in (True, False):
+            with self.subTest(decline=decline):
+                path = self.clone("no-upgrade-" + str(decline))
+                confirmation = "confirm() { return 1; }" if decline else ""
+                r = self.invoke("install-termux.sh", path, confirmation + r"""
+crypto_ready() { return 1; }
+run() {
+  shift
+  case "$2" in
+    update) return 0 ;;
+    upgrade) return 1 ;;
+    *) touch "$DIR/venv/unexpected-install"; return 0 ;;
+  esac
+}
+if install_python_deps; then exit 2; fi
+test ! -f "$DIR/venv/unexpected-install"
+""", mock_deps=False)
+                self.assertEqual(r.returncode, 0, r.stdout)
 
     def test_active_tmux_refuses_switch(self):
         for script in ("install-termux.sh", "install-linux.sh"):

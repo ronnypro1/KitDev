@@ -75,6 +75,9 @@ deps_run|Instalando las dependencias de Python|Installing the Python dependencie
 deps_retry|Falló la instalación completa. reintento sin aceleradores opcionales, conservando todas las dependencias obligatorias.|The full installation failed. retrying without optional speedups, keeping all required dependencies.|A instalação completa falhou. tento sem aceleradores opcionais, mantendo todas as dependências obrigatórias.
 deps_min|Instalando lo mínimo|Installing the minimum|Instalando o mínimo
 crypto_pkg|Instalando cryptography nativo de Termux|Installing native Termux cryptography|Instalando cryptography nativo do Termux
+crypto_upgrade_info|Para instalar o reparar cryptography, Termux requiere actualizar todos sus paquetes juntos. Esto puede tardar y consumir datos.|To install or repair cryptography, Termux requires upgrading all its packages together. This can take time and use data.|Para instalar ou reparar cryptography, o Termux precisa atualizar todos os pacotes juntos. Isso pode demorar e consumir dados.
+crypto_upgrade_ask|¿Actualizar los paquetes de Termux ahora?|Upgrade Termux packages now?|Atualizar os pacotes do Termux agora?
+crypto_upgrade_skip|Actualiza Termux manualmente con pkg upgrade y vuelve a Actualizar KitDev.|Upgrade Termux manually with pkg upgrade and retry Update KitDev.|Atualize o Termux manualmente com pkg upgrade e tente Atualizar KitDev novamente.
 crypto_venv|Habilitando los paquetes nativos de Termux en el entorno de KitDev|Enabling native Termux packages in the KitDev environment|Ativando os pacotes nativos do Termux no ambiente do KitDev
 crypto_ok|Verificación Ed25519 disponible|Ed25519 verification available|Verificação Ed25519 disponível
 crypto_fail|No funciona cryptography >= 44 con Ed25519. Revisa el log, actualiza los paquetes de Termux y vuelve a Actualizar KitDev. No inicies el userbot todavía.|cryptography >= 44 with Ed25519 is unavailable. Check the log, update Termux packages and retry Update KitDev. Do not start the userbot yet.|cryptography >= 44 com Ed25519 indisponível. Consulte o log, atualize os pacotes do Termux e tente Atualizar KitDev novamente. Não inicie o userbot ainda.
@@ -541,11 +544,18 @@ install_quote_api() {
 
 # ---------- pasos de la instalación ----------
 
-install_packages() {
+# Termux is rolling release; installing new native packages onto stale
+# libraries can make binaries fail to load. Never proceed after a partial upgrade.
+TERMUX_PACKAGES_UPGRADED=0
+upgrade_termux_packages() {
   export DEBIAN_FRONTEND=noninteractive
-  run "$(m pk_update)" pkg update -y || warn "$(m pk_update_w)"
-  run "$(m pk_upgrade)" pkg upgrade -y -o Dpkg::Options::=--force-confold \
-    || warn "$(m pk_upgrade_w)"
+  run "$(m pk_update)" pkg update -y || return 1
+  run "$(m pk_upgrade)" pkg upgrade -y -o Dpkg::Options::=--force-confold || return 1
+  TERMUX_PACKAGES_UPGRADED=1
+}
+
+install_packages() {
+  upgrade_termux_packages || return 1
   run "$(m pk_core)" pkg install -y python git clang make || return 1
   run "$(m pk_opt)" pkg install -y ffmpeg tmux nano libjpeg-turbo \
     || warn "$(m pk_opt_w)"
@@ -596,9 +606,23 @@ ensure_termux_crypto() {
     return 0
   fi
   if ! crypto_ready "$system_py"; then
-    if ! run "$(m crypto_pkg)" pkg install -y python-cryptography; then
-      fail "$(m crypto_fail)"
-      return 1
+    if [ "$TERMUX_PACKAGES_UPGRADED" != 1 ]; then
+      warn "$(m crypto_upgrade_info)"
+      if ! confirm "$(m crypto_upgrade_ask)" n; then
+        warn "$(m crypto_upgrade_skip)"
+        return 1
+      fi
+      if ! upgrade_termux_packages; then
+        fail "$(m crypto_fail)"
+        return 1
+      fi
+    fi
+    # A full upgrade may already have repaired an installed package.
+    if ! crypto_ready "$system_py"; then
+      if ! run "$(m crypto_pkg)" pkg install -y python-cryptography; then
+        fail "$(m crypto_fail)"
+        return 1
+      fi
     fi
   fi
   if ! crypto_ready "$system_py"; then
