@@ -43,6 +43,45 @@ def deployment_lines(verified, blocked, enabled, *, english=False, sync_status="
     return lines
 
 
+def deployment_notice(verified, blocked, enabled, release_commit, *, english=False, sync_status="pending"):
+    """One compact native table and a classic fallback for the deployment report."""
+    title = "🔐 <b>Official verification</b>" if english else "🔐 <b>Verificación oficial</b>"
+    headings = ("Component", "Detail", "Status") if english else ("Componente", "Detalle", "Estado")
+    valid = "✅ Valid" if english else "✅ Válida"
+    unverified = "⚠️ Unverified" if english else "⚠️ Sin verificar"
+    blocked_label = "⏭ Blocked" if english else "⏭ Bloqueado"
+    checked = "verified" if english else "verificados"
+    denied = "blocked" if english else "bloqueados"
+    addons_label = "Official addons" if english else "Addons oficiales"
+    commit = f"<code>{_safe_name(release_commit[:12])}</code>" if release_commit else "—"
+    rows = [
+        ("KitDev", commit, valid if release_commit else unverified),
+        (f"<b>{addons_label}</b>", f"{len(verified)} {checked}",
+         f"{'⚠️ ' if blocked else ''}{len(blocked)} {denied}"),
+    ]
+    for name, meta in sorted(verified.items())[:4]:
+        rows.append((_safe_name(name), f"v{_safe_name(meta['version'])}", valid))
+    for name in sorted(blocked)[:4]:
+        rows.append((_safe_name(name), "—", blocked_label))
+
+    body = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td></tr>" for a, b, c in rows)
+    header = "".join(f"<td><b>{label}</b></td>" for label in headings)
+    rich = f"{title}\n\n<table bordered compact><tr>{header}</tr>{body}</table>"
+    extra = max(0, len(verified) - 4) + max(0, len(blocked) - 4)
+    if extra:
+        rich += f"\n… {extra} more in console." if english else f"\n… {extra} más en la consola."
+    if enabled and sync_status == "pending":
+        rich += "\nPending channel sync." if english else "\nPendiente de sincronizar el canal."
+    elif enabled and sync_status == "failed":
+        rich += "\nChannel sync failed; local results shown." if english else "\nNo se pudo sincronizar el canal; resultados locales."
+
+    release_label = "Official release" if english else "Versión oficial"
+    release_text = f"{valid} · {commit}" if release_commit else unverified
+    lines = deployment_lines(verified, blocked, enabled, english=english, sync_status=sync_status)
+    text = title + "\n\n" + "\n".join(lines) + f"\n\n🔐 <b>{release_label}:</b> {release_text}"
+    return text, rich
+
+
 def sync_notice(results, verified):
     """Classic text plus compact native table; no arbitrary exception details or key material."""
     rows = []

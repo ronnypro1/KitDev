@@ -216,9 +216,6 @@ async def announce(client):
 
     sync_status = await addons.wait_initial_sync()
     verified, blocked = loader.official_status()
-    addon_lines = addon_notices.deployment_lines(
-        verified, blocked, addons.enabled(), english=current() == "en", sync_status=sync_status
-    )
     me = await client.get_me()
     name = _visible(" ".join(filter(None, [me.first_name, me.last_name]))) or "?"
     token, bot_username = await get_assistant(client)
@@ -230,6 +227,7 @@ async def announce(client):
     lines.append(t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]))
     # Verify local release metadata without accessing the network. This is informational:
     # a manually executed, modified checkout is not a trusted bootstrap.
+    release_commit = None
     try:
         code, branch, _ = await _git("symbolic-ref", "--short", "HEAD")
         if code:
@@ -239,12 +237,14 @@ async def announce(client):
             raise release_signatures.ReleaseError("No Git checkout")
         await asyncio.to_thread(release_signatures.verify_release, REPO_DIR, branch.strip(), commit.strip())
         await asyncio.to_thread(release_signatures.check_clean, REPO_DIR, commit.strip())
-        release_line = t("upd.local_verified", commit=commit.strip()[:12])
+        release_commit = commit.strip()
         log.info("Firma de la versión instalada verificada: %s / %s", branch.strip(), commit.strip())
     except release_signatures.ReleaseError:
-        release_line = t("upd.local_unverified")
         log.warning("Firma de la versión instalada no comprobada")
-    caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>\n\n" + "\n".join(addon_lines) + "\n\n" + release_line
+    caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>"
+    verification_text, verification_rich = addon_notices.deployment_notice(
+        verified, blocked, addons.enabled(), release_commit, english=current() == "en", sync_status=sync_status
+    )
     plugins = loader.loaded_count()
     args = (__version__, pyrogram.__version__, platform.python_version(), plugins)
     animations, photo = [], None
@@ -258,6 +258,9 @@ async def announce(client):
         log.warning("No se pudo dibujar la imagen de la consola: %s", e)
     markup = _update_markup() if token and bot_username and await check() else None
     await send_log(client, caption, html_text=True, reply_markup=markup, photo=photo, animation=animations)
+    # Rich native tables are separate from ordinary MP4/GIF captions. Preserve the
+    # animation and update button; deliver the security summary immediately afterwards.
+    await send_log(client, verification_text, html_text=True, rich_html=verification_rich)
 
 
 # ---------- botones ----------

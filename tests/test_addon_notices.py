@@ -1,6 +1,6 @@
 import unittest
 
-from kitdev.core.addon_notices import deployment_lines, sync_notice
+from kitdev.core.addon_notices import deployment_lines, deployment_notice, sync_notice
 
 
 class AddonNoticeTests(unittest.TestCase):
@@ -37,6 +37,44 @@ class AddonNoticeTests(unittest.TestCase):
 
     def test_deploy_english(self):
         self.assertIn("0 verified", deployment_lines({}, set(), False, english=True)[0])
+
+    def test_deployment_table_has_release_and_all_four_addons(self):
+        names = ("fakeaction", "paste", "quote", "typewriter")
+        addons = {name: {"version": "1.0.0"} for name in names}
+        text, rich = deployment_notice(addons, set(), True, "a" * 40, sync_status="complete")
+        self.assertIn("<table bordered compact>", rich)
+        self.assertIn("<td>KitDev</td><td><code>" + "a" * 12 + "</code></td><td>✅ Válida</td>", rich)
+        self.assertIn("<td>4 verificados</td><td>0 bloqueados</td>", rich)
+        self.assertEqual(rich.count("<tr>"), 7)
+        for name in names:
+            self.assertIn(f"<td>{name}</td><td>v1.0.0</td><td>✅ Válida</td>", rich)
+            self.assertIn(name + " v1.0.0", text)
+        self.assertIn("4 verificados · 0 bloqueados", text)
+        self.assertNotIn("Pendiente", rich)
+        self.assertNotIn("a" * 40, rich)
+
+    def test_deployment_table_distinguishes_blocked_and_unverified(self):
+        text, rich = deployment_notice({}, {"quote"}, True, None, sync_status="failed")
+        self.assertIn("<td>KitDev</td><td>—</td><td>⚠️ Sin verificar</td>", rich)
+        self.assertIn("<td>quote</td><td>—</td><td>⏭ Bloqueado</td>", rich)
+        self.assertIn("1 bloqueados", rich)
+        self.assertIn("resultados locales", rich)
+        self.assertIn("resultados locales", text)
+        self.assertNotIn("✅ Válida", rich)
+
+    def test_deployment_table_escapes_and_bounds_rows_in_english(self):
+        addons = {f"<a{i}>": {"version": "<v>"} for i in range(6)}
+        blocked = {f"<b{i}>" for i in range(6)}
+        text, rich = deployment_notice(addons, blocked, True, "b" * 40, english=True)
+        self.assertEqual(rich.count("<tr>"), 11)
+        self.assertIn("6 verified", rich)
+        self.assertIn("6 blocked", rich)
+        self.assertIn("&lt;a0&gt;", rich)
+        self.assertIn("&lt;v&gt;", rich)
+        self.assertNotIn("<b0>", rich)
+        self.assertIn("4 more in console.", rich)
+        self.assertIn("Pending channel sync.", rich)
+        self.assertIn("Pending channel sync.", text)
 
 
 if __name__ == "__main__":
