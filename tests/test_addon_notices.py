@@ -43,6 +43,9 @@ class AddonNoticeTests(unittest.TestCase):
         addons = {name: {"version": "1.0.0"} for name in names}
         text, rich = deployment_notice(addons, set(), True, "a" * 40, sync_status="complete")
         self.assertIn("<table bordered compact>", rich)
+        self.assertTrue(rich.startswith("<details open><summary>"))
+        self.assertIn("4/4 addons</summary><table", rich)
+        self.assertTrue(rich.endswith("</table></details>"))
         self.assertIn("<td>KitDev</td><td><code>" + "a" * 12 + "</code></td><td>✅ Válida</td>", rich)
         self.assertIn("<td>4 verificados</td><td>0 bloqueados</td>", rich)
         self.assertEqual(rich.count("<tr>"), 7)
@@ -58,23 +61,42 @@ class AddonNoticeTests(unittest.TestCase):
         self.assertIn("<td>KitDev</td><td>—</td><td>⚠️ Sin verificar</td>", rich)
         self.assertIn("<td>quote</td><td>—</td><td>⏭ Bloqueado</td>", rich)
         self.assertIn("1 bloqueados", rich)
+        self.assertIn("0/1 addons · ⚠️ 1 bloqueados · ⚠️ KitDev</summary>", rich)
         self.assertIn("resultados locales", rich)
         self.assertIn("resultados locales", text)
         self.assertNotIn("✅ Válida", rich)
 
     def test_deployment_table_escapes_and_bounds_rows_in_english(self):
-        addons = {f"<a{i}>": {"version": "<v>"} for i in range(6)}
-        blocked = {f"<b{i}>" for i in range(6)}
+        addons = {f"<a{i}>": {"version": "<v>"} for i in range(14)}
+        blocked = {f"<b{i}>" for i in range(14)}
         text, rich = deployment_notice(addons, blocked, True, "b" * 40, english=True)
-        self.assertEqual(rich.count("<tr>"), 11)
-        self.assertIn("6 verified", rich)
-        self.assertIn("6 blocked", rich)
+        self.assertEqual(rich.count("<tr>"), 27)
+        self.assertTrue(rich.startswith("<details><summary>"))
+        self.assertIn("14/28 addons · ⚠️ 14 blocked</summary>", rich)
+        self.assertIn("14 verified", rich)
+        self.assertIn("14 blocked", rich)
         self.assertIn("&lt;a0&gt;", rich)
         self.assertIn("&lt;v&gt;", rich)
         self.assertNotIn("<b0>", rich)
         self.assertIn("4 more in console.", rich)
         self.assertIn("Pending channel sync.", rich)
         self.assertIn("Pending channel sync.", text)
+
+    def test_fifth_addon_closes_deployment_table_without_omitting_it(self):
+        addons = {f"addon{i}": {"version": "1.0.0"} for i in range(5)}
+        _, rich = deployment_notice(addons, set(), False, "a" * 40)
+        self.assertTrue(rich.startswith("<details><summary>"))
+        self.assertIn("<td>addon4</td><td>v1.0.0</td>", rich)
+        self.assertEqual(rich.count("<tr>"), 8)
+
+    def test_sync_table_disclosure_threshold(self):
+        items = [(f"addon{i}", "skip", ("signature", "Firma inválida")) for i in range(7)]
+        _, short = sync_notice(items[:6], {})
+        _, long = sync_notice(items, {})
+        self.assertTrue(short.startswith("<details open><summary>"))
+        self.assertTrue(long.startswith("<details><summary>"))
+        self.assertIn("0/7 · ⚠️ 7</summary>", long)
+        self.assertIn("<td>addon6</td>", long)
 
 
 if __name__ == "__main__":

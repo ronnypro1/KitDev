@@ -1,6 +1,10 @@
 """Small, bounded, HTML-safe official addon verification notices."""
 import html
 
+# Six data rows fits the current four addons plus the two deployment summary rows.
+OPEN_TABLE_ROWS = 6
+MAX_ADDONS_PER_STATUS = 12
+
 REASONS = {
     "signature": "Firma inválida o versión rechazada",
     "review": "Revisión de seguridad rechazada",
@@ -20,6 +24,12 @@ REASONS = {
 
 def _safe_name(name):
     return html.escape("".join(c for c in str(name) if c.isprintable())[:64])
+
+
+def _collapsible_table(summary, table, rows):
+    """Always offer Telegram's native disclosure arrow; start long tables closed."""
+    attribute = " open" if rows <= OPEN_TABLE_ROWS else ""
+    return f"<details{attribute}><summary>{summary}</summary>{table}</details>"
 
 
 def deployment_lines(verified, blocked, enabled, *, english=False, sync_status="pending"):
@@ -59,15 +69,21 @@ def deployment_notice(verified, blocked, enabled, release_commit, *, english=Fal
         (f"<b>{addons_label}</b>", f"{len(verified)} {checked}",
          f"{'⚠️ ' if blocked else ''}{len(blocked)} {denied}"),
     ]
-    for name, meta in sorted(verified.items())[:4]:
+    for name, meta in sorted(verified.items())[:MAX_ADDONS_PER_STATUS]:
         rows.append((_safe_name(name), f"v{_safe_name(meta['version'])}", valid))
-    for name in sorted(blocked)[:4]:
+    for name in sorted(blocked)[:MAX_ADDONS_PER_STATUS]:
         rows.append((_safe_name(name), "—", blocked_label))
 
     body = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td></tr>" for a, b, c in rows)
     header = "".join(f"<td><b>{label}</b></td>" for label in headings)
-    rich = f"{title}\n\n<table bordered compact><tr>{header}</tr>{body}</table>"
-    extra = max(0, len(verified) - 4) + max(0, len(blocked) - 4)
+    table = f"<table bordered compact><tr>{header}</tr>{body}</table>"
+    summary = f"{title} · {len(verified)}/{len(verified) + len(blocked)} addons"
+    if blocked:
+        summary += f" · ⚠️ {len(blocked)} {denied}"
+    if not release_commit:
+        summary += " · ⚠️ KitDev"
+    rich = _collapsible_table(summary, table, len(verified) + len(blocked) + 2)
+    extra = max(0, len(verified) - MAX_ADDONS_PER_STATUS) + max(0, len(blocked) - MAX_ADDONS_PER_STATUS)
     if extra:
         rich += f"\n… {extra} more in console." if english else f"\n… {extra} más en la consola."
     if enabled and sync_status == "pending":
@@ -118,7 +134,12 @@ def sync_notice(results, verified):
         f'<tr><td>{name}</td><td>{version}</td><td>{status}</td><td>{action}</td></tr>'
         for name, version, status, action in visible
     )
-    rich = title + "\n\n" + '<table bordered compact><tr><td><b>Addon</b></td><td><b>Versión</b></td><td><b>Estado</b></td><td><b>Detalle</b></td></tr>' + body + "</table>"
+    table = '<table bordered compact><tr><td><b>Addon</b></td><td><b>Versión</b></td><td><b>Estado</b></td><td><b>Detalle</b></td></tr>' + body + "</table>"
+    checked = sum(status == "✅ Firma válida" for _, _, status, _ in rows)
+    summary = f"{title} · {checked}/{len(rows)}"
+    if checked < len(rows):
+        summary += f" · ⚠️ {len(rows) - checked}"
+    rich = _collapsible_table(summary, table, len(rows))
     if len(rows) > len(visible):
         more = f"\n\n… {len(rows) - len(visible)} resultado(s) más en la consola."
         text += more
