@@ -6,11 +6,14 @@
 
 - Un VPS o una PC con Linux o Windows
 - Python **3.10 o superior** (probado en 3.12 y 3.14)
-- Git
+- Git 2.34 o superior y OpenSSH con `ssh-keygen` para comprobar firmas SSH
 - Una cuenta de Telegram
 - `API_ID` y `API_HASH` de tu cuenta (se obtienen en el paso 2)
 
 ## Despliegue paso a paso
+
+> [!IMPORTANT]
+> Para Linux y Termux utiliza el instalador oficial confiable con verificación de firmas. Los pasos manuales de desarrollo, Windows y otros métodos no aportan por sí solos esa protección; antes de ejecutar código verifica la versión desde un verificador confiable. Consulta [Firmas de versiones](firmas-versiones.md) y la migración inicial.
 
 > [!NOTE]
 > ¿Usas Linux? Hay un [instalador automático](#linux-instalador-automático) de un solo comando que hace todo esto por ti.
@@ -332,14 +335,7 @@ Ejecuta `python -m kitdev` dentro de `tmux` y sal con `Ctrl+B` y luego `D`. Adem
 
 ## Actualizar
 
-Desde la carpeta del proyecto, con el entorno virtual activo:
-
-```bash
-git pull
-pip install -r requirements.txt
-```
-
-Luego reinicia con `.restart` en Telegram, o detén y arranca de nuevo según el método que uses. `.restart` también aplica los cambios que hagas en el `.env`.
+En Linux y Termux, detén KitDev y selecciona **Actualizar KitDev** en el instalador confiable, o utiliza el botón de actualización como propietario. Se verifica la firma del commit exacto antes de aplicar el código. Evita `git pull` directo en una instalación de producción. Luego reinicia según el método que uses. `.restart` también aplica los cambios que hagas en el `.env`.
 
 Kurigram está fijado en una versión exacta (`2.2.26`). Si instalas otra, KitDev lo avisa al arrancar y te dice cómo volver a la versión probada.
 

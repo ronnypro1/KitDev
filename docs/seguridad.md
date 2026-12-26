@@ -12,7 +12,7 @@ KitDev controla tu cuenta de Telegram, así que protégelo como protegerías tu 
 3. **Activa la verificación en dos pasos** de Telegram. No invalida una sesión ya robada, pero evita que te quiten la cuenta por otras vías.
 4. **Si se filtra la sesión:** en Telegram, *Ajustes → Privacidad y seguridad → Dispositivos*, cierra la sesión de KitDev y genera una nueva (mira [Generar tu sesión](instalacion.md#6-generar-tu-sesión-session_string)).
 5. **Si se filtra el token del asistente:** pide uno nuevo en @BotFather con `/revoke` y actualiza el `BOT_TOKEN`.
-6. **Da [sudo y fullsudo](sudo.md) con cuidado.** Un `fullsudo` ejecuta todos los comandos con tu cuenta, incluidos `.install` (código en tu cuenta), `.backup`, `.restore` y `.restart`: solo para quien te merezca tanta confianza como tú mismo.
+6. **Da [sudo y fullsudo](sudo.md) con cuidado.** Un `fullsudo` tiene privilegios amplios; solo concédelo a quien te merezca tanta confianza como tú mismo. La instalación manual de addons requiere autorización del propietario y el botón de actualización también es exclusivo del propietario.
 7. **El [modo dev](modo-dev.md)** está apagado por defecto. Si lo activas, usa una clave larga y única.
 8. **Mantén privado el grupo de logs.** Ahí llegan errores, avisos de sanciones, copias automáticas y, si los activas, los reenvíos de privados y menciones.
 
@@ -37,7 +37,8 @@ Un plugin o un addon se ejecuta con acceso a tu cuenta y a tu equipo, igual que 
 - En un servidor compartido, ejecuta KitDev con un usuario sin privilegios, nunca como administrador. La imagen de [Docker](docker.md) ya corre con un usuario sin privilegios.
 - En [Heroku](heroku.md), pega la sesión solo en las variables de tu app, nunca en un archivo del repositorio.
 - Con una base remota ([MongoDB o PostgreSQL](base-de-datos.md)): contraseña fuerte, `sslmode=require` o superior en PostgreSQL, y restringe las IP permitidas cuando el proveedor lo permita (en Atlas, la lista de IP).
-- Mantén KitDev al día con el botón de [actualizaciones](actualizaciones.md) o con `git pull`.
+- Mantén KitDev al día con el instalador verificado o con el botón de [actualizaciones](actualizaciones.md); no omitas la comprobación de firma con `git pull` directo.
+- [Firmas de versiones](firmas-versiones.md): el commit de una publicación oficial se autentica mediante una clave Ed25519 independiente de los addons. Las dependencias y la confianza inicial del instalador requieren medidas adicionales.
 
 ## Uso responsable
 

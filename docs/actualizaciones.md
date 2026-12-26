@@ -28,12 +28,12 @@ La animación se guarda en `data/cache/` y **se reutiliza en cada arranque** mie
 
 ## Botón «Actualización disponible»
 
-Al arrancar, KitDev ejecuta `git fetch` para ver si el repositorio tiene commits nuevos. Si los hay, el mensaje lleva debajo el botón **Actualización disponible**. Si no hay cambios, no sale ningún botón.
+Al arrancar, KitDev ejecuta `git fetch` para ver si el repositorio tiene commits nuevos. Si existe una versión nueva con firma oficial Ed25519 válida, el mensaje lleva debajo el botón **Actualización disponible**. Si no hay cambios, no sale ningún botón.
 
 1. Toca el botón: el asistente envía una **imagen estilo Carbon** con los commits nuevos (hash, mensaje, autor y hace cuánto) y el botón **Actualizar ahora**.
-2. Toca **Actualizar ahora**: se ejecuta `git pull --ff-only` y el userbot se **reinicia por completo**. Al volver a arrancar, envía de nuevo el mensaje de despliegue.
+2. Toca **Actualizar ahora**: se verifica de nuevo la firma del commit exacto que viste, se aplica por fast-forward y el userbot se **reinicia por completo**. Si cambió el destino desde la revisión, vuelve a abrir el aviso. Al volver a arrancar, envía de nuevo el mensaje de despliegue.
 
-Solo tú puedes usar los botones. La imagen muestra hasta 12 commits; si hay más, lo resume en una línea.
+Solo el propietario puede usar los botones, ni siquiera un fullsudo. El despliegue indica si se pudo comprobar la firma de la versión local. La imagen muestra hasta 12 commits; si hay más, lo resume en una línea.
 
 ## Cuándo no aparece el botón
 
@@ -42,15 +42,16 @@ No se muestra nada, sin errores, en estos casos:
 - El repositorio es **privado** (o no hay credenciales): KitDev nunca pide usuario ni contraseña, simplemente no puede consultar. Cuando el repositorio sea público aparecerá solo.
 - No hay conexión, o la carpeta no es un clon de git, o estás en un HEAD suelto.
 - Ya tienes la última versión.
+- La punta de la rama no tiene una etiqueta de versión oficial válida, o el historial diverge. No se instala nada.
 
-La rama que se consulta es la **rama de seguimiento** de la que tienes activa (`origin/dev` si estás en `dev`). Si no tiene rama de seguimiento, usa `origin/<tu rama>`.
+Solo se consulta `origin/main` o `origin/dev` según la rama activa. Si la rama de seguimiento es distinta, se bloquea la actualización.
 
 ## Al actualizar
 
 - **`requirements.txt` cambió:** antes de reiniciar se ejecuta `pip install -r requirements.txt` con el mismo Python del userbot. Si falla, el código ya está actualizado pero **no se reinicia**, y se muestra el error.
-- **Historial reescrito:** si tu copia tiene commits propios y el remoto cambió su historial (por ejemplo un `commit --amend` con force push), `git pull --ff-only` no puede avanzar. KitDev te lo avisa y **no toca nada**; en ese caso actualiza a mano, por ejemplo con `git reset --hard origin/<rama>` (esto descarta los commits locales).
-- **Cambios locales** en archivos que el remoto también modifica hacen fallar el pull; se muestra el motivo.
-- `data/` y `.env` no se tocan: están fuera de Git.
+- **Historial divergente o cambios locales:** se bloquea la actualización; conserva tus archivos y revisa el historial antes de continuar. No uses `reset --hard` como solución automática.
+- `data/`, `.env` y `venv/` se protegen: no se acepta una versión que los versione.
+- Véase [Firmas de versiones](firmas-versiones.md) para los requisitos y límites de la verificación.
 
 ---
 

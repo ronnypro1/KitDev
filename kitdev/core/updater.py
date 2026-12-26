@@ -4,7 +4,7 @@
 
 Al terminar de arrancar, el asistente envía al grupo de logs el mensaje «KitDev se ha desplegado».
 Si el repositorio remoto tiene commits nuevos, el mensaje lleva el botón «Actualización disponible»:
-muestra una imagen estilo Carbon con los commits y un botón para actualizar (git pull + reinicio).
+muestra una imagen estilo Carbon con los commits y un botón para actualizar (verificación de firma + fast-forward + reinicio).
 Si no hay git, no hay conexión o el repositorio es privado, simplemente no aparece el botón.
 """
 
@@ -24,7 +24,7 @@ from pyrogram.handlers import CallbackQueryHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import carbon, consolepic, loader, store, sudo
+from kitdev.core import carbon, consolepic, loader, store, release_signatures
 from kitdev.core.assistant import get_assistant
 from kitdev.core.errors import safe
 from kitdev.core.i18n import current, t
@@ -71,7 +71,7 @@ async def _run(*cmd, timeout=GIT_TIMEOUT):
 
 
 def _git(*args, timeout=GIT_TIMEOUT):
-    return _run("git", *args, timeout=timeout)
+    return _run("git", "--no-replace-objects", *args, timeout=timeout)
 
 
 def _ago(timestamp):
@@ -91,18 +91,21 @@ async def check():
         return None
     code, out, _ = await _git("rev-parse", "--abbrev-ref", "HEAD")
     branch = out.strip()
-    if code or not branch or branch == "HEAD":
+    if code or branch not in release_signatures.BRANCHES:
         return None
     code, out, _ = await _git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
     upstream = out.strip() if code == 0 and out.strip() else f"origin/{branch}"
     remote, _, remote_branch = upstream.partition("/")
-    code, _, err = await _git("fetch", "--quiet", remote, remote_branch)
-    if code:
-        log.info("No se buscaron actualizaciones en %s: %s", upstream, err.strip()[:200])
+    if remote != "origin" or remote_branch != branch:
+        log.warning("Actualización bloqueada: upstream distinto de origin/%s", branch)
         return None
-    code, out, _ = await _git("rev-parse", "FETCH_HEAD")
+    code, _, err = await _git("fetch", "--quiet", "--no-tags", remote, f"refs/heads/{remote_branch}")
+    if code:
+        log.info("No se buscaron actualizaciones en %s (Git: %s)", upstream, code)
+        return None
+    code, out, _ = await _git("rev-parse", "--verify", "FETCH_HEAD^{commit}")
     target = out.strip()
-    if code or not target:
+    if code or not release_signatures.SHA_PATTERN.fullmatch(target):
         return None
     code, out, _ = await _git("rev-list", "--left-right", "--count", f"HEAD...{target}")
     try:
@@ -111,6 +114,15 @@ async def check():
         return None
     if code or not behind:
         return None
+    if ahead:
+        log.warning("Actualización bloqueada: historial local divergente de %s", upstream)
+        return None
+    try:
+        tag = await asyncio.to_thread(release_signatures.verify_release, REPO_DIR, branch, target, fetch=True)
+    except release_signatures.ReleaseError as exc:
+        log.warning("Versión oficial bloqueada %s: %s", target[:12], exc)
+        return None
+    log.info("Versión oficial verificada: %s | Ed25519 | %s", tag, target)
     pretty = f"--pretty=format:%h{FIELD}%an{FIELD}%at{FIELD}%s{RECORD}"
     code, out, _ = await _git("log", f"HEAD..{target}", f"-n{MAX_COMMITS}", pretty)
     commits = []
@@ -129,13 +141,40 @@ async def check():
         "behind": behind,
         "commits": commits,
         "requirements": "requirements.txt" in out.split(),
+        "release_tag": tag,
     }
 
 
 async def pull(info):
-    """git pull --ff-only. Devuelve (ok, texto)."""
-    code, out, err = await _git("pull", "--ff-only", info["remote"], info["remote_branch"], timeout=PULL_TIMEOUT)
-    return code == 0, (err.strip() or out.strip() or f"git terminó con el código {code}")
+    """Revalidate the reviewed target, then apply its SHA without a second branch pull."""
+    target = info["target"]
+    branch = info["branch"]
+    code, out, _ = await _git("symbolic-ref", "--short", "HEAD")
+    if code or out.strip() != branch:
+        return False, "Branch changed; review the release again"
+    try:
+        await asyncio.to_thread(release_signatures.check_clean, REPO_DIR, target)
+        await asyncio.to_thread(release_signatures.verify_release, REPO_DIR, branch, target, fetch=True)
+        await asyncio.to_thread(release_signatures.check_clean, REPO_DIR, target)
+        code, out, _ = await _git("symbolic-ref", "--short", "HEAD")
+        if code or out.strip() != branch:
+            raise release_signatures.ReleaseError("Branch changed; review the release again")
+        # A stale/replayed update cannot reset an installed descendant.
+        code, _, _ = await _git("merge-base", "--is-ancestor", "HEAD", target)
+        if code:
+            raise release_signatures.ReleaseError("Update is not a fast-forward")
+    except release_signatures.ReleaseError as exc:
+        log.warning("Actualización rechazada %s: %s", target[:12], exc)
+        return False, str(exc)
+    code, _, _ = await _git("-c", "core.hooksPath=/dev/null", "merge", "--ff-only",
+                            "--no-overwrite-ignore", target, timeout=PULL_TIMEOUT)
+    if code:
+        return False, "Git could not apply the verified commit; local files were preserved"
+    code, out, _ = await _git("rev-parse", "HEAD")
+    if code or out.strip() != target:
+        return False, "Installed commit does not match the verified target"
+    log.info("Actualización autenticada aplicada: %s", target)
+    return True, target
 
 
 async def install_requirements():
@@ -189,7 +228,23 @@ async def announce(client):
         lines.append(t("deploy.assistant", bot=bot_username))
     lines.append(t("deploy.db", db=html.escape(store.db_label())))
     lines.append(t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]))
-    caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>\n\n" + "\n".join(addon_lines)
+    # Verify local release metadata without accessing the network. This is informational:
+    # a manually executed, modified checkout is not a trusted bootstrap.
+    try:
+        code, branch, _ = await _git("symbolic-ref", "--short", "HEAD")
+        if code:
+            raise release_signatures.ReleaseError("Detached HEAD")
+        code, commit, _ = await _git("rev-parse", "HEAD")
+        if code:
+            raise release_signatures.ReleaseError("No Git checkout")
+        await asyncio.to_thread(release_signatures.verify_release, REPO_DIR, branch.strip(), commit.strip())
+        await asyncio.to_thread(release_signatures.check_clean, REPO_DIR, commit.strip())
+        release_line = t("upd.local_verified", commit=commit.strip()[:12])
+        log.info("Firma de la versión instalada verificada: %s / %s", branch.strip(), commit.strip())
+    except release_signatures.ReleaseError:
+        release_line = t("upd.local_unverified")
+        log.warning("Firma de la versión instalada no comprobada")
+    caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>\n\n" + "\n".join(addon_lines) + "\n\n" + release_line
     plugins = loader.loaded_count()
     args = (__version__, pyrogram.__version__, platform.python_version(), plugins)
     animations, photo = [], None
@@ -210,6 +265,7 @@ async def announce(client):
 
 def _caption(info):
     text = t("upd.caption", count=_count_text(info["behind"]), branch=html.escape(info["upstream"]))
+    text += "\n\n" + t("upd.verified_target", commit=html.escape(info["target"]))
     if info["requirements"]:
         text += "\n\n" + t("upd.warn_requirements")
     if info["ahead"]:
@@ -234,12 +290,12 @@ async def _show(client, callback_query):
     photo = io.BytesIO(png)
     photo.name = "kitdev-update.png"
     keyboard = InlineKeyboardMarkup(
-        [[InlineKeyboardButton(t("upd.run_btn"), callback_data="upd:run", style=enums.ButtonStyle.SUCCESS)]]
+        [[InlineKeyboardButton(t("upd.run_btn"), callback_data="upd:run:" + info["target"], style=enums.ButtonStyle.SUCCESS)]]
     )
     await callback_query.message.reply_photo(photo, caption=_caption(info), reply_markup=keyboard)
 
 
-async def _update(client, callback_query):
+async def _update(client, callback_query, reviewed_target):
     global _busy
     if _busy:
         await callback_query.answer(t("upd.busy"), show_alert=True)
@@ -253,10 +309,14 @@ async def _update(client, callback_query):
         if not info:
             await message.edit_caption(t("upd.none"))
             return
+        if info["target"] != reviewed_target:
+            await message.edit_caption(t("upd.review_again"))
+            return
         ok, text = await pull(info)
         if not ok:
             hint = ("\n\n" + t("upd.warn_diverged")) if info["ahead"] else ""
             await message.edit_caption(t("upd.failed", error=html.escape(text[-800:])) + hint)
+            await send_log(_ctx["userbot"], t("upd.rejected_log", commit=html.escape(reviewed_target)), html_text=True)
             return
         if info["requirements"]:
             await message.edit_caption(t("upd.installing"))
@@ -266,6 +326,7 @@ async def _update(client, callback_query):
                 return
         _, out, _ = await _git("rev-parse", "--short", "HEAD")
         await message.edit_caption(t("upd.done", commit=out.strip() or info["target"][:7]))
+        await send_log(_ctx["userbot"], t("upd.applied_log", commit=html.escape(info["target"])), html_text=True)
         task = asyncio.create_task(_restart_soon(_ctx["userbot"]))
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
@@ -275,14 +336,16 @@ async def _update(client, callback_query):
 
 @safe("actualización", reply="alert")
 async def _on_update(client, callback_query):
-    if callback_query.from_user.id != _ctx["owner_id"] and not sudo.is_full(callback_query.from_user.id):
+    if callback_query.from_user.id != _ctx["owner_id"]:
         await callback_query.answer(t("help.not_yours"), show_alert=True)
         return
     action = callback_query.data.split(":", 1)[1]
     if action == "show":
         await _show(client, callback_query)
-    elif action == "run":
-        await _update(client, callback_query)
+    elif action.startswith("run:") and release_signatures.SHA_PATTERN.fullmatch(action[4:]):
+        await _update(client, callback_query, action[4:])
+    else:
+        await callback_query.answer(t("upd.review_again"), show_alert=True)
 
 
 def register(bot, userbot, owner_id):

@@ -62,9 +62,9 @@ Las listas que elijas se guardan en los ajustes (`sudo_commands` y `sudo_user_co
 
 Si activaste el [modo administrador del bot](administracion.md#modo-administrador-del-bot-asistente), un **sudo** puede usar con `/` los comandos de moderación de la lista (`/ban`, `/mute`, `/warn`, `/pin`, `/del`…) en los grupos donde el bot sea admin, **con los permisos del bot** y sin necesidad de ser admin él mismo. Los que no están en la lista (`/purge`, `/promote`…) se siguen regiendo por la opción **👥 Admins del grupo**.
 
-Un **fullsudo** puede usar todos los comandos del bot y entrar al asistente: `/start`, menú, ajustes, broadcast y todos sus botones, incluidas las confirmaciones, el botón de actualizar y los botones de PM Permit y stickers. Las confirmaciones que tú ves como mensaje efímero, a un fullsudo se le muestran como mensaje normal del bot.
+Un **fullsudo** puede usar todos los comandos del bot y entrar al asistente: `/start`, menú, ajustes, broadcast y todos sus botones, incluidas las confirmaciones permitidas y los botones de PM Permit y stickers. Las confirmaciones que tú ves como mensaje efímero, a un fullsudo se le muestran como mensaje normal del bot.
 
-Lo que **no** se abre a fullsudo: el panel de sudo, el reenvío de mensajes del PM Bot y su respuesta (siguen siendo solo tuyos) y los mensajes secretos de otras personas.
+Lo que **no** se abre a fullsudo: el botón de actualización de versiones, el panel de sudo, el reenvío de mensajes del PM Bot y su respuesta (siguen siendo solo tuyos) y los mensajes secretos de otras personas.
 
 ## Cosas a tener en cuenta
 
