@@ -93,6 +93,15 @@ wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bas
 curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && bash install-linux
 ```
 
+### Cambiar entre la versión estable y la de desarrollo
+
+En los instaladores actualizados, el menú muestra la rama actual. Detén KitDev antes de cambiar de rama y conserva una copia de seguridad de tus datos.
+
+- Termux: opción **9 — Cambiar rama (main / dev)**.
+- Linux: opción **10 — Cambiar rama (main / dev)** o `kitdev branch dev` / `kitdev branch main`.
+
+`main` es la versión estable; `dev` es para pruebas. El selector no descarta cambios locales, mantiene `.env` y `data/`, solicita acceso de lectura si el repositorio es privado e instala las dependencias de la rama elegida. Si las dependencias fallan, usa **Actualizar KitDev** antes de iniciarlo. No se reinicia el userbot automáticamente.
+
 ¿Usas Windows? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html). ¿Prefieres Docker? Sigue la [guía de Docker](https://darkangelbots.dev/kitdev/docs/docker.html). ¿Quieres probar Heroku? Mira la [guía de Heroku](https://darkangelbots.dev/kitdev/docs/heroku.html) (ojo: ya no es gratis y su disco se borra al reiniciar).
 
 ## Documentación

@@ -4,7 +4,7 @@
 # Uso (un solo comando):
 #   curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && bash install-linux
 #
-# Al terminar queda el comando corto «kitdev»: kitdev (menú) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev help
+# Al terminar queda el comando corto «kitdev»: kitdev (menú) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev branch · kitdev help
 #
 # Variables opcionales (se pueden poner antes de `bash`):
 #   KITDEV_DIR     carpeta de instalación          (por defecto ~/KitDev)
@@ -55,7 +55,7 @@ answer_yn|Responde s o n|Answer y or n|Responda s ou n
 choose|Elige una opción (1-{1})|Choose an option (1-{1})|Escolha uma opção (1-{1})
 choose_plain|Elige una opción|Choose an option|Escolha uma opção
 choose_warn|Escribe un número entre 1 y {1}|Type a number from 1 to {1}|Digite um número de 1 a {1}
-main_warn|Escribe un número del 0 al 9|Type a number from 0 to 9|Digite um número de 0 a 9
+main_warn|Escribe un número del 0 al 10|Type a number from 0 to 10|Digite um número de 0 a 10
 log_full|Registro completo: {1}|Full log: {1}|Log completo: {1}
 lang_title|Idioma / Language / Idioma|Idioma / Language / Idioma|Idioma / Language / Idioma
 tok_none|No puedo descargar KitDev: el repositorio es privado (o ese nombre no existe).|I can't download KitDev: the repository is private (or that name doesn't exist).|Não consigo baixar o KitDev: o repositório é privado (ou esse nome não existe).
@@ -79,7 +79,7 @@ cloning|Descargando KitDev (rama {1})|Downloading KitDev (branch {1})|Baixando o
 venv_has|El entorno virtual ya existe|The virtual environment already exists|O ambiente virtual já existe
 venv_make|Creando el entorno virtual|Creating the virtual environment|Criando o ambiente virtual
 deps_run|Instalando las dependencias de Python|Installing the Python dependencies|Instalando as dependências do Python
-deps_retry|Falló la instalación completa. tgcrypto y uvloop son opcionales: pruebo con lo mínimo.|The full installation failed. tgcrypto and uvloop are optional: trying the minimum.|A instalação completa falhou. tgcrypto e uvloop são opcionais: tento com o mínimo.
+deps_retry|Falló la instalación completa. reintento sin aceleradores opcionales, conservando todas las dependencias obligatorias.|The full installation failed. retrying without optional speedups, keeping all required dependencies.|A instalação completa falhou. tento sem aceleradores opcionais, mantendo todas as dependências obrigatórias.
 deps_min|Instalando lo mínimo|Installing the minimum|Instalando o mínimo
 deps_pillow|Instalando Pillow (imágenes y stickers)|Installing Pillow (images and stickers)|Instalando o Pillow (imagens e stickers)
 deps_pillow_w|Sin Pillow no funcionan algunas imágenes de KitDev.|Without Pillow some KitDev images don't work.|Sem o Pillow algumas imagens do KitDev não funcionam.
@@ -197,6 +197,26 @@ mm_8|Instalar la API de citas local (addon quote)|Install the local quote API (q
 quote_missing|No encuentro install-quote-api.sh en tu KitDev. Actualiza KitDev (opción 4) y vuelve a intentarlo.|I can't find install-quote-api.sh in your KitDev. Update KitDev (option 4) and try again.|Não encontro o install-quote-api.sh no seu KitDev. Atualize o KitDev (opção 4) e tente de novo.
 quote_done|API de citas local lista. Reinicia KitDev (opción 5 o 6) para que el addon quote la use.|Local quote API ready. Restart KitDev (option 5 or 6) so the quote addon uses it.|API de citações local pronta. Reinicie o KitDev (opção 5 ou 6) para o addon quote usá-la.
 quote_fail|La instalación de la API de citas no terminó. KitDev sigue usando la API pública; puedes reintentar desde esta opción.|The quote API installation did not finish. KitDev keeps using the public API; you can retry from this option.|A instalação da API de citações não terminou. O KitDev continua usando a API pública; você pode tentar de novo por esta opção.
+mm_10|Cambiar rama (main / dev)|Switch branch (main / dev)|Trocar ramo (main / dev)
+branch_current|Rama actual: {1}|Current branch: {1}|Ramo atual: {1}
+branch_title|Cambiar rama (actual: {1})|Switch branch (current: {1})|Trocar ramo (atual: {1})
+branch_main|main — estable (producción)|main — stable (production)|main — estável (produção)
+branch_dev|dev — desarrollo y pruebas|dev — development and testing|dev — desenvolvimento e testes
+branch_cancel|Cancelar|Cancel|Cancelar
+branch_invalid|La rama debe ser main o dev.|Branch must be main or dev.|O ramo deve ser main ou dev.
+branch_already|Ya estás en {1}. Usa Actualizar KitDev para descargar cambios.|Already on {1}. Use Update KitDev to download changes.|Você já está em {1}. Use Atualizar KitDev para baixar mudanças.
+branch_detached|Git está en HEAD separado. Selecciona una rama local antes de continuar.|Git has a detached HEAD. Select a local branch before continuing.|Git está com HEAD separado. Selecione um ramo local antes de continuar.
+branch_running|Hay una sesión tmux kitdev. Entra con tmux attach -t kitdev, detén el userbot con Ctrl+C y cierra la sesión antes de cambiar de rama.|A kitdev tmux session exists. Attach with tmux attach -t kitdev, stop the userbot with Ctrl+C and close the session before switching.|Existe uma sessão tmux kitdev. Entre com tmux attach -t kitdev, pare o userbot com Ctrl+C e feche a sessão antes de trocar de ramo.
+branch_dirty|Hay cambios locales o archivos no rastreados. Revísalos con git status; no se ha descartado nada.|There are local changes or untracked files. Review with git status; nothing was discarded.|Há mudanças locais ou arquivos não rastreados. Confira com git status; nada foi descartado.
+branch_dev_warning|dev es experimental. Haz una copia de seguridad de tus datos antes de probarla.|dev is experimental. Back up your data before testing it.|dev é experimental. Faça backup dos dados antes de testar.
+branch_confirm|¿Confirmas que KitDev está detenido y quieres cambiar de {1} a {2}?|Confirm KitDev is stopped and switch from {1} to {2}?|Confirma que o KitDev está parado e deseja trocar de {1} para {2}?
+branch_fetch|Obteniendo rama {1}|Fetching branch {1}|Baixando ramo {1}
+branch_protected|La rama contiene archivos versionados en .env, data o venv. Se canceló para proteger tus datos.|The branch tracks files in .env, data or venv. Canceled to protect your data.|O ramo versiona arquivos em .env, data ou venv. Cancelado para proteger seus dados.
+branch_diverged|La rama local {1} contiene commits propios o divergentes. No se ha sobrescrito; revisa git log.|Local branch {1} contains unique or divergent commits. It was not overwritten; review git log.|O ramo local {1} contém commits próprios ou divergentes. Não foi sobrescrito; confira git log.
+branch_switch|Cambiando a {1}|Switching to {1}|Trocando para {1}
+branch_partial|Se cambió el checkout a {1}, pero no terminó la actualización. Revisa el error antes de iniciar KitDev.|Checkout switched to {1}, but the update did not finish. Review the error before starting KitDev.|O checkout foi trocado para {1}, mas a atualização não terminou. Confira o erro antes de iniciar o KitDev.
+branch_deps_failed|El código está en {1}, pero faltan dependencias. Reintenta Actualizar KitDev antes de iniciarlo.|The code is on {1}, but dependencies are missing. Retry Update KitDev before starting.|O código está em {1}, mas faltam dependências. Tente Atualizar KitDev antes de iniciar.
+branch_done|Rama {1} lista. Inicia KitDev para aplicar los cambios.|Branch {1} ready. Start KitDev to apply the changes.|Ramo {1} pronto. Inicie o KitDev para aplicar as mudanças.
 mm_0|Salir|Exit|Sair
 bye|Hasta pronto.|See you soon.|Até logo.
 not_linux|Este instalador es para Linux (también funciona en WSL).|This installer is for Linux (it also works on WSL).|Este instalador é para Linux (também funciona no WSL).
@@ -218,7 +238,7 @@ path_missing|{1} no está en tu PATH, así que «kitdev» todavía no se encuent
 path_ask|¿Añadirlo a {1}?|Add it to {1}?|Adicioná-lo a {1}?
 path_added|Añadido a {1}. Abre una terminal nueva o ejecuta: source {1}|Added to {1}. Open a new terminal or run: source {1}|Adicionado a {1}. Abra um terminal novo ou execute: source {1}
 path_manual|Añade esta línea a tu shell para usar «kitdev»: {1}|Add this line to your shell to use «kitdev»: {1}|Adicione esta linha ao seu shell para usar o «kitdev»: {1}
-short_hint|  Desde ahora escribe: kitdev (menú) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev help|  From now on type: kitdev (menu) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev help|  A partir de agora digite: kitdev (menu) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev help
+short_hint|  Desde ahora escribe: kitdev (menú) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev branch · kitdev help|  From now on type: kitdev (menu) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev branch · kitdev help|  A partir de agora digite: kitdev (menu) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev branch · kitdev help
 mm_9|Detener KitDev (segundo plano)|Stop KitDev (background)|Parar o KitDev (segundo plano)
 stop_ok|KitDev detenido.|KitDev stopped.|KitDev parado.
 stop_none|No hay ninguna sesión «kitdev» en segundo plano.|There is no «kitdev» session in the background.|Não há nenhuma sessão «kitdev» em segundo plano.
@@ -237,6 +257,7 @@ help_attach|  attach         ve lo que hace en segundo plano (salir: Ctrl+B y lu
 help_stop|  stop           lo detiene|  stop           stops it|  stop           para
 help_status|  status         dice si está instalado y corriendo|  status         tells whether it is installed and running|  status         diz se está instalado e rodando
 help_update|  update         actualiza KitDev|  update         updates KitDev|  update         atualiza o KitDev
+help_branch|  branch [main/dev] cambia la rama|  branch [main/dev] switches branch|  branch [main/dev] troca o ramo
 help_session|  session        genera la sesión (SESSION_STRING)|  session        generates the session (SESSION_STRING)|  session        gera a sessão (SESSION_STRING)
 help_config|  config         configura el .env paso a paso|  config         configures the .env step by step|  config         configura o .env passo a passo
 help_env|  env            edita el .env con nano|  env            edits the .env with nano|  env            edita o .env com o nano
@@ -827,16 +848,22 @@ make_venv() {
 }
 
 install_python_deps() {
-  local py="$DIR/venv/bin/python" kuri
+  local py="$DIR/venv/bin/python" required
   if run "$(m deps_run)" "$py" -m pip install -r "$DIR/requirements.txt"; then
     return 0
   fi
   warn "$(m deps_retry)"
-  kuri=$(grep -iE '^kurigram' "$DIR/requirements.txt" | head -n 1 | sed 's/\[[^]]*\]//')
-  run "$(m deps_min)" "$py" -m pip install "${kuri:-kurigram}" python-dotenv tzdata || return 1
-  run "$(m deps_pillow)" "$py" -m pip install Pillow || warn "$(m deps_pillow_w)"
-  run "$(m deps_tgc)" "$py" -m pip install tgcrypto \
-    || info "$(m deps_tgc_i)"
+  required=$(mktemp "${TMPDIR:-/tmp}/kitdev-required-XXXXXX") || return 1
+  # Remove only optional speedups; keep every required dependency/version constraint.
+  if ! sed -E 's/^([Kk]urigram)\[fast\]/\1/; /^[[:space:]]*(tgcrypto|uvloop)([[:space:]<>=!~;#\[]|$)/Id' "$DIR/requirements.txt" >"$required"; then
+    rm -f -- "$required"
+    return 1
+  fi
+  if ! run "$(m deps_min)" "$py" -m pip install -r "$required"; then
+    rm -f -- "$required"
+    return 1
+  fi
+  rm -f -- "$required"
   return 0
 }
 
@@ -1118,6 +1145,7 @@ status_cmd() {
   if installed; then
     ok "$(m st_installed "$DIR")"
     info "  $(git -C "$DIR" log -1 --format='%h · %cs' 2>/dev/null)"
+    info "$(m branch_current "$(current_branch)")"
   else
     warn "$(m not_installed "$DIR")"
     return 1
@@ -1149,12 +1177,109 @@ update_kitdev() {
   new=$(git -C "$DIR" rev-parse HEAD)
   if [ "$old" = "$new" ]; then
     ok "$(m upd_latest)"
+    install_python_deps || { fail "$(m deps_fail "$LOG")"; return 1; }
     return 0
   fi
   printf '%s%s%s\n' "$C_BOLD" "$(m upd_changes)" "$C_RESET"
   git -C "$DIR" log --oneline "$old..$new" | head -n 15 | sed 's/^/  /'
-  install_python_deps
+  install_python_deps || { fail "$(m deps_fail "$LOG")"; return 1; }
   ok "$(m upd_done)"
+}
+
+# ---------- ramas (sin descartar cambios ni tocar los datos locales) ----------
+
+current_branch() {
+  git -C "$DIR" symbolic-ref --quiet --short HEAD 2>/dev/null || printf '—'
+}
+
+# Comprueba el repositorio antes de modificar el checkout. No se detienen sesiones a la fuerza.
+switch_branch() {
+  need_installed || return 1
+  local target="${1:-}" current remote_ref fetch_specs dirty protected
+  case "$target" in main | dev) ;; *) warn "$(m branch_invalid)"; return 1 ;; esac
+  current=$(current_branch)
+  if [ "$current" = "$target" ]; then
+    info "$(m branch_already "$target")"
+    return 0
+  fi
+  if [ "$current" = "—" ]; then
+    warn "$(m branch_detached)"
+    return 1
+  fi
+  if command -v tmux >/dev/null 2>&1 && tmux has-session -t '=kitdev' 2>/dev/null; then
+    warn "$(m branch_running)"
+    return 1
+  fi
+  dirty=$(git -C "$DIR" status --porcelain --untracked-files=normal) || return 1
+  if [ -n "$dirty" ]; then
+    warn "$(m branch_dirty)"
+    return 1
+  fi
+  [ "$target" = dev ] && warn "$(m branch_dev_warning)"
+  confirm "$(m branch_confirm "$current" "$target")" n || return 0
+
+  remote_ref="refs/remotes/origin/$target"
+  if ! run "$(m branch_fetch "$target")" git_auth -C "$DIR" fetch --no-tags origin "refs/heads/$target:$remote_ref"; then
+    ensure_repo_access || return 1
+    run "$(m branch_fetch "$target")" git_auth -C "$DIR" fetch --no-tags origin "refs/heads/$target:$remote_ref" || return 1
+  fi
+  git -C "$DIR" show-ref --verify --quiet "$remote_ref" || return 1
+  # No permitir que la rama entrante tenga archivos versionados sobre datos/configuración.
+  protected=$(git -C "$DIR" ls-tree -r --name-only HEAD -- .env data venv &&
+              git -C "$DIR" ls-tree -r --name-only "$remote_ref" -- .env data venv) || return 1
+  if [ -n "$protected" ]; then
+    warn "$(m branch_protected)"
+    return 1
+  fi
+  if git -C "$DIR" show-ref --verify --quiet "refs/heads/$target"; then
+    protected=$(git -C "$DIR" ls-tree -r --name-only "refs/heads/$target" -- .env data venv) || return 1
+    if [ -n "$protected" ]; then
+      warn "$(m branch_protected)"
+      return 1
+    fi
+    if ! git -C "$DIR" merge-base --is-ancestor "refs/heads/$target" "$remote_ref"; then
+      warn "$(m branch_diverged "$target")"
+      return 1
+    fi
+  fi
+  # A clone may track only its original branch. Teach subsequent pulls about the selected one.
+  fetch_specs=$(git -C "$DIR" config --get-all remote.origin.fetch || true)
+  if ! printf '%s\n' "$fetch_specs" | grep -Fxq '+refs/heads/*:refs/remotes/origin/*' &&
+     ! printf '%s\n' "$fetch_specs" | grep -Fxq 'refs/heads/*:refs/remotes/origin/*' &&
+     ! printf '%s\n' "$fetch_specs" | grep -Fxq "+refs/heads/$target:$remote_ref" &&
+     ! printf '%s\n' "$fetch_specs" | grep -Fxq "refs/heads/$target:$remote_ref"; then
+    git -C "$DIR" remote set-branches --add origin "$target" || return 1
+  fi
+  if git -C "$DIR" show-ref --verify --quiet "refs/heads/$target"; then
+    run "$(m branch_switch "$target")" git -C "$DIR" switch --no-overwrite-ignore "$target" || return 1
+    if ! run "$(m branch_fetch "$target")" git -C "$DIR" merge --ff-only --no-overwrite-ignore "$remote_ref"; then
+      warn "$(m branch_partial "$target")"
+      return 1
+    fi
+    git -C "$DIR" branch --set-upstream-to="origin/$target" "$target" >>"$LOG" 2>&1 || { warn "$(m branch_partial "$target")"; return 1; }
+  else
+    run "$(m branch_switch "$target")" git -C "$DIR" switch --no-overwrite-ignore --track -c "$target" "origin/$target" || return 1
+  fi
+  BRANCH="$target"
+  if ! install_python_deps; then
+    warn "$(m branch_deps_failed "$target")"
+    return 1
+  fi
+  ok "$(m branch_done "$target")"
+}
+
+branch_menu() {
+  need_installed || return 1
+  if [ -n "${1:-}" ]; then
+    switch_branch "$1"
+    return $?
+  fi
+  menu "$(m branch_title "$(current_branch)")" "$(m branch_main)" "$(m branch_dev)" "$(m branch_cancel)"
+  case $CHOICE in
+    1) switch_branch main ;;
+    2) switch_branch dev ;;
+    *) return 0 ;;
+  esac
 }
 
 edit_env() {
@@ -1248,6 +1373,7 @@ main_menu() {
   local choice
   while :; do
     printf '\n%s%s%s\n' "$C_BOLD" "$(m mm_title)" "$C_RESET"
+    if [ -d "$DIR/.git" ]; then info "$(m branch_current "$(current_branch)")"; fi
     printf '  %s1)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_1)"
     printf '  %s2)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_2)"
     printf '  %s3)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_3)"
@@ -1257,6 +1383,7 @@ main_menu() {
     printf '  %s7)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_7)"
     printf '  %s8)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_8)"
     printf '  %s9)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_9)"
+    printf '  %s10)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_10)"
     printf '  %s0)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_0)"
     ask "$(m choose_plain)" ""
     choice=$REPLY
@@ -1270,6 +1397,7 @@ main_menu() {
       7) edit_env ;;
       8) need_installed && install_quote_api ;;
       9) stop_background ;;
+      10) branch_menu ;;
       0) echo; info "$(m bye)"; return 0 ;;
       *) warn "$(m main_warn)" ;;
     esac
@@ -1281,7 +1409,7 @@ main_menu() {
 usage() {
   local k
   printf '%s\n' "$(m help_title)"
-  for k in menu install start bg attach stop status update session config env quote lang; do
+  for k in menu install start bg attach stop status update branch session config env quote lang; do
     printf '%s\n' "$(m "help_$k")"
   done
 }
@@ -1309,7 +1437,7 @@ case "$cmd" in
     check_host || exit 1
     main_menu
     ;;
-  install | start | bg | attach | logs | stop | status | update | session | config | env | quote)
+  install | start | bg | attach | logs | stop | status | update | branch | session | config | env | quote)
     quiet_language
     check_host || exit 1
     case "$cmd" in
@@ -1320,6 +1448,7 @@ case "$cmd" in
       stop) stop_background ;;
       status) status_cmd ;;
       update) update_kitdev ;;
+      branch) need_terminal; branch_menu "${2:-}" ;;
       session) need_installed && generate_session ;;
       config) need_installed && configure_all ;;
       env) edit_env ;;
@@ -1337,3 +1466,4 @@ case "$cmd" in
     exit 2
     ;;
 esac
+
