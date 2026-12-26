@@ -1045,7 +1045,7 @@
   "sp.up_btn": "⬆️ Make fullsudo",
   "sp.down_btn": "⬇️ Make sudo",
   "sp.del_btn": "🗑 Remove",
-  "sp.confirm": "⚠️ <b>Give fullsudo to {who}?</b> They will have full access to your userbot (every command and addon, including <code>.install</code> and <code>.restore</code>) and to your assistant's settings. Only you will be able to take it away.",
+  "sp.confirm": "⚠️ <b>Grant fullsudo to {who}?</b> They will have broad access to commands, addons and operational settings. Credentials, backups, database and sudo management remain owner-only.",
   "sp.yes_full": "✅ Yes, give fullsudo",
   "sp.prompt_sudo": "➕ <b>Add sudo.</b> Send me the person's <code>@user</code> or ID, or forward me a message from them.",
   "sp.prompt_full": "➕ <b>Add fullsudo.</b> Send me the person's <code>@user</code> or ID, or forward me a message from them. I'll ask you to confirm before giving it.",
@@ -1134,6 +1134,10 @@
   "backup.r_err_too_big": "The backup is too large to restore (256 MB maximum, uncompressed).",
   "backup.r_err_not_kitdev": "The file does not look like a KitDev database backup.",
   "backup.r_err_bad_rows": "The backup has tables, columns or values that don't belong. Nothing was restored.",
-  "ab.remote": "💾 <b>Automatic backups</b>\n\nThey aren't needed: your data is in a remote database (MongoDB or PostgreSQL), not in this folder, and it survives a server restart. For a manual copy use the backup command (it exports the database and settings to a file); your provider's tools (Atlas, Supabase, Neon...), mongodump or pg_dump also work."
+  "ab.remote": "💾 <b>Automatic backups</b>\n\nThey aren't needed: your data is in a remote database (MongoDB or PostgreSQL), not in this folder, and it survives a server restart. For a manual copy use the backup command (it exports the database and settings to a file); your provider's tools (Atlas, Supabase, Neon...), mongodump or pg_dump also work.",
+  "security.saved_only": "🔐 This command can only be used in Saved Messages.",
+  "security.owner_only": "🔐 This setting is reserved for the owner.",
+  "security.cancelled": "Action cancelled.",
+  "security.working": "Applying changes...",
+  "security.confirm_required": "Fullsudo was not granted: confirm in Settings → Sudo with the assistant available."
 }
-

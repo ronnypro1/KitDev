@@ -103,8 +103,8 @@ async def gban_cmd(client, message):
         await message.edit_text(t("admin.not_self"))
         return
     rest = list(rest)
-    skip_confirm = "-y" in rest  # con -y se banea sin preguntar
-    if skip_confirm:
+    skip_confirm = "-y" in rest and not getattr(message, "sudo_level", None)  # con -y se banea sin preguntar
+    if "-y" in rest:
         rest.remove("-y")
     reason = " ".join(rest).strip()[:MAX_REASON]
     mention = _mention(user.id, _name(user))

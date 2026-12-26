@@ -39,6 +39,16 @@ def cmd(name, desc="", keep=None):
 
         @functools.wraps(func)
         async def run(client, message):
+            from kitdev.core import sudo
+            from kitdev.core.access import actor_id, chat_id
+            from kitdev.core.i18n import t
+            if name in sudo.OWNER_ONLY:
+                owner = getattr(getattr(client, "me", None), "id", None)
+                if owner is None or actor_id(message) != owner or getattr(message, "sudo_level", None):
+                    return
+                if name in {"dev", "setdb", "getdb", "deldb", "listdb"} and chat_id(message) != owner:
+                    await message.edit_text(t("security.saved_only"))
+                    return
             await func(client, message)
             autodelete.done(keep_reply, message)  # solo si terminó bien: safe atrapa los errores antes de llegar aquí
 

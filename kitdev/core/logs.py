@@ -41,6 +41,9 @@ def setup_logging():
         format="%(asctime)s | %(levelname)s | %(message)s",
         datefmt="%H:%M:%S",
     )
+    from kitdev.core.secrets import RedactingFormatter
+    for handler in logging.getLogger().handlers:
+        handler.setFormatter(RedactingFormatter("%(asctime)s | %(levelname)s | %(message)s", datefmt="%H:%M:%S"))
     logging.getLogger("pyrogram").setLevel(logging.WARNING)
 
 

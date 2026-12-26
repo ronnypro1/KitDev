@@ -37,6 +37,20 @@ async def _grant(client, message, new_level):
     if is_bot:
         await message.edit_text(t("sudo.is_bot"))
         return
+    before = sudo.level(user_id)
+    if new_level == sudo.FULL and before != sudo.FULL:
+        async def grant_full(update):
+            if sudo.level(user_id) != before:
+                return t("sp.toast_expired")
+            key, _ = await sudo.grant(user_id, new_level, name, username)
+            return t(key, who=sudo.who(user_id, name))
+        if not await inline.ask_confirm(
+            client, message, t("sp.confirm", who=sudo.who(user_id, name)), grant_full,
+            yes_label=t("sp.yes_full"), no_label=t("cancel"),
+            cancelled_text=t("security.cancelled"), working_text=t("security.working"),
+        ):
+            await message.edit_text(t("security.confirm_required"))
+        return
     key, _ = await sudo.grant(user_id, new_level, name, username)
     await message.edit_text(t(key, who=sudo.who(user_id, name)))
 

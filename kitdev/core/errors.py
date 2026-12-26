@@ -18,7 +18,6 @@ import html
 import json
 import logging
 import platform
-import re
 import time
 import traceback
 import urllib.error
@@ -26,7 +25,7 @@ import urllib.error
 import pyrogram
 from pyrogram.errors import FloodWait, RPCError
 
-from kitdev import __version__, config
+from kitdev import __version__
 from kitdev.core.i18n import lookup, t
 
 log = logging.getLogger("kitdev")
@@ -84,8 +83,6 @@ def _retry_after(error):
         return (_http_info(error).get("parameters") or {}).get("retry_after", 5)
     return None
 
-TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
-LONG_RE = re.compile(r"[A-Za-z0-9_=-]{150,}")
 
 _notifier = None
 _last_notice = {}
@@ -125,12 +122,12 @@ def _explain(error, tr):
 
 def explain(error):
     """Texto claro en español (consola y logs)."""
-    return _explain(error, lambda key, spanish, **data: spanish)
+    return _redact(_explain(error, lambda key, spanish, **data: spanish))
 
 
 def explain_user(error):
     """Texto claro en el idioma elegido en el asistente (lo que ves en tus chats)."""
-    return _explain(error, lambda key, spanish, **data: lookup(key, spanish, **data))
+    return _redact(_explain(error, lambda key, spanish, **data: lookup(key, spanish, **data)))
 
 
 def _is_translated(error):
@@ -142,12 +139,8 @@ def _is_translated(error):
 
 def _redact(text):
     """Tapa secretos conocidos y cadenas que parecen tokens o sesiones."""
-    for name in ("API_HASH", "SESSION_STRING", "BOT_TOKEN", "DEV_KEY"):
-        secret = getattr(config, name, "")
-        if secret and len(secret) >= 6:
-            text = text.replace(secret, "***")
-    text = TOKEN_RE.sub("***", text)
-    return LONG_RE.sub("***", text)
+    from kitdev.core.secrets import redact
+    return redact(text)
 
 
 # ---------- origen del error ----------

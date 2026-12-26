@@ -11,6 +11,7 @@ guarda en el ajuste `sudo_commands` y la leen tanto el userbot como el modo admi
 """
 
 import logging
+import secrets
 import time
 
 from pyrogram import enums
@@ -28,7 +29,8 @@ LABEL_MAX = 18
 RED, GREEN, BLUE = enums.ButtonStyle.DANGER, enums.ButtonStyle.SUCCESS, enums.ButtonStyle.PRIMARY
 PLAIN = enums.ButtonStyle.DEFAULT
 
-_pending = {}  # id -> (nombre, @usuario, hora): fullsudo que espera la confirmación del dueño
+_pending = {}  # id -> pending fullsudo grant
+_risk_pending = {}  # actor -> (target, command, nonce, expiry)
 
 
 def _btn(text, data, style=PLAIN):
@@ -90,10 +92,10 @@ def person_screen(user_id):
     return body, "\n".join(lines), markup
 
 
-def confirm_screen(user_id, name):
+def confirm_screen(user_id, name, nonce):
     text = t("sp.confirm", who=sudo.who(user_id, name))
     markup = InlineKeyboardMarkup(
-        [[_btn(t("sp.yes_full"), f"set:sudo:yes:{user_id}", GREEN), _btn(t("cancel"), "set:sudo", RED)]]
+        [[_btn(t("sp.yes_full"), f"set:sudo:yes:{user_id}:{nonce}", GREEN), _btn(t("cancel"), "set:sudo", RED)]]
     )
     return f"<p>{text}</p>", text, markup
 
@@ -183,13 +185,13 @@ def group_screen(plugin, uid=None):
     return f"<p>{title}</p><p>{intro}</p>", f"{title}\n\n{intro}", InlineKeyboardMarkup(rows)
 
 
-def risky_screen(command, plugin, uid=None):
+def risky_screen(command, plugin, uid, nonce):
     if uid is None:
         text = t("sp.cmds_risky", command=f"{SUDO_PREFIX}{_label(command)}")
     else:
         text = t("sp.pcmds_risky", command=f"{SUDO_PREFIX}{_label(command)}", who=_who(uid))
     markup = InlineKeyboardMarkup(
-        [[_btn(t("sp.cmds_yes"), _data(uid, "ok", command), GREEN), _btn(t("cancel"), _data(uid, "cp", plugin), RED)]]
+        [[_btn(t("sp.cmds_yes"), _data(uid, "ok", command, nonce), GREEN), _btn(t("cancel"), _data(uid, "cp", plugin), RED)]]
     )
     return f"<p>{text}</p>", text, markup
 
@@ -232,11 +234,13 @@ async def send(message, screen):
 # ---------- acciones ----------
 
 
-def _remember(user_id, name, username):
+def _remember(user_id, name, username, actor):
     now = time.time()
     for key in [k for k, v in _pending.items() if now - v[2] > PENDING_SECONDS]:
         del _pending[key]
-    _pending[user_id] = (name, username, now)
+    nonce = secrets.token_hex(8)
+    _pending[user_id] = (name, username, now, actor, nonce, sudo.level(user_id))
+    return nonce
 
 
 async def handle(callback_query, args, *, edit, wait_for):
@@ -245,6 +249,10 @@ async def handle(callback_query, args, *, edit, wait_for):
     arg = args[1] if len(args) > 1 else None
     toast = None
     user_id = int(arg) if arg and arg.lstrip("-").isdigit() else None
+    if action != "yes":
+        for key, value in list(_pending.items()):
+            if value[3] == callback_query.from_user.id:
+                _pending.pop(key, None)
     if action == "u" and user_id is not None:
         await show(callback_query, person_screen(user_id), edit)
         return None
@@ -263,14 +271,25 @@ async def handle(callback_query, args, *, edit, wait_for):
     if action == "cp" and arg:
         await show(callback_query, group_screen(arg, uid), edit)
         return None
+    actor = callback_query.from_user.id
+    if action != "ok":
+        _risk_pending.pop(actor, None)
     if action in ("tg", "ok") and arg:
         plugin = _plugin_of(arg)
         if plugin is None:
             await show(callback_query, cmds_screen(uid), edit)
             return t("sp.toast_cmd_gone")
         if action == "tg" and arg in sudo.RISKY and arg not in sudo.allowed_commands(uid):
-            await show(callback_query, risky_screen(arg, plugin, uid), edit)  # darlo pide confirmación
+            nonce = secrets.token_hex(6)
+            _risk_pending[actor] = (uid, arg, nonce, time.time() + PENDING_SECONDS)
+            await show(callback_query, risky_screen(arg, plugin, uid, nonce), edit)
             return None
+        if action == "ok":
+            nonce = args[3 if uid is not None else 2] if len(args) > (3 if uid is not None else 2) else None
+            pending = _risk_pending.get(actor)
+            if not pending or pending[:3] != (uid, arg, nonce) or pending[3] < time.time():
+                return t("sp.toast_expired")
+            _risk_pending.pop(actor, None)
         was_on = arg in sudo.allowed_commands(uid)
         if action == "tg" or not was_on:  # "ok" confirma darlo: si ya estaba dado (doble toque) no se cambia nada
             sudo.toggle(arg, uid)
@@ -291,18 +310,18 @@ async def handle(callback_query, args, *, edit, wait_for):
         if row is None:
             toast = t("sp.toast_gone")
         else:
-            _remember(user_id, row[2], row[3])
-            await show(callback_query, confirm_screen(user_id, row[2]), edit)
+            nonce = _remember(user_id, row[2], row[3], callback_query.from_user.id)
+            await show(callback_query, confirm_screen(user_id, row[2], nonce), edit)
             return None
     elif action == "yes" and user_id is not None:
-        name, username, at = _pending.pop(user_id, (None, None, 0))
-        row = _row(user_id)
-        if row is None and time.time() - at > PENDING_SECONDS:
-            toast = t("sp.toast_expired")  # caducó la confirmación
+        entry = _pending.get(user_id)
+        nonce = args[2] if len(args) > 2 else None
+        if (not entry or entry[3] != callback_query.from_user.id or entry[4] != nonce
+                or time.time() - entry[2] > PENDING_SECONDS or entry[5] != sudo.level(user_id)):
+            toast = t("sp.toast_expired")
         else:
-            if row is not None and name is None:
-                name, username = row[2], row[3]
-            await sudo.grant(user_id, sudo.FULL, name, username)
+            _pending.pop(user_id)
+            await sudo.grant(user_id, sudo.FULL, entry[0], entry[1])
             toast = t("sp.toast_full")
     elif action == "down" and user_id is not None:
         if sudo.level(user_id):
@@ -335,8 +354,8 @@ async def save_add(message, new_level, *, userbot, owner_id, reset_wait):
         return
     reset_wait()
     if new_level == sudo.FULL and sudo.level(user_id) != sudo.FULL:
-        _remember(user_id, name, username)  # el fullsudo se confirma con botones antes de darlo
-        await send(message, confirm_screen(user_id, name))
+        nonce = _remember(user_id, name, username, message.from_user.id)
+        await send(message, confirm_screen(user_id, name, nonce))
         return
     key, _ = await sudo.grant(user_id, new_level, name, username)
     await message.reply_text(t(key, who=sudo.who(user_id, name)))

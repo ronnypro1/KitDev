@@ -215,7 +215,7 @@ def set_database_url(url):
         with tmp:
             tmp.write(text)
         try:
-            os.chmod(tmp.name, source.stat().st_mode & 0o777)
+            os.chmod(tmp.name, 0o600)
         except OSError:
             pass
         os.replace(tmp.name, source)

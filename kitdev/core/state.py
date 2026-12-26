@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import threading
+import tempfile
 from pathlib import Path
 
 STATE_FILE = Path("data/state.json")
@@ -36,10 +37,17 @@ def _chmod(path):
 
 def _write(path, data):
     path.parent.mkdir(exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data))
-    _chmod(tmp)
-    os.replace(tmp, path)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=path.name + ".", delete=False) as handle:
+            tmp = Path(handle.name)
+            json.dump(data, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 class _Remote:

@@ -903,7 +903,12 @@ async def ask_confirm(client, message, text, on_yes, *, yes_label, no_label, can
     if not (_bot and token and username):
         return False
     _prune_confirms()
-    code = secrets.token_hex(4)
+    from kitdev.core.access import actor_id, chat_id
+    actor = actor_id(message)
+    command = (getattr(message, "command", None) or [""])[0].lower()
+    if actor is None or (actor != _owner_id and not sudo.may_execute(actor, command)):
+        return False
+    code = secrets.token_hex(16)
     markup = InlineKeyboardMarkup(
         [[_button(yes_label, f"ok:yes:{code}", GREEN), _button(no_label, f"ok:no:{code}", RED)]]
     )
@@ -911,6 +916,9 @@ async def ask_confirm(client, message, text, on_yes, *, yes_label, no_label, can
         "text": text,
         "markup": markup,
         "on_yes": on_yes,
+        "actor": actor,
+        "chat": chat_id(message),
+        "command": command,
         "cancelled": cancelled_text,
         "working": working_text,
         "at": time.time(),
@@ -960,15 +968,17 @@ async def _answer_confirm(inline_query):
 
 @safe("confirmación", reply="alert")
 async def _on_confirm(client, callback_query):
-    if callback_query.from_user.id != _owner_id and not sudo.is_full(callback_query.from_user.id):
-        await callback_query.answer(t("help.not_yours"), show_alert=True)
-        return
+    from kitdev.core.access import actor_id, chat_id, confirmation_status
     _, action, code = callback_query.data.split(":", 2)
-    entry = _confirms.pop(code, None)
-    if not entry or time.time() - entry["at"] > CONFIRM_TTL:
-        await callback_query.answer(t("confirm.expired"), show_alert=True)
-        await _edit_any(callback_query, t("confirm.expired"), None)
+    entry = _confirms.get(code)
+    actor = actor_id(callback_query)
+    entitled = actor == _owner_id or bool(entry and sudo.may_execute(actor, entry["command"]))
+    status = confirmation_status(entry, actor, chat_id(callback_query.message), action, entitled, CONFIRM_TTL)
+    if status != "ok":
+        await callback_query.answer(t("confirm.expired" if status == "expired" else "help.not_yours"), show_alert=True)
         return
+    _confirms.pop(code)
+    log.info("confirmation audit: actor=%s command=%s action=%s", actor, entry["command"], action)
     await callback_query.answer()
     if action != "yes":
         await _edit_any(callback_query, entry["cancelled"], None)
@@ -981,6 +991,9 @@ async def _on_confirm(client, callback_query):
         except Exception as e:
             log.debug("No pude actualizar el progreso: %s", e)
 
+    if actor != _owner_id and not sudo.may_execute(actor, entry["command"]):
+        await _edit_any(callback_query, t("help.not_yours"), None)
+        return
     try:
         result = await entry["on_yes"](update)
     except Exception as e:

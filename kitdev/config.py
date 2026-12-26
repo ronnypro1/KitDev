@@ -2,9 +2,19 @@
 
 import os
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
-load_dotenv(override=True)
+_env_file = find_dotenv()
+if _env_file and os.name == "posix":
+    try:
+        # Only alter a regular file owned by this process; respect read-only deployments.
+        info = os.stat(_env_file, follow_symlinks=False)
+        import stat
+        if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid():
+            os.chmod(_env_file, 0o600)
+    except OSError:
+        pass
+load_dotenv(_env_file or None, override=True)
 
 
 def _get(name):

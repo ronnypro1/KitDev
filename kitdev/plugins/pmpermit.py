@@ -286,7 +286,7 @@ async def _disapprove_all(client, message):
         _last.clear()
         return t("pmp.all_done", count=removed)
 
-    if "-y" in message.command[1:]:  # sin preguntar
+    if "-y" in message.command[1:] and not getattr(message, "sudo_level", None):  # solo el dueño puede omitir
         await message.edit_text(await run(None))
         return
     asked = await inline.ask_confirm(

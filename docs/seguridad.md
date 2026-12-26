@@ -55,3 +55,7 @@ Si encuentras un fallo de seguridad en KitDev:
 ---
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
+
+## Permisos delegados y secretos
+
+Los permisos SUDO se comprueban también al confirmar acciones. El propietario conserva el control exclusivo de credenciales, copias, restauración, modo dev, migración, instalación de addons y ajustes de privacidad. El asistente separa los pasos pendientes por usuario. Los logs y reportes ocultan tokens, sesiones, claves configuradas y URI de base de datos. Los archivos de estado se escriben de forma atómica con permisos privados; las migraciones conservan el archivo .env con permisos 0600 en sistemas POSIX.

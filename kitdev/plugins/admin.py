@@ -635,8 +635,8 @@ async def purgeuser(client, message):
     if not await _in_supergroup(message):
         return
     args = [a for a in message.command[1:] if a.lower() != "all"]  # "all" es opcional
-    skip_confirm = "-y" in args  # con -y se borra sin preguntar
-    if skip_confirm:
+    skip_confirm = "-y" in args and not getattr(message, "sudo_level", None)  # con -y se borra sin preguntar
+    if "-y" in args:
         args.remove("-y")
     user, _ = await _resolve(client, message, args)
     if user is None:

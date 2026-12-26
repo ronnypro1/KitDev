@@ -7,9 +7,9 @@ Dan a otras personas acceso a tu userbot y a tu [bot asistente](asistente.md) si
 | Nivel | Qué puede hacer |
 | --- | --- |
 | **sudo** | Solo los comandos que tú elijas, los mismos para todos o distintos para cada persona (por defecto, consultas y moderación de grupos) |
-| **fullsudo** | **Todos** los comandos (addons incluidos), los ajustes del asistente y sus botones. Es peligroso |
+| **fullsudo** | Comandos operativos (addons incluidos) y ajustes permitidos del asistente. Es peligroso |
 
-> ⚠️ Un comando de sudo **se ejecuta con tu cuenta**, así que lleva tus permisos de admin en cada grupo donde seas admin. Un fullsudo puede hacer casi todo lo que haces tú, incluido `.install` (ejecutar código en tu cuenta), `.backup`, `.restore` o `.restart`. Dáselo solo a quien confíes del todo.
+> ⚠️ Un comando de sudo **se ejecuta con tu cuenta**, así que lleva tus permisos de admin en cada grupo donde seas admin. Un fullsudo puede hacer casi todo lo que haces tú, incluido `.restart`, pero no acceder a copias, modo dev, instalación de código ni base de datos. Dáselo solo a quien confíes del todo.
 
 ## Comandos
 
@@ -32,10 +32,10 @@ Todo lo que hacen los comandos también se puede hacer desde el asistente: **`/s
 
 - **Tocar a una persona** abre su ficha, con **⬆️ Pasar a fullsudo**, **⬇️ Pasar a sudo** o **🗑 Quitar**.
 - **🛠 Comandos de sudo** abre la lista **general**, la que usan todos los sudo que no tengan lista propia: toca un plugin y, dentro, un comando para **darlo** (✅ verde) o **quitarlo** (▫️).
-- **Tocar a una persona → 🛠 Comandos de esta persona** abre su lista **propia**: al cambiar un comando, esa persona parte de la general de ese momento y deja de seguir sus cambios; **↩️ Usar la lista general** la devuelve. Si la quitas con `.delsudo`, su lista propia se borra. Los delicados (`install`, `uninstall`, `backup`, `restore`, `restart` y los del modo dev) piden confirmación al darlos. **↩️ Restablecer** vuelve a la lista por defecto. Un fullsudo siempre puede usarlos todos, y `addsudo`, `delsudo`, `fullsudo` y `migrate` nunca se pueden dar.
+- **Tocar a una persona → 🛠 Comandos de esta persona** abre su lista **propia**: al cambiar un comando, esa persona parte de la general de ese momento y deja de seguir sus cambios; **↩️ Usar la lista general** la devuelve. Si la quitas con `.delsudo`, su lista propia se borra. Los delicados (reinicio, baneo global, purga de usuario, quitar todas las aprobaciones y promoción completa) piden confirmación al darlos. **↩️ Restablecer** vuelve a la lista por defecto. Un fullsudo puede usar los comandos operativos. Los comandos exclusivos del dueño nunca se pueden dar.
 - **➕ Sudo** y **➕ Fullsudo** te piden el `@usuario` o el ID de la persona, o que le **reenvíes un mensaje suyo** (si tiene oculto el reenvío, no sirve).
-- **Dar fullsudo desde el panel siempre pide confirmación**, con botones verde (**Sí, dar fullsudo**) y rojo (**Cancelar**), tanto con ➕ Fullsudo como con ⬆️. Los comandos, en cambio, lo dan en el acto: `.fullsudo` no pregunta.
-- **Solo el dueño** ve el botón 🔑 Sudo y puede usar esta sección: un fullsudo entra a los demás ajustes, pero no a esta.
+- **Dar fullsudo desde el panel siempre pide confirmación**, con botones verde (**Sí, dar fullsudo**) y rojo (**Cancelar**), tanto con ➕ Fullsudo como con ⬆️. El comando `.fullsudo` también pide confirmación; sin asistente no concede acceso.
+- **Solo el dueño** ve el botón 🔑 Sudo y puede usar esta sección: un fullsudo entra a los ajustes operativos permitidos.
 - Si Telegram no admite el mensaje rico, el panel sale con texto normal y los mismos botones de color.
 
 Los comandos y el panel usan la misma lista, así que se pueden combinar.
@@ -62,9 +62,9 @@ Las listas que elijas se guardan en los ajustes (`sudo_commands` y `sudo_user_co
 
 Si activaste el [modo administrador del bot](administracion.md#modo-administrador-del-bot-asistente), un **sudo** puede usar con `/` los comandos de moderación de la lista (`/ban`, `/mute`, `/warn`, `/pin`, `/del`…) en los grupos donde el bot sea admin, **con los permisos del bot** y sin necesidad de ser admin él mismo. Los que no están en la lista (`/purge`, `/promote`…) se siguen regiendo por la opción **👥 Admins del grupo**.
 
-Un **fullsudo** puede usar todos los comandos del bot y entrar al asistente: `/start`, menú, ajustes, broadcast y todos sus botones, incluidas las confirmaciones permitidas y los botones de PM Permit y stickers. Las confirmaciones que tú ves como mensaje efímero, a un fullsudo se le muestran como mensaje normal del bot.
+Un **fullsudo** puede usar los comandos operativos del bot y entrar al asistente: `/start`, menú, ajustes, broadcast y todos sus botones, incluidas las confirmaciones permitidas y los botones de PM Permit y stickers. Las confirmaciones que tú ves como mensaje efímero, a un fullsudo se le muestran como mensaje normal del bot.
 
-Lo que **no** se abre a fullsudo: el botón de actualización de versiones, el panel de sudo, el reenvío de mensajes del PM Bot y su respuesta (siguen siendo solo tuyos) y los mensajes secretos de otras personas.
+Lo que **no** se abre a fullsudo: gestión de addons, instalación/desinstalación, copias/restauración, modo dev y sus comandos de datos, migración, ajustes de privacidad y reenvío, administración del bot asistente, prefijo y autoborrado; además, el botón de actualización de versiones, el panel de sudo, el reenvío de mensajes del PM Bot y su respuesta (siguen siendo solo tuyos) y los mensajes secretos de otras personas.
 
 ## Cosas a tener en cuenta
 
@@ -75,3 +75,7 @@ Lo que **no** se abre a fullsudo: el botón de actualización de versiones, el p
 ---
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
+
+### Confirmaciones y auditoría
+
+Las confirmaciones caducan, solo las puede usar quien inició la acción y no se pueden reutilizar. Si se revoca el permiso antes de confirmar, la acción se bloquea. Los sudos no pueden omitir las confirmaciones de baneo global, purga de usuario o retirada masiva de aprobaciones con `-y`. Los logs de consola registran ID, comando y resultado de autorización, sin argumentos ni credenciales. El modo dev y sus comandos de datos se utilizan exclusivamente en Mensajes guardados.

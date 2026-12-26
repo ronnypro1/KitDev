@@ -41,11 +41,11 @@ DEFAULT_ALLOWED = frozenset(
 )  # fmt: skip
 
 # Comandos que ni un fullsudo puede usar: así uno comprometido no crea más sudos ni te quita de en medio.
-OWNER_ONLY = frozenset({"addsudo", "delsudo", "fullsudo", "migrate", "install", "uninstall", "addons"})  # migrate cambia tu base y tu .env
+OWNER_ONLY = frozenset({"addsudo", "delsudo", "fullsudo", "migrate", "install", "uninstall", "addons", "backup", "restore", "dev", "setdb", "getdb", "deldb", "listdb"})  # migrate cambia tu base y tu .env
 
 # Comandos delicados: ejecutan código, tocan tus datos o reinician el userbot. Darlos a los sudo pide confirmación.
 RISKY = frozenset(
-    {"install", "uninstall", "backup", "restore", "restart", "dev", "setdb", "getdb", "deldb", "listdb"}
+    {"restart", "gban", "gbansync", "purgeuser", "alldisapprove", "alldesaprobar", "fullpromote"}
 )  # fmt: skip
 
 # Enviar un snip con `$nombre` no es un comando con prefijo, pero se da o se quita como uno más (plugin snips).
@@ -161,6 +161,13 @@ def allowed(user_level, name, user_id=None):
     return user_level == FULL or name in allowed_commands(user_id)
 
 
+def may_execute(user_id, name):
+    current = level(user_id)
+    func = decorators.FUNCS.get(name)
+    return bool(func and allowed(current, name, user_id) and
+                (current == FULL or getattr(func, "__module__", "").startswith("kitdev.plugins.")))
+
+
 async def add(user_id, user_level, name=None, username=None):
     """Guarda o cambia el nivel. Devuelve el nivel anterior (o None si es nueva)."""
     old = _rows.get(user_id)
@@ -176,6 +183,7 @@ async def add(user_id, user_level, name=None, username=None):
         "sudo", {"user_id": row[0], "level": row[1], "name": row[2], "username": row[3], "added_at": row[4]}
     )
     _rows[user_id] = row
+    log.info("sudo audit: grant target=%s previous=%s level=%s", user_id, previous, user_level)
     return previous
 
 
@@ -184,6 +192,7 @@ async def remove(user_id):
     removed = await store.delete("sudo", {"user_id": user_id})
     _rows.pop(user_id, None)
     reset_commands(user_id)  # su lista propia se va con él: si vuelve a entrar, parte de la general
+    log.info("sudo audit: revoke target=%s removed=%s", user_id, bool(removed))
     return removed > 0
 
 
@@ -373,6 +382,7 @@ async def on_message(client, message):
     """Ejecuta el comando de un sudo con tu cuenta. Corre antes que PM Permit, AFK y el resto."""
     if await _send_snip(client, message):
         message.stop_propagation()
+        return
     match = re.match(rf"{re.escape(SUDO_PREFIX)}(\w+)", message.text or message.caption or "")
     if not match:
         return
@@ -382,11 +392,13 @@ async def on_message(client, message):
         return  # no es un comando tuyo: que siga el flujo normal
     user_level = level(message.from_user.id)
     # Un sudo normal solo ejecuta plugins incluidos: un addon con el nombre de un comando permitido no cuenta
-    from_plugin = getattr(func, "__module__", "").startswith("kitdev.plugins.")
-    if not allowed(user_level, name, message.from_user.id) or (user_level != FULL and not from_plugin):
+    if not may_execute(message.from_user.id, name):
+        log.warning("sudo audit: denied actor=%s command=%s chat=%s", message.from_user.id, name, message.chat.id)
         await _deny(message, name)
         message.stop_propagation()
+        return
     if not await cmdfilter.command(name, prefixes=SUDO_PREFIX)(client, message):
         return  # p. ej. ".ban@otrobot": no es para este userbot
+    log.info("sudo audit: dispatch actor=%s level=%s command=%s chat=%s", message.from_user.id, user_level, name, message.chat.id)
     await autodelete.entry(func)(client, SudoMessage(message, user_level))  # la función ya trae su propio manejo de errores
     message.stop_propagation()

@@ -9,6 +9,7 @@ solo se guarda en memoria hasta que confirmas o pasan 5 minutos.
 """
 
 import logging
+import secrets
 import time
 
 from pyrogram.types import InlineKeyboardMarkup
@@ -69,15 +70,15 @@ def checking_screen():
     return _screen(t("migrate.checking"), [])
 
 
-def confirm_screen(plan):
+def confirm_screen(plan, nonce):
     return _screen(
         dbmigrate.confirm_text(plan),
-        [[_btn(t("migrate.yes_btn"), "set:db:go", GREEN), _btn(t("migrate.no_btn"), "set:db", RED)]],
+        [[_btn(t("migrate.yes_btn"), f"set:db:go:{nonce}", GREEN), _btn(t("migrate.no_btn"), "set:db", RED)]],
     )
 
 
-def full_screen(error):
-    return _screen(t("dbp.err_full", found=error.fmt["found"]), [[_btn(t("dbp.merge_btn"), "set:db:merge", RED), _btn(t("cancel"), "set:db")]])
+def full_screen(error, nonce):
+    return _screen(t("dbp.err_full", found=error.fmt["found"]), [[_btn(t("dbp.merge_btn"), f"set:db:merge:{nonce}", RED), _btn(t("cancel"), "set:db")]])
 
 
 def error_screen(error):
@@ -98,12 +99,14 @@ async def _prepare(spec, force=False):
         plan = await dbmigrate.prepare(spec, force)
     except dbmigrate.MigrateError as e:
         if e.code == "full":
-            _pending.update(plan=None, spec=spec, at=time.time())
-            return full_screen(e)
+            nonce = secrets.token_hex(8)
+            _pending.update(plan=None, spec=spec, at=time.time(), nonce=nonce)
+            return full_screen(e, nonce)
         _forget()
         return error_screen(e)
-    _pending.update(plan=plan, spec=None, at=time.time())
-    return confirm_screen(plan)
+    nonce = secrets.token_hex(8)
+    _pending.update(plan=plan, spec=None, at=time.time(), nonce=nonce)
+    return confirm_screen(plan, nonce)
 
 
 async def _answer(message, screen):
@@ -154,7 +157,7 @@ async def handle(callback_query, args, *, edit, wait_for, userbot):
         return None
     if action == "merge":
         spec = _pending.get("spec")
-        if not spec or not _fresh():
+        if not spec or not _fresh() or arg != _pending.get("nonce"):
             _forget()
             await show(callback_query, main_screen(), edit)
             return t("dbp.expired")
@@ -163,7 +166,7 @@ async def handle(callback_query, args, *, edit, wait_for, userbot):
         return None
     if action == "go":
         plan = _pending.get("plan")
-        if plan is None or not _fresh():
+        if plan is None or not _fresh() or arg != _pending.get("nonce"):
             _forget()
             await show(callback_query, main_screen(), edit)
             return t("dbp.expired")

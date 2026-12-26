@@ -4,6 +4,7 @@ import asyncio
 import html
 import logging
 import re
+import secrets
 import tempfile
 import time
 import urllib.error
@@ -16,6 +17,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.core import cmdprefix
+from kitdev.core.access import ActorFlows, own_private
 from kitdev.core import (
     adminbot,
     afk,
@@ -44,6 +46,9 @@ from kitdev.core.logs import get_log_chat, send_log
 from collections import deque
 
 log = logging.getLogger("kitdev")
+
+_flows = ActorFlows()
+_OWNER_SECTIONS = frozenset({"sudo", "db", "autodel", "prefix", "bk", "pm", "pmp", "btns", "fmt", "spam", "texts", "admin"})
 
 WAIT_SECONDS = 300
 ALERT_LIMIT = 190  # Telegram corta los avisos a 200 caracteres
@@ -103,10 +108,7 @@ _ctx = {
     "owner_id": None,
     "username": None,
     "owner_name": None,
-    "mode": None,  # avatar, broadcast, welcome_text, welcome_media, alive_text, alive_media, timezone
-    "until": 0,
     "started": 0,
-    "bc_msg": None,
     "running": False,
     "task": None,
     "acks": {},
@@ -187,6 +189,9 @@ def _settings_menu(user=None):
             [_btn(t("settings.prefix"), "set:prefix"), _btn(t("settings.autodel"), "set:autodel"), _btn(t("settings.sudo"), "set:sudo")]
         )
         rows.append([_btn(t("settings.db"), "set:db")])
+    if user is not None and not _is_owner(user):
+        rows = [[button for button in row if button.callback_data.split(":")[1] not in _OWNER_SECTIONS] for row in rows]
+        rows = [row for row in rows if row]
     rows.append([_btn(t("back"), "menu:home")])
     return InlineKeyboardMarkup(rows)
 
@@ -367,15 +372,16 @@ def _is_admin(user):
 
 
 def _mode():
-    return _ctx["mode"] if time.time() < _ctx["until"] else None
+    return _flows.current().get("mode")
 
 
 def _wait_for(mode):
-    _ctx.update(mode=mode, until=time.time() + WAIT_SECONDS, bc_msg=None)
+    _flows.reset()
+    _flows.current().update(mode=mode, until=time.time() + WAIT_SECONDS)
 
 
 def _reset_wait():
-    _ctx.update(mode=None, until=0, bc_msg=None)
+    _flows.reset()
 
 
 def _uptime():
@@ -650,6 +656,7 @@ async def _send_welcome(message, user):
 
 
 @safe("asistente /start", reply=None)
+@_flows.bound
 async def _on_start(client, message):
     if not _is_admin(message.from_user):
         user = message.from_user
@@ -666,8 +673,9 @@ async def _on_start(client, message):
 
 
 @safe("menú del asistente", reply="alert")
+@_flows.bound
 async def _on_menu(client, callback_query):
-    if not _is_admin(callback_query.from_user):
+    if not own_private(callback_query) or not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     action = callback_query.data.split(":", 1)[1]
@@ -700,8 +708,9 @@ async def _on_menu(client, callback_query):
         await callback_query.answer(t("coming_soon"))
 
 @safe("idioma del asistente", reply="alert")
+@_flows.bound
 async def _on_lang(client, callback_query):
-    if not _is_admin(callback_query.from_user):
+    if not own_private(callback_query) or not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     code = callback_query.data.split(":", 1)[1]
@@ -737,8 +746,9 @@ def _tz_menu():
 
 
 @safe("zona horaria del asistente", reply="alert")
+@_flows.bound
 async def _on_tz(client, callback_query):
-    if not _is_admin(callback_query.from_user):
+    if not own_private(callback_query) or not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     parts = callback_query.data.split(":", 2)[1:]
@@ -1642,12 +1652,16 @@ async def _texts(callback_query, action):
 
 
 @safe("ajustes del asistente", reply="alert")
+@_flows.bound
 async def _on_settings(client, callback_query):
-    if not _is_admin(callback_query.from_user):
+    if not own_private(callback_query) or not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     parts = callback_query.data.split(":")[1:]
     section = parts[0]
+    if section in _OWNER_SECTIONS and not _is_owner(callback_query.from_user):
+        await callback_query.answer(t("security.owner_only"), show_alert=True)
+        return
     action = parts[1] if len(parts) > 1 else None
     _reset_wait()  # moverse por los menús cancela cualquier espera pendiente
     toast = None
@@ -1741,8 +1755,9 @@ async def _save_media(message, mode):
 
 
 @safe("cambio de foto", reply="alert")
+@_flows.bound
 async def _on_avatar(client, callback_query):
-    if not _is_admin(callback_query.from_user):
+    if not own_private(callback_query) or not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     action = callback_query.data.split(":", 1)[1]
@@ -1793,11 +1808,13 @@ async def _ask_broadcast(callback_query):
 
 
 async def _confirm_broadcast(message):
-    _ctx.update(mode=None, until=0, bc_msg=message.id)
+    nonce = secrets.token_hex(8)
+    _flows.reset()
+    _flows.current().update(bc_msg=message.id, nonce=nonce, until=time.time() + WAIT_SECONDS)
     await _reply(
         message,
         t("bc.confirm", total=await users.count()),
-        InlineKeyboardMarkup([[_btn(t("bc.send_btn"), "bc:go"), _btn(t("cancel"), "bc:cancel")]]),
+        InlineKeyboardMarkup([[_btn(t("bc.send_btn"), f"bc:go:{nonce}"), _btn(t("cancel"), "bc:cancel")]]),
     )
 
 
@@ -1826,6 +1843,7 @@ async def _run_broadcast(bot, status, message_id):
         text = t("bc.failed")
     finally:
         _ctx["running"] = False
+        _ctx["broadcast_actor"] = None
     try:
         await _edit_message(status, text, _menu())
     except Exception as e:
@@ -1833,23 +1851,33 @@ async def _run_broadcast(bot, status, message_id):
 
 
 @safe("broadcast", reply="alert")
+@_flows.bound
 async def _on_broadcast(client, callback_query):
-    if not _is_admin(callback_query.from_user):
+    if not own_private(callback_query) or not _is_admin(callback_query.from_user):
         await callback_query.answer(t("private"), show_alert=True)
         return
     action = callback_query.data.split(":", 1)[1]
-    if action == "go":
-        message_id = _ctx["bc_msg"]
-        if _ctx["running"] or not message_id:
+    if action.startswith("go:"):
+        pending = _flows.current()
+        message_id = pending.get("bc_msg")
+        if _ctx["running"] or not message_id or action[3:] != pending.get("nonce"):
             await callback_query.answer(t("bc.no_pending"), show_alert=True)
             return
-        _ctx.update(bc_msg=None, running=True)
-        await _edit(callback_query, t("bc.sending"), _stop())
-        _ctx["task"] = asyncio.create_task(
-            _run_broadcast(client, callback_query.message, message_id)
-        )
+        _flows.reset()
+        _ctx.update(running=True, broadcast_actor=callback_query.from_user.id)
+        try:
+            await _edit(callback_query, t("bc.sending"), _stop())
+            _ctx["task"] = asyncio.create_task(
+                _run_broadcast(client, callback_query.message, message_id)
+            )
+        except BaseException:
+            _ctx.update(running=False, broadcast_actor=None)
+            raise
         await callback_query.answer()
     elif action == "stop":
+        if not _is_owner(callback_query.from_user) and callback_query.from_user.id != _ctx.get("broadcast_actor"):
+            await callback_query.answer(t("private"), show_alert=True)
+            return
         broadcast.request_stop()
         await callback_query.answer(t("bc.stopping"))
     else:
@@ -1862,8 +1890,11 @@ async def _on_broadcast(client, callback_query):
 
 
 @safe("mensaje privado", reply="reply")
+@_flows.bound
 async def _on_private(client, message):
     """Mensajes del dueño en el chat del bot, según lo que esté esperando."""
+    if not own_private(message) or not _is_admin(message.from_user):
+        return
     mode = _mode()
     if mode == "broadcast":
         await _confirm_broadcast(message)
@@ -2027,6 +2058,8 @@ async def _on_pm_reply(client, message):
 @safe("desbloquear usuario", reply="reply")
 async def _on_unban(client, message):
     """/unban ID: el dueño desbloquea a un usuario, en el chat del bot o en el grupo de logs."""
+    if not _is_owner(message.from_user):
+        return
     parts = (message.text or "").split()
     if len(parts) < 2 or not parts[1].isdigit():
         await message.reply_text(t("unban.usage"))
@@ -2039,15 +2072,13 @@ async def _on_unban(client, message):
     await message.reply_text(t("unban.done", id=user_id))
 
 def register(bot, userbot, owner_id, username):
+    _flows.entries.clear()
     _ctx.update(
         userbot=userbot,
         owner_id=owner_id,
         username=username,
         owner_name=None,
-        mode=None,
-        until=0,
         started=time.time(),
-        bc_msg=None,
         running=False,
     )
     owner = filters.create(lambda _, __, m: _is_admin(m.from_user))
