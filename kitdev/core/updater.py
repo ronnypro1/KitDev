@@ -196,7 +196,9 @@ async def restart_process(client, reason="actualizar"):
     """Detiene el userbot y vuelve a lanzar el proceso completo (como .restart)."""
     log.info("Reiniciando tras %s", reason)
     await client.stop(block=False)
-    os.execv(sys.executable, [sys.executable, "-m", "kitdev"])
+    from kitdev.core.runtime_lock import restart_image
+
+    restart_image()
 
 
 async def _restart_soon(client):

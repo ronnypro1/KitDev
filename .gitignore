@@ -4,3 +4,4 @@ __pycache__/
 venv/
 data/
 unknown_errors.txt
+/.kitdev-runtime.lock

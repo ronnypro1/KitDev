@@ -1,5 +1,7 @@
 # kitdev/__main__.py
 
+import sys
+
 from pyrogram.errors import RPCError
 
 from kitdev.core import banner
@@ -40,7 +42,7 @@ def load_plugins():
         log.warning("No se cargó %s: %s", label, reason)
 
 
-def main():
+def _main():
     setup_logging()
     from kitdev.core.backup import apply_pending
 
@@ -67,6 +69,17 @@ def main():
         raise SystemExit(1)
     finally:
         banner.startup_abort()
+
+
+def main():
+    from kitdev.core.runtime_lock import BUSY_EXIT, RuntimeLockError, instance_lock
+
+    try:
+        with instance_lock():
+            _main()
+    except RuntimeLockError as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(BUSY_EXIT) from None
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ La animación se prepara mientras se sincronizan los addons y se comprueba la fi
 Al arrancar, KitDev consulta Git en segundo plano sin retrasar el envío del despliegue ni de la tabla. Si existe una versión nueva con firma oficial Ed25519 válida, el mensaje lleva debajo el botón **Actualización disponible**; si la consulta tarda, se añade después al mensaje ya enviado. Si no hay cambios, no sale ningún botón. La firma del mantenedor se comprueba automáticamente; el propietario de la instalación solo decide si quiere actualizar. Nunca se le solicita firmar ni confirmar el SHA en el instalador.
 
 1. Toca el botón: el asistente envía una **imagen estilo Carbon** con los commits nuevos (hash, mensaje, autor y hace cuánto) y el botón **Actualizar ahora**.
-2. Toca **Actualizar ahora**: se verifica de nuevo la firma del commit exacto que viste, se aplica por fast-forward y el userbot se **reinicia por completo**. Si cambió el destino desde la revisión, vuelve a abrir el aviso. Al volver a arrancar, envía de nuevo el mensaje de despliegue.
+2. Toca **Actualizar ahora**: se verifica de nuevo la firma del commit exacto que viste, se aplica por fast-forward y el userbot se **reinicia por completo**. Si cambió el destino desde la revisión, vuelve a abrir el aviso. Al volver a arrancar, envía de nuevo el mensaje de despliegue. En Linux con PM2 gestionado por el instalador, el reinicio vuelve a pasar por el lanzador verificado.
 
 Solo el propietario puede usar los botones, ni siquiera un fullsudo. El despliegue indica si se pudo comprobar la firma de la versión local. La imagen muestra hasta 12 commits; si hay más, lo resume en una línea.
 

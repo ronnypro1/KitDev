@@ -4,7 +4,7 @@
 # Uso (un solo comando):
 #   curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && bash install-linux
 #
-# Al terminar queda el comando corto «kitdev»: kitdev (menú) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev branch · kitdev help
+# Al terminar queda el comando corto «kitdev»: kitdev (menú) · kitdev start · kitdev bg · kitdev pm2 · kitdev stop · kitdev update · kitdev branch · kitdev help
 #
 # Variables opcionales (se pueden poner antes de `bash`):
 #   KITDEV_DIR     carpeta de instalación          (por defecto ~/KitDev)
@@ -17,11 +17,23 @@
 #
 # Solo para pruebas: KITDEV_OS (linux, termux, macos), KITDEV_PM (apt, dnf, pacman, zypper, none), KITDEV_NO_PATH_EDIT.
 
+# The independent managed launcher receives a canonical installation path as an
+# argument, not credentials or a mutable checkout script.
+if [ "${1:-}" = pm2-run ]; then
+  [ "$#" -eq 2 ] && [[ "$2" = /* ]] || exit 78
+  export KITDEV_DIR="$2" KITDEV_PLAIN=1
+  unset KITDEV_TOKEN
+  umask 077
+fi
+
 REPO="${KITDEV_REPO:-https://github.com/ronnypro1/KitDev.git}"
 BRANCH="${KITDEV_BRANCH:-main}"
 DIR="${KITDEV_DIR:-$HOME/KitDev}"
 TOKEN="${KITDEV_TOKEN:-}"
 LOG="${TMPDIR:-/tmp}/kitdev-install.log"
+if [ "${1:-}" = pm2-run ]; then
+  LOG="$(dirname "$(readlink -f "$0")")/verification.log"
+fi
 ENV_FILE="$DIR/.env"
 SESSION_TMP=""
 BIN_DIR="${KITDEV_BIN:-$HOME/.local/bin}"
@@ -193,7 +205,7 @@ mm_2|Generar la sesión (SESSION_STRING)|Generate the session (SESSION_STRING)|G
 mm_3|Configurar el .env (API, sesión, prefijo, addons)|Configure the .env (API, session, prefix, addons)|Configurar o .env (API, sessão, prefixo, addons)
 mm_4|Actualizar KitDev|Update KitDev|Atualizar o KitDev
 mm_5|Iniciar KitDev|Start KitDev|Iniciar o KitDev
-mm_6|Dejarlo en segundo plano (tmux)|Leave it in the background (tmux)|Deixá-lo em segundo plano (tmux)
+mm_6|Ejecutar en segundo plano (tmux / PM2)|Run in the background (tmux / PM2)|Executar em segundo plano (tmux / PM2)
 mm_7|Editar el .env a mano (nano)|Edit the .env by hand (nano)|Editar o .env à mão (nano)
 mm_8|Instalar la API de citas local (addon quote)|Install the local quote API (quote addon)|Instalar a API de citações local (addon quote)
 quote_missing|No encuentro install-quote-api.sh en tu KitDev. Actualiza KitDev (opción 4) y vuelve a intentarlo.|I can't find install-quote-api.sh in your KitDev. Update KitDev (option 4) and try again.|Não encontro o install-quote-api.sh no seu KitDev. Atualize o KitDev (opção 4) e tente de novo.
@@ -240,7 +252,7 @@ path_missing|{1} no está en tu PATH, así que «kitdev» todavía no se encuent
 path_ask|¿Añadirlo a {1}?|Add it to {1}?|Adicioná-lo a {1}?
 path_added|Añadido a {1}. Abre una terminal nueva o ejecuta: source {1}|Added to {1}. Open a new terminal or run: source {1}|Adicionado a {1}. Abra um terminal novo ou execute: source {1}
 path_manual|Añade esta línea a tu shell para usar «kitdev»: {1}|Add this line to your shell to use «kitdev»: {1}|Adicione esta linha ao seu shell para usar o «kitdev»: {1}
-short_hint|  Desde ahora escribe: kitdev (menú) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev branch · kitdev help|  From now on type: kitdev (menu) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev branch · kitdev help|  A partir de agora digite: kitdev (menu) · kitdev start · kitdev bg · kitdev stop · kitdev update · kitdev branch · kitdev help
+short_hint|  Desde ahora escribe: kitdev (menú) · kitdev start · kitdev bg · kitdev pm2 · kitdev update · kitdev help|  From now on type: kitdev (menu) · kitdev start · kitdev bg · kitdev pm2 · kitdev update · kitdev help|  A partir de agora digite: kitdev (menu) · kitdev start · kitdev bg · kitdev pm2 · kitdev update · kitdev help
 mm_9|Detener KitDev (segundo plano)|Stop KitDev (background)|Parar o KitDev (segundo plano)
 stop_ok|KitDev detenido.|KitDev stopped.|KitDev parado.
 stop_none|No hay ninguna sesión «kitdev» en segundo plano.|There is no «kitdev» session in the background.|Não há nenhuma sessão «kitdev» em segundo plano.
@@ -267,6 +279,35 @@ help_quote|  quote          instala la API de citas local (addon quote)|  quote 
 help_lang|  lang           cambia el idioma del instalador|  lang           changes the installer's language|  lang           muda o idioma do instalador
 ffmpeg_broken|ffmpeg está instalado pero no funciona (KitDev usará el GIF de la consola y no podrá convertir videos). Suele arreglarse actualizando el sistema: {1}|ffmpeg is installed but doesn't work (KitDev will use the console GIF and can't convert videos). It is usually fixed by updating the system: {1}|O ffmpeg está instalado mas não funciona (o KitDev usará o GIF do console e não poderá converter vídeos). Costuma se resolver atualizando o sistema: {1}
 ffmpeg_fix_generic|actualiza o reinstala ffmpeg|update or reinstall ffmpeg|atualize ou reinstale o ffmpeg
+bg_title|Ejecución en segundo plano|Background execution|Execução em segundo plano
+bg_tmux|tmux — terminal persistente|tmux — persistent terminal|tmux — terminal persistente
+pm2_title|PM2 — supervisor para servidores|PM2 — server process supervisor|PM2 — supervisor para servidores
+pm2_start_label|Iniciar KitDev con PM2|Start KitDev with PM2|Iniciar KitDev com PM2
+pm2_restart_label|Reiniciar KitDev con PM2|Restart KitDev with PM2|Reiniciar KitDev com PM2
+pm2_stop_label|Detener KitDev con PM2|Stop KitDev with PM2|Parar KitDev com PM2
+pm2_status_label|Consultar estado de PM2|View PM2 status|Consultar estado do PM2
+pm2_logs_label|Ver logs en tiempo real|View live logs|Ver logs em tempo real
+pm2_startup_label|Configurar arranque automático|Configure startup on boot|Configurar início automático
+pm2_missing|PM2 o Node.js no está disponible. Elige iniciar con PM2 para instalarlo de forma opcional.|PM2 or Node.js is unavailable. Choose Start with PM2 for optional installation.|PM2 ou Node.js indisponível. Escolha iniciar com PM2 para instalação opcional.
+pm2_install_ask|¿Instalar Node.js si falta y PM2 para tu usuario? No se usa sudo para npm ni para ejecutar KitDev.|Install Node.js if needed and PM2 for your user? No sudo for npm or running KitDev.|Instalar Node.js se faltar e PM2 para seu usuário? Sem sudo para npm ou executar KitDev.
+pm2_node_missing|Instala Node.js y npm con el gestor de tu sistema y vuelve a intentarlo.|Install Node.js and npm with your system package manager and try again.|Instale Node.js e npm com o gerenciador do sistema e tente novamente.
+pm2_node_install|Instalando Node.js y npm|Installing Node.js and npm|Instalando Node.js e npm
+pm2_installing|Instalando PM2 para tu usuario|Installing PM2 for your user|Instalando PM2 para seu usuário
+pm2_foreign|Existe un proceso PM2 llamado kitdev que no pertenece a este lanzador. Revísalo con pm2 describe kitdev. Si es tu instalación anterior, detén y elimina solamente esa entrada antes de adoptarlo. No se modificó nada.|A PM2 process named kitdev does not belong to this launcher. Inspect it with pm2 describe kitdev. If it is your old installation, stop and delete only that entry before adopting it. Nothing was changed.|Existe um processo PM2 chamado kitdev que não pertence a este lançador. Confira com pm2 describe kitdev. Se for sua instalação anterior, pare e exclua somente essa entrada antes de adotá-lo. Nada foi alterado.
+pm2_unknown|No se pudo comprobar el estado de PM2. Revisa pm2 status antes de continuar.|Could not check PM2 status. Inspect pm2 status before continuing.|Não foi possível consultar o PM2. Confira pm2 status antes de continuar.
+pm2_running|KitDev está supervisado por PM2. Deténlo con kitdev pm2 stop antes de continuar.|KitDev is supervised by PM2. Stop it with kitdev pm2 stop before continuing.|KitDev está sob supervisão do PM2. Pare com kitdev pm2 stop antes de continuar.
+pm2_already|KitDev ya tiene un proceso activo en PM2. Usa Reiniciar o Ver logs.|KitDev already has an active PM2 process. Use Restart or View logs.|KitDev já tem um processo ativo no PM2. Use Reiniciar ou Ver logs.
+pm2_not_managed|No hay un proceso KitDev gestionado por este instalador en PM2.|There is no KitDev process managed by this installer in PM2.|Não há processo KitDev gerenciado por este instalador no PM2.
+pm2_old_release|Esta versión firmada de KitDev no admite el lanzador de PM2. Actualiza primero.|This signed KitDev release does not support the PM2 launcher. Update first.|Esta versão assinada de KitDev não admite o lançador PM2. Atualize primeiro.
+pm2_requested|PM2 aceptó la solicitud. Consulta los logs para confirmar el despliegue.|PM2 accepted the request. Check logs to confirm deployment.|O PM2 aceitou a solicitação. Consulte os logs para confirmar a implantação.
+pm2_status_value|Estado PM2: {1}|PM2 status: {1}|Estado do PM2: {1}
+pm2_logs_hint|Ctrl+C cierra los logs sin detener KitDev.|Ctrl+C closes logs without stopping KitDev.|Ctrl+C fecha os logs sem parar KitDev.
+pm2_start_first|Inicia KitDev con PM2 antes de configurar el arranque automático.|Start KitDev with PM2 before configuring startup.|Inicie KitDev com PM2 antes de configurar o início automático.
+pm2_save_confirm|¿Guardar la lista actual de TODOS los procesos de PM2 y configurar el inicio automático de tu usuario?|Save the current list of ALL PM2 processes and configure startup for your user?|Salvar a lista atual de TODOS os processos PM2 e configurar o início automático do usuário?
+pm2_startup_hint|PM2 puede mostrar un comando específico con sudo. Revísalo y ejecútalo tú para habilitar el servicio de inicio.|PM2 may print a system-specific sudo command. Review and run it yourself to enable the startup service.|O PM2 pode mostrar um comando específico com sudo. Revise e execute você mesmo para ativar o serviço de início.
+runtime_running|KitDev ya está activo en esta instalación. Detén la instancia antes de continuar.|KitDev is already active in this installation. Stop it before continuing.|KitDev já está ativo nesta instalação. Pare a instância antes de continuar.
+runtime_unknown|No se pudo verificar si KitDev está detenido. Revisa los procesos antes de continuar.|Could not verify that KitDev is stopped. Inspect processes before continuing.|Não foi possível verificar se KitDev está parado. Confira os processos antes de continuar.
+help_pm2|  pm2 [start/restart/stop/status/logs/startup] gestiona PM2|  pm2 [start/restart/stop/status/logs/startup] manages PM2|  pm2 [start/restart/stop/status/logs/startup] gerencia PM2
 MSGS
 }
 load_messages
@@ -1210,10 +1251,364 @@ configure_all() {
   configure_extras
 }
 
+# ---------- supervision PM2 (Linux only) ----------
+# Keep the PM2 executable, config and independent trust launcher outside the checkout.
+pm2_paths() {
+  local key
+  PM2_ROOT=$(cd "$DIR" && pwd -P) || return 1
+  key=$(printf '%s' "$PM2_ROOT" | sha256sum) || return 1
+  PM2_DIR=$(readlink -m "$CONF_DIR/pm2/${key%% *}") || return 1
+  case "$PM2_DIR/" in "$PM2_ROOT/"*) return 1 ;; esac
+  PM2_LAUNCHER="$PM2_DIR/launch.sh"
+  PM2_CONFIG="$PM2_DIR/ecosystem.json"
+}
+
+pm2_find() {
+  PM2_BIN=$(command -v pm2 2>/dev/null) ||
+    PM2_BIN="$CONF_DIR/pm2-tools/node_modules/.bin/pm2"
+  [ -x "$PM2_BIN" ] && command -v node >/dev/null 2>&1
+}
+
+# PM2 persists app environments. Do not hand it Telegram sessions, PATs, or other
+# credentials exported in the interactive shell; KitDev reads its private .env.
+pm2_call() {
+  env -i HOME="$HOME" PATH="$PATH" USER="$(id -un)" LOGNAME="$(id -un)" \
+    LANG="${LANG:-C.UTF-8}" TERM="${TERM:-dumb}" SHELL="${SHELL:-/bin/bash}" \
+    XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}" PM2_HOME="${PM2_HOME:-$HOME/.pm2}" \
+    "$PM2_BIN" "$@"
+}
+
+pm2_install_optional() {
+  pm2_find && return 0
+  [ -t 0 ] || { warn "$(m pm2_missing)"; return 1; }
+  confirm "$(m pm2_install_ask)" n || return 1
+  if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+    detect_pm
+    [ -n "$PM" ] || { warn "$(m pm2_node_missing)"; return 1; }
+    require_admin || return 1
+    run "$(m pk_update)" pm_refresh || warn "$(m pk_update_w)"
+    run "$(m pm2_node_install)" pm_install nodejs npm || return 1
+  fi
+  # User-local install, never run npm or PM2 as sudo. Only if the user chose PM2.
+  mkdir -p "$CONF_DIR/pm2-tools" || return 1
+  run "$(m pm2_installing)" env -i HOME="$HOME" PATH="$PATH" USER="$(id -un)" \
+    LANG="${LANG:-C.UTF-8}" npm install --prefix "$CONF_DIR/pm2-tools" --no-audit --no-fund pm2@6 || return 1
+  pm2_find || { warn "$(m pm2_missing)"; return 1; }
+}
+
+# Inspect only the single process named kitdev; never emit the PM2 JSON (it may
+# contain credentials from unrelated applications). Do not start a daemon merely
+# to check status when the PM2 socket does not exist.
+pm2_state() (
+  set -o pipefail
+  pm2_find || { printf 'unavailable\n'; return 0; }
+  pm2_paths || { printf 'unknown\n'; return 0; }
+  if [ ! -S "${PM2_HOME:-$HOME/.pm2}/rpc.sock" ]; then
+    # A stale PID file is not evidence of a safely stopped supervisor.
+    if [ -e "${PM2_HOME:-$HOME/.pm2}/pm2.pid" ]; then
+      printf 'unknown\n'
+    else
+      printf 'absent\n'
+    fi
+    return 0
+  fi
+  local python_bin
+  python_bin=$(command -v python3 || command -v python) || { printf 'unknown\n'; return 0; }
+  local state
+  state=$(pm2_call jlist 2>/dev/null | "$python_bin" -I -c '
+import json, os, sys
+root, launcher = sys.argv[1:]
+items = json.load(sys.stdin)
+if not isinstance(items, list):
+    raise ValueError("Invalid PM2 response")
+matches = [x for x in items if x.get("name") == "kitdev"]
+if not matches:
+    print("absent")
+elif len(matches) != 1:
+    print("foreign")
+else:
+    item = matches[0]
+    env = item.get("pm2_env", {})
+    # A known process requires both the verified launcher path and our checkout.
+    if (env.get("pm_exec_path") != launcher or os.path.realpath(env.get("pm_cwd", "")) != root
+            or env.get("args") != ["pm2-run", root]
+            or not isinstance(item.get("pm_id"), int) or item["pm_id"] < 0):
+        print("foreign-inactive" if env.get("status") in ("stopped", "errored") else "foreign")
+    else:
+        status = env.get("status", "")
+        if status in ("stopped", "errored"):
+            kind = "inactive"
+        else:
+            kind = "active"
+        print(f"{kind}:{item['"'"'pm_id'"'"']}:{status}" if status in ("stopped", "errored", "online", "launching", "stopping", "waiting restart") else "unknown")
+' "$PM2_ROOT" "$PM2_LAUNCHER" 2>/dev/null) || state=unknown
+  printf '%s\n' "${state:-unknown}"
+)
+
+# Returns: 0 running, 1 not running, 2 unable to check safely. Check both the
+# new advisory lock and a legacy direct python -m kitdev process in this checkout.
+runtime_running() {
+  local python_bin
+  [ -d "$DIR/.git" ] || return 1
+  python_bin=$(command -v python3 || command -v python) || return 2
+  "$python_bin" -I - "$DIR" <<'KITDEV_RUNTIME_PROBE'
+import errno, fcntl, os, pathlib, stat, sys
+root = os.path.realpath(sys.argv[1])
+lock = pathlib.Path(root) / ".kitdev-runtime.lock"
+try:
+    fd = os.open(lock, os.O_RDWR | os.O_NOFOLLOW)
+except FileNotFoundError:
+    fd = None
+except OSError:
+    sys.exit(2)
+if fd is not None:
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            sys.exit(2)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        sys.exit(0 if exc.errno in (errno.EACCES, errno.EAGAIN) else 2)
+    finally:
+        os.close(fd)
+try:
+    entries = list(pathlib.Path("/proc").iterdir())
+except OSError:
+    sys.exit(2)
+for proc in entries:
+    if not proc.name.isdigit():
+        continue
+    try:
+        if proc.stat().st_uid != os.getuid() or os.path.realpath(proc / "cwd") != root:
+            continue
+        args = (proc / "cmdline").read_bytes().split(b"\0")
+        if any(a == b"-m" and b == b"kitdev" for a, b in zip(args, args[1:])):
+            sys.exit(0)
+    except OSError:
+        continue
+sys.exit(1)
+KITDEV_RUNTIME_PROBE
+}
+
+guard_runtime_stopped() {
+  runtime_running
+  case $? in
+    1) return 0 ;;
+    0) warn "$(m runtime_running)"; return 1 ;;
+    *) warn "$(m runtime_unknown)"; return 1 ;;
+  esac
+}
+
+guard_stopped() {
+  local state
+  guard_runtime_stopped || return 1
+  if command -v tmux >/dev/null 2>&1 && tmux has-session -t '=kitdev' 2>/dev/null; then
+    warn "$(m branch_running)"
+    return 1
+  fi
+  state=$(pm2_state) || state=unknown
+  case "$state" in
+    active:*) warn "$(m pm2_running)"; return 1 ;;
+    foreign) warn "$(m pm2_foreign)"; return 1 ;;
+    unknown) warn "$(m pm2_unknown)"; return 1 ;;
+  esac
+}
+
+# Called only AFTER the current committed tree passed the user's trusted verifier.
+# Extract the live signed script by SHA (not a potentially edited working file).
+pm2_prepare() (
+  umask 077
+  pm2_paths || return 1
+  local sha branch tmp python_bin bash_bin
+  branch=$(current_branch)
+  sha=$(git --no-replace-objects -C "$DIR" rev-parse --verify HEAD) || return 1
+  release_clean || return 1
+  run "$(m release_check "$sha")" release_verify_local "$branch" "$sha" --recover-missing || return 1
+  release_clean || return 1
+  [ "$(current_branch)" = "$branch" ] && [ "$(git --no-replace-objects -C "$DIR" rev-parse HEAD)" = "$sha" ] || return 1
+  mkdir -p "$PM2_DIR" || return 1
+  chmod 700 "$PM2_DIR" || return 1
+  tmp=$(mktemp "$PM2_DIR/launch.XXXXXXXX") || return 1
+  trap 'rm -f "$tmp"' EXIT
+  git --no-replace-objects -C "$DIR" show "$sha:install-linux.sh" > "$tmp" || return 1
+  # A pre-PM2 signed version cannot be used as the worker launcher.
+  grep -q '^pm2_run_worker() {' "$tmp" || { warn "$(m pm2_old_release)"; return 1; }
+  chmod 700 "$tmp" && mv -f "$tmp" "$PM2_LAUNCHER" || return 1
+  python_bin=$(command -v python3 || command -v python) || return 1
+  bash_bin=$(command -v bash) || return 1
+  "$python_bin" -I - "$PM2_CONFIG" "$PM2_LAUNCHER" "$PM2_ROOT" "$bash_bin" <<'KITDEV_PM2_CONFIG'
+import json, os, pathlib, sys, tempfile
+path, launcher, root, bash = sys.argv[1:]
+config = {"apps": [{
+    "name": "kitdev",
+    "script": launcher,
+    "args": ["pm2-run", root],
+    "cwd": root,
+    "interpreter": bash,
+    "exec_mode": "fork",
+    "instances": 1,
+    "watch": False,
+    "autorestart": True,
+    "stop_exit_codes": [75, 78],
+    "restart_delay": 5000,
+    "min_uptime": 30000,
+    "max_restarts": 5,
+    "kill_timeout": 30000,
+    "env": {"NO_COLOR": "1", "PYTHONUNBUFFERED": "1", "KITDEV_PLAIN": "1"},
+}]}
+fd, tmp = tempfile.mkstemp(dir=str(pathlib.Path(path).parent), prefix=".ecosystem-")
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2)
+    os.replace(tmp, path)
+finally:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+KITDEV_PM2_CONFIG
+)
+
+# Permanent preflight error codes are excluded from PM2 autorestart. exec makes
+# PM2 supervise Python itself, including its signals and exit code.
+pm2_run_worker() {
+  need_installed || return 78
+  release_current || return 78
+  valid_session "$(env_get SESSION_STRING)" || { warn "$(m no_session)"; return 78; }
+  guard_runtime_stopped || return 75
+  export KITDEV_PM2_LAUNCHER="$(readlink -f "${BASH_SOURCE[0]}")"
+  export KITDEV_PLAIN=1 NO_COLOR=1 PYTHONUNBUFFERED=1
+  unset KITDEV_TOKEN TOKEN
+  cd "$DIR" || return 78
+  exec "$DIR/venv/bin/python" -m kitdev
+}
+
+pm2_start() {
+  need_installed || return 1
+  local state id
+  state=$(pm2_state) || state=unknown
+  case "$state" in
+    active:*) info "$(m pm2_already)"; return 0 ;;
+    foreign|foreign-inactive) warn "$(m pm2_foreign)"; return 1 ;;
+    unknown) warn "$(m pm2_unknown)"; return 1 ;;
+  esac
+  guard_stopped || return 1
+  release_current || return 1
+  valid_session "$(env_get SESSION_STRING)" || { warn "$(m no_session)"; return 1; }
+  pm2_install_optional || return 1
+  pm2_paths && pm2_prepare || return 1
+  # Recheck after an optional installation in case another supervisor started.
+  state=$(pm2_state) || state=unknown
+  case "$state" in
+    absent) pm2_call start "$PM2_CONFIG" --only kitdev || return 1 ;;
+    inactive:*) id=${state#*:}; id=${id%%:*}; pm2_call restart "$id" || return 1 ;;
+    active:*) info "$(m pm2_already)"; return 0 ;;
+    foreign|foreign-inactive) warn "$(m pm2_foreign)"; return 1 ;;
+    *) warn "$(m pm2_unknown)"; return 1 ;;
+  esac
+  info "$(m pm2_requested)"
+}
+
+pm2_managed_id() {
+  local state
+  state=$(pm2_state) || state=unknown
+  case "$state" in
+    active:*|inactive:*) PM2_ID=${state#*:}; PM2_ID=${PM2_ID%%:*}; pm2_find ;;
+    foreign|foreign-inactive) warn "$(m pm2_foreign)"; return 1 ;;
+    unknown) warn "$(m pm2_unknown)"; return 1 ;;
+    *) warn "$(m pm2_not_managed)"; return 1 ;;
+  esac
+}
+
+pm2_restart() {
+  need_installed || return 1
+  pm2_managed_id || return 1
+  # Do not restart if preflight fails; the existing running app is untouched.
+  release_current || return 1
+  valid_session "$(env_get SESSION_STRING)" || { warn "$(m no_session)"; return 1; }
+  pm2_prepare || return 1
+  pm2_managed_id || return 1
+  pm2_call restart "$PM2_ID" || return 1
+  info "$(m pm2_requested)"
+}
+
+pm2_stop() {
+  pm2_managed_id || return 1
+  pm2_call stop "$PM2_ID" || return 1
+  ok "$(m stop_ok)"
+}
+
+pm2_status() {
+  local state
+  state=$(pm2_state) || state=unknown
+  case "$state" in
+    active:*|inactive:*) info "$(m pm2_status_value "${state##*:}")" ;;
+    foreign|foreign-inactive) warn "$(m pm2_foreign)" ;;
+    unknown) warn "$(m pm2_unknown)" ;;
+    unavailable) info "$(m pm2_missing)" ;;
+    *) info "$(m pm2_not_managed)" ;;
+  esac
+}
+
+pm2_logs() {
+  pm2_managed_id || return 1
+  info "$(m pm2_logs_hint)"
+  int_stay
+  pm2_call logs "$PM2_ID" --lines 50
+  local rc=$?
+  int_exit
+  return "$rc"
+}
+
+pm2_startup() {
+  pm2_managed_id || return 1
+  case "$(pm2_state)" in active:*) ;; *) warn "$(m pm2_start_first)"; return 1 ;; esac
+  [ -t 0 ] || return 1
+  confirm "$(m pm2_save_confirm)" n || return 1
+  pm2_call save || return 1
+  info "$(m pm2_startup_hint)"
+  # PM2 will print the system-specific privileged command. Never execute it for
+  # the user, never run PM2 itself as sudo, and never touch other services.
+  pm2_call startup
+}
+
+pm2_menu() {
+  menu "$(m pm2_title)" "$(m pm2_start_label)" "$(m pm2_restart_label)" \
+    "$(m pm2_stop_label)" "$(m pm2_status_label)" "$(m pm2_logs_label)" \
+    "$(m pm2_startup_label)" "$(m branch_cancel)"
+  case $CHOICE in
+    1) pm2_start ;; 2) pm2_restart ;; 3) pm2_stop ;;
+    4) pm2_status ;; 5) pm2_logs ;; 6) pm2_startup ;;
+  esac
+}
+
+background_menu() {
+  menu "$(m bg_title)" "$(m bg_tmux)" "$(m pm2_title)" "$(m branch_cancel)"
+  case $CHOICE in
+    1) start_background ;;
+    2) pm2_menu ;;
+  esac
+}
+
+stop_menu() {
+  menu "$(m mm_9)" "$(m bg_tmux)" "$(m pm2_stop_label)" "$(m branch_cancel)"
+  case $CHOICE in
+    1) stop_background ;;
+    2) pm2_stop ;;
+  esac
+}
+
+pm2_command() {
+  case "${1:-menu}" in
+    start) pm2_start ;; restart) pm2_restart ;; stop) pm2_stop ;;
+    status) pm2_status ;; logs) pm2_logs ;; startup) pm2_startup ;;
+    menu) pm2_menu ;; *) warn "$(m sub_unknown "$1")"; return 1 ;;
+  esac
+}
+
+
 # ---------- arrancar y actualizar ----------
 
 start_foreground() {
   need_installed || return 1
+  guard_stopped || return 1
   release_current || return 1
   local session
   session=$(env_get SESSION_STRING)
@@ -1235,6 +1630,7 @@ tmux_hint() {
 
 start_background() {
   need_installed || return 1
+  guard_stopped || return 1
   release_current || return 1
   local session cmd
   session=$(env_get SESSION_STRING)
@@ -1243,16 +1639,8 @@ start_background() {
     warn "$(m no_tmux "$(tmux_hint)")"
     return 1
   fi
-  if tmux has-session -t kitdev 2>/dev/null; then
-    if confirm "$(m tmux_has)" n; then
-      tmux kill-session -t kitdev
-    else
-      info "$(m tmux_keep)"
-      return 0
-    fi
-  fi
   printf -v cmd 'cd %q && %q -m kitdev; echo; echo %q; read -r _' "$DIR" "$DIR/venv/bin/python" "$(m tmux_end)"
-  tmux new-session -d -s kitdev "$cmd"
+  tmux new-session -d -s kitdev "$cmd" || return 1
   ok "$(m bg_ok)"
   info "$(m bg_i1)"
   info "$(m bg_i2)"
@@ -1351,10 +1739,12 @@ status_cmd() {
   else
     info "$(m st_stopped)"
   fi
+  pm2_status
 }
 
 update_kitdev() {
   need_installed || return 1
+  guard_stopped || return 1
   local old new branch
   branch=$(current_branch)
   case "$branch" in main|dev) ;; *) warn "$(m branch_invalid)"; return 1 ;; esac
@@ -1408,10 +1798,7 @@ switch_branch() {
     warn "$(m branch_detached)"
     return 1
   fi
-  if command -v tmux >/dev/null 2>&1 && tmux has-session -t '=kitdev' 2>/dev/null; then
-    warn "$(m branch_running)"
-    return 1
-  fi
+  guard_stopped || return 1
   dirty=$(git -C "$DIR" status --porcelain --untracked-files=normal) || return 1
   if [ -n "$dirty" ]; then
     warn "$(m branch_dirty)"
@@ -1502,7 +1889,7 @@ finish_menu() {
   menu "$(m fin_title)" "$(m fin_start)" "$(m fin_bg)" "$(m fin_exit)"
   case $CHOICE in
     1) start_foreground ;;
-    2) start_background ;;
+    2) background_menu ;;
   esac
 }
 
@@ -1599,10 +1986,10 @@ main_menu() {
       3) need_installed && configure_all ;;
       4) update_kitdev ;;
       5) start_foreground ;;
-      6) start_background ;;
+      6) background_menu ;;
       7) edit_env ;;
       8) need_installed && install_quote_api ;;
-      9) stop_background ;;
+      9) stop_menu ;;
       10) branch_menu ;;
       0) echo; info "$(m bye)"; return 0 ;;
       *) warn "$(m main_warn)" ;;
@@ -1615,7 +2002,7 @@ main_menu() {
 usage() {
   local k
   printf '%s\n' "$(m help_title)"
-  for k in menu install start bg attach stop status update branch session config env quote lang; do
+  for k in menu install start bg pm2 attach stop status update branch session config env quote lang; do
     printf '%s\n' "$(m "help_$k")"
   done
 }
@@ -1643,13 +2030,15 @@ case "$cmd" in
     check_host || exit 1
     main_menu
     ;;
-  install | start | bg | attach | logs | stop | status | update | branch | session | config | env | quote)
+  install | start | bg | pm2 | pm2-run | attach | logs | stop | status | update | branch | session | config | env | quote)
     quiet_language
     check_host || exit 1
     case "$cmd" in
       install) need_terminal; full_install ;;
       start) start_foreground ;;
       bg) start_background ;;
+      pm2) pm2_command "${2:-menu}" ;;
+      pm2-run) pm2_run_worker ;;
       attach | logs) attach_background ;;
       stop) stop_background ;;
       status) status_cmd ;;

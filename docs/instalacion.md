@@ -240,6 +240,7 @@ kitdev bg       # lo deja en segundo plano (tmux)
 kitdev attach   # ve lo que hace en segundo plano (salir: Ctrl+B y luego D)
 kitdev stop     # lo detiene
 kitdev status   # dice si está instalado y corriendo
+kitdev pm2      # menú de PM2 (Linux, opcional)
 kitdev update   # actualiza KitDev
 kitdev branch   # selecciona main o dev (detén primero KitDev)
 kitdev session  # genera la sesión (SESSION_STRING)
@@ -334,6 +335,17 @@ tmux new -s kitdev
 Ejecuta `python -m kitdev` dentro de `tmux` y sal con `Ctrl+B` y luego `D`. Además, desactiva la optimización de batería para Termux en los ajustes de Android. Para un uso continuo es mejor un VPS: mira [Segundo plano](segundo-plano.md).
 
 ## Actualizar
+
+En Linux puedes elegir **tmux o PM2** desde la opción 6 del instalador. PM2 es opcional y está recomendado para VPS por su reinicio automático y arranque configurable. Si ya lo usas, revisa la [guía de segundo plano](segundo-plano.md) antes de migrar una entrada antigua.
+
+Para instalaciones manuales (sin abrir el menú), detén tu proceso y ejecuta desde el clon confiable:
+
+```bash
+cd ~/KitDev
+bash install-linux.sh update
+```
+
+Si usas PM2 gestionado por KitDev, usa `bash install-linux.sh pm2 stop` antes y `bash install-linux.sh pm2 start` después de una actualización correcta.
 
 En Linux y Termux, detén KitDev y selecciona **Actualizar KitDev** en el instalador confiable, o utiliza el botón de actualización como propietario. Se verifica automáticamente la firma del commit exacto antes de aplicar el código, sin pedir una confirmación de firma ni una clave privada al usuario. Si falta la etiqueta de una versión ya instalada, KitDev intenta recuperarla sin modificar el código. Evita `git pull` directo en una instalación de producción. Luego reinicia según el método que uses. `.restart` también aplica los cambios que hagas en el `.env`.
 

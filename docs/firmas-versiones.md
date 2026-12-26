@@ -41,6 +41,10 @@ python -m kitdev.core.release_signatures dev SHA_COMPLETO_REVISADO --fetch
 
 El comando se limita a verificar; no cambia el checkout. Conserva una copia cifrada de la clave privada fuera de GitHub, Telegram y la carpeta del userbot. La clave pública y su huella sí se pueden difundir.
 
+## PM2 en Linux
+
+Cuando se usa el nuevo gestor PM2 del instalador, este copia el instalador desde el commit autenticado a una carpeta privada fuera del clon. PM2 inicia esa copia confiable; verifica la firma antes de ejecutar Python, también al reiniciar desde Telegram. Una firma rechazada o una instancia duplicada detiene la supervisión automática hasta que se resuelva el problema. Un PM2 antiguo iniciado directamente con Python no tiene esa barrera previa; migra según [Segundo plano](segundo-plano.md).
+
 ## Migración y límites
 
 Un instalador anterior que no comprueba firmas no se vuelve seguro retroactivamente. La primera adquisición del instalador y su clave pública debe realizarse por un canal autenticado y revisado; no confíes en un verificador descargado del mismo candidato que necesitas autenticar. No uses `git pull` sin verificación para actualizar producción. Mientras una rama no tenga etiqueta válida para su punta actual, los instaladores nuevos bloquearán su instalación.

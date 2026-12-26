@@ -28,7 +28,7 @@ KitDev crea solo el [bot asistente](asistente.md) con BotFather y un supergrupo 
 
 ### ¿Cómo lo actualizo?
 
-Con el botón de actualizar del mensaje «¡KitDev se ha desplegado!» o con `git pull`. Mira [Despliegue y actualizaciones](actualizaciones.md).
+Con el botón de actualizar del mensaje «¡KitDev se ha desplegado!» o con el instalador oficial confiable (`bash install-linux.sh update` en Linux). La firma se verifica automáticamente. Mira [Despliegue y actualizaciones](actualizaciones.md).
 
 ### Me sale un error al arrancar, ¿qué hago?
 
