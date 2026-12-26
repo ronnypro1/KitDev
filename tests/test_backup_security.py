@@ -166,6 +166,16 @@ class BackupSecurity(unittest.TestCase):
         with self.assertRaisesRegex(dbexport.ExportError,"bad_rows"):
             dbexport.validate(data)
 
+    def test_encrypted_backup_captions_use_actual_newlines(self):
+        locales = Path(__file__).resolve().parents[1] / "kitdev/locales"
+        for language in ("es", "en"):
+            data = json.loads((locales / (language + ".json")).read_text())
+            for caption in ("backup.caption", "backup.r_caption", "ab.caption"):
+                self.assertIn("\n", data[caption])
+                self.assertNotIn(r"\n", data[caption])
+            caption = data["ab.caption"].format(marker="#kitdev_backup", version="0.1.0", files=7, size="127.5 KB")
+            self.assertEqual(caption.splitlines()[1], "#kitdev_backup")
+
     def test_automatic_no_key_no_upload_and_no_legacy_downgrade(self):
         # Load only the relevant functions, without needing Telegram credentials
         # or a connection to the real service.
