@@ -1,5 +1,6 @@
 # kitdev/core/inline.py
 
+import asyncio
 import html
 import logging
 import re
@@ -1091,9 +1092,11 @@ async def send_pm_permit(client, chat_id, user_id):
 
 async def start_bot(client):
     global _bot, _userbot, _owner_id, _bot_username
+    if _bot is not None:
+        return True
     token, username = await get_assistant(client)
-    if not token:
-        return
+    if not (token and username):
+        return False
     data = state.load()
     if not data.get("inline_enabled"):
         if await enable_inline(client, username):
@@ -1120,9 +1123,20 @@ async def start_bot(client):
     updater.register(bot, client, _owner_id)
     try:
         await bot.start()
-    except Exception as e:
+    except (Exception, asyncio.CancelledError) as e:
+        # A partially started client must not be left connected when a
+        # recovery attempt creates a replacement.
+        try:
+            if getattr(bot, "is_initialized", False):
+                await bot.stop()
+            elif getattr(bot, "is_connected", False):
+                await bot.disconnect()
+        except Exception as cleanup_error:
+            report(cleanup_error, "limpieza del asistente", notify=False)
+        if isinstance(e, asyncio.CancelledError):
+            raise
         report(e, "iniciar el bot asistente", notify=False)
-        return
+        return False
     _bot = bot
     log.info("Bot asistente en línea: @%s", username)
     return True

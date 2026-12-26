@@ -87,7 +87,7 @@ pk_update|Actualizando la lista de paquetes|Updating the package list|Atualizand
 pk_update_w|No pude actualizar la lista de paquetes; sigo con lo que hay.|I couldn't update the package list; continuing with what is there.|Não consegui atualizar a lista de pacotes; sigo com o que há.
 pk_core|Instalando Python, Git y lo necesario|Installing Python, Git and what is needed|Instalando Python, Git e o necessário
 pk_opt|Instalando compilador, ffmpeg, tmux y nano (opcionales)|Installing compiler, ffmpeg, tmux and nano (optional)|Instalando compilador, ffmpeg, tmux e nano (opcionais)
-pk_opt_w|Alguno de los paquetes opcionales no se instaló: sin ffmpeg no hay stickers de video y sin tmux no se puede dejar en segundo plano desde el instalador.|Some optional package wasn't installed: without ffmpeg there are no video stickers, and without tmux it can't run in the background from the installer.|Algum pacote opcional não foi instalado: sem o ffmpeg não há stickers de vídeo e sem o tmux não dá para deixar em segundo plano pelo instalador.
+pk_opt_w|Algún paquete opcional no está disponible. FFmpeg permite stickers de video; tmux y PM2 son alternativas para segundo plano.|An optional package is unavailable. FFmpeg enables video stickers; tmux and PM2 are alternatives for background execution.|Algum pacote opcional não está disponível. FFmpeg permite stickers de vídeo; tmux e PM2 são alternativas para segundo plano.
 py_old|KitDev necesita Python 3.10 o superior (tienes {1}).|KitDev needs Python 3.10 or newer (you have {1}).|O KitDev precisa do Python 3.10 ou superior (você tem {1}).
 cloning|Descargando KitDev (rama {1})|Downloading KitDev (branch {1})|Baixando o KitDev (ramo {1})
 venv_has|El entorno virtual ya existe|The virtual environment already exists|O ambiente virtual já existe
@@ -239,12 +239,13 @@ is_termux|Estás en Termux (Android): para él hay otro instalador.|You are on T
 is_termux_i|  wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bash install-termux|  wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bash install-termux|  wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bash install-termux
 pk_have|Ya tienes Python, Git y lo necesario|You already have Python, Git and what is needed|Você já tem Python, Git e o necessário
 miss_list|Falta: {1}|Missing: {1}|Falta: {1}
-sudo_ask|Para instalar paquetes necesito permisos de administrador. Si te pide la contraseña de sudo, escríbela.|To install packages I need administrator rights. If it asks for your sudo password, type it.|Para instalar pacotes preciso de permissões de administrador. Se pedir a senha do sudo, digite-a.
+sudo_ask|SUDO necesita autenticación. ¿Quieres introducir la contraseña de administrador?|SUDO needs authentication. Enter your administrator password?|SUDO precisa de autenticação. Deseja informar a senha de administrador?
+sudo_passwordless|Permisos SUDO disponibles sin pedir contraseña.|SUDO permissions available without a password prompt.|Permissões SUDO disponíveis sem pedir senha.
 sudo_fail|No tengo permisos de administrador (sudo).|I don't have administrator rights (sudo).|Não tenho permissões de administrador (sudo).
 sudo_manual|Instala a mano lo que falta y vuelve a ejecutar el instalador:|Install what is missing by hand and run the installer again:|Instale à mão o que falta e execute o instalador de novo:
 pm_unknown|No reconozco el gestor de paquetes de tu distribución. Instala a mano: Python 3.10 o superior (con venv), Git y, si quieres, tmux, nano y ffmpeg.|I don't recognize your distribution's package manager. Install by hand: Python 3.10 or newer (with venv), Git and, if you want, tmux, nano and ffmpeg.|Não reconheço o gerenciador de pacotes da sua distribuição. Instale à mão: Python 3.10 ou superior (com venv), Git e, se quiser, tmux, nano e ffmpeg.
 py_old_i|  Instala una versión más nueva (por ejemplo con pyenv, o el repositorio deadsnakes en Ubuntu) y vuelve a ejecutar el instalador.|  Install a newer version (for example with pyenv, or the deadsnakes repository on Ubuntu) and run the installer again.|  Instale uma versão mais nova (por exemplo com o pyenv, ou o repositório deadsnakes no Ubuntu) e execute o instalador de novo.
-pk_opt_ask|¿Instalar compilador, ffmpeg, tmux y nano? (recomendado: {1})|Install compiler, ffmpeg, tmux and nano? (recommended: {1})|Instalar compilador, ffmpeg, tmux e nano? (recomendado: {1})
+pk_opt_ask|¿Instalar los paquetes opcionales que faltan: {1}?|Install the missing optional packages: {1}?|Instalar os pacotes opcionais que faltam: {1}?
 venv_fail|No pude crear el entorno virtual. En Debian y Ubuntu instala el paquete python3-venv; en Fedora, python3; en Arch, python.|I couldn't create the virtual environment. On Debian and Ubuntu install the python3-venv package; on Fedora, python3; on Arch, python.|Não consegui criar o ambiente virtual. No Debian e no Ubuntu instale o pacote python3-venv; no Fedora, python3; no Arch, python.
 launcher_ok|Comando corto creado: {1}|Short command created: {1}|Comando curto criado: {1}
 launcher_fail|No pude crear el comando corto en {1}. Puedes usar: bash {2}/install-linux.sh|I couldn't create the short command in {1}. You can use: bash {2}/install-linux.sh|Não consegui criar o comando curto em {1}. Você pode usar: bash {2}/install-linux.sh
@@ -940,24 +941,67 @@ pm_refresh() {
   esac
 }
 
-# Permisos de administrador: root, o sudo (se pide la contraseña una vez, a la vista)
+# Root or a noninteractive sudo authorization first. sudo -v can require
+# a password even when sudo allows an individual command without one.
 require_admin() {
-  [ -n "${ADMIN_OK:-}" ] && return 0
   if [ "$(id -u)" -eq 0 ]; then
     SUDO=""
-    ADMIN_OK=1
     return 0
   fi
+  SUDO=""
   if command -v sudo >/dev/null 2>&1; then
-    info "$(m sudo_ask)"
-    if sudo -v; then
+    if sudo -n true >/dev/null 2>&1; then
+      SUDO="sudo -n"
+      [ -n "${ADMIN_OK:-}" ] || info "$(m sudo_passwordless)"
+      ADMIN_OK=1
+      return 0
+    fi
+    # On interactive desktops, keep the option to authenticate explicitly.
+    # Never request a password silently or in an unattended SSH session.
+    if [ -t 0 ] && confirm "$(m sudo_ask)" n && sudo -v; then
       SUDO="sudo -n"
       ADMIN_OK=1
       return 0
     fi
   fi
-  fail "$(m sudo_fail)"
+  warn "$(m sudo_fail)"
   return 1
+}
+
+# Query package databases without elevated privileges. On an unknown or
+# unavailable database, report missing so the package manager can resolve it.
+pm_has_package() {
+  case "$PM" in
+    apt) [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" = "install ok installed" ] ;;
+    dnf | zypper) rpm -q -- "$1" >/dev/null 2>&1 ;;
+    pacman) pacman -Q -- "$1" >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+
+pm_missing_packages() {
+  local p
+  for p in "$@"; do
+    if ! pm_has_package "$p"; then printf '%s\n' "$p"; fi
+  done
+}
+
+# Only request optional packages corresponding to tools actually missing.
+pm_optional_packages() {
+  local tool
+  for tool in "$@"; do
+    case "$tool" in
+      compilador)
+        case "$PM" in
+          apt) printf '%s\n' build-essential ;;
+          dnf) printf '%s\n' gcc gcc-c++ make ;;
+          pacman) printf '%s\n' base-devel ;;
+          zypper) printf '%s\n' gcc make ;;
+        esac ;;
+      ffmpeg) if [ "$PM" = dnf ]; then printf '%s\n' ffmpeg-free; else printf '%s\n' ffmpeg; fi ;;
+      tmux | nano) printf '%s\n' "$tool" ;;
+    esac
+  done
 }
 
 # Python 3.10 o superior: el más nuevo que haya
@@ -1013,6 +1057,13 @@ install_packages() {
       return 1
     fi
     read -ra pkgs <<<"$(pm_pkgs core)"
+    mapfile -t pkgs < <(pm_missing_packages "${pkgs[@]}")
+    if [ "${#pkgs[@]}" -eq 0 ]; then
+      # The package database says everything is installed, but a required
+      # executable or venv is unavailable. Do not keep reinstalling blindly.
+      fail "$(m pk_fail "$LOG")"
+      return 1
+    fi
     if ! require_admin; then
       info "$(m sudo_manual)"
       info "  $(pm_line "${pkgs[@]}")"
@@ -1032,22 +1083,32 @@ install_packages() {
     fail "$(m venv_fail)"
     return 1
   fi
+  if ! command -v git >/dev/null 2>&1 || ! command -v ssh-keygen >/dev/null 2>&1; then
+    fail "$(m pk_fail "$LOG")"
+    return 1
+  fi
   if command -v ffmpeg >/dev/null 2>&1 && ! ffmpeg -version >/dev/null 2>&1; then
     warn "$(m ffmpeg_broken "$(ffmpeg_fix_hint)")"
   fi
   command -v tmux >/dev/null 2>&1 || opt+=(tmux)
   command -v nano >/dev/null 2>&1 || opt+=(nano)
   command -v ffmpeg >/dev/null 2>&1 || opt+=(ffmpeg)
-  if ! command -v gcc >/dev/null 2>&1 && ! command -v cc >/dev/null 2>&1; then opt+=(compilador); fi
+  if { ! command -v gcc >/dev/null 2>&1 && ! command -v cc >/dev/null 2>&1; } || ! command -v make >/dev/null 2>&1; then opt+=(compilador); fi
   if [ "${#opt[@]}" -gt 0 ]; then
     if [ -z "$PM" ]; then
       warn "$(m pk_opt_w)"
-    elif confirm "$(m pk_opt_ask "$(join_list "${opt[@]}")")" s; then
-      read -ra pkgs <<<"$(pm_pkgs opt)"
-      if require_admin; then
-        run "$(m pk_opt)" pm_install_best_effort "${pkgs[@]}" || warn "$(m pk_opt_w)"
-      else
+    else
+      mapfile -t pkgs < <(pm_optional_packages "${opt[@]}")
+      mapfile -t pkgs < <(pm_missing_packages "${pkgs[@]}")
+      if [ "${#pkgs[@]}" -eq 0 ]; then
         warn "$(m pk_opt_w)"
+      elif confirm "$(m pk_opt_ask "$(join_list "${pkgs[@]}")")" s; then
+        if require_admin; then
+          run "$(m pk_opt)" pm_install_best_effort "${pkgs[@]}" || warn "$(m pk_opt_w)"
+        else
+          warn "$(m pk_opt_w)"
+          info "  $(pm_line "${pkgs[@]}")"
+        fi
       fi
     fi
   fi
@@ -1285,9 +1346,12 @@ pm2_install_optional() {
   if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
     detect_pm
     [ -n "$PM" ] || { warn "$(m pm2_node_missing)"; return 1; }
-    require_admin || return 1
+    local node_pkgs=()
+    mapfile -t node_pkgs < <(pm_missing_packages nodejs npm)
+    [ "${#node_pkgs[@]}" -gt 0 ] || { warn "$(m pm2_node_missing)"; return 1; }
+    require_admin || { info "  $(pm_line "${node_pkgs[@]}")"; return 1; }
     run "$(m pk_update)" pm_refresh || warn "$(m pk_update_w)"
-    run "$(m pm2_node_install)" pm_install nodejs npm || return 1
+    run "$(m pm2_node_install)" pm_install "${node_pkgs[@]}" || return 1
   fi
   # User-local install, never run npm or PM2 as sudo. Only if the user chose PM2.
   mkdir -p "$CONF_DIR/pm2-tools" || return 1

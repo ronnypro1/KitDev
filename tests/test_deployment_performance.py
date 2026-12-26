@@ -102,7 +102,10 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
     async def test_unconfirmed_verification_table_does_not_complete(self):
         await self._run_pipeline(failed="report")
 
-    async def _run_pipeline(self, failed=None):
+    async def test_lookup_recovers_before_verification_report(self):
+        await self._run_pipeline(recover=True)
+
+    async def _run_pipeline(self, failed=None, recover=False):
         from kitdev import core
         count = 25
         ready = asyncio.Event()
@@ -150,7 +153,7 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
                    loader=SimpleNamespace(loaded_count=lambda: count, official_status=lambda: ({}, set()), CREDIT_URL="https://t.me/test"),
                    store=SimpleNamespace(db_label=lambda: "SQLite"), t=lambda key, **kw: key, current=lambda: "es",
                    _prepare_deployment_media=prepare, _local_release_commit=AsyncMock(return_value="a"*40),
-                   _check_background=check, get_assistant=AsyncMock(return_value=("12345:test", "bot")),
+                   _check_background=check, get_assistant=AsyncMock(side_effect=[(None, None), ("12345:test", "bot")]) if recover else AsyncMock(return_value=("12345:test", "bot")),
                    _update_markup=lambda: {"inline_keyboard": [[{"text": "Actualizar", "callback_data": "upd:show"}]]},
                    send_log=send, bot_api=bot_api)
         exec(compile(ast.Module(body=nodes, type_ignores=[]), "<announce>", "exec"), env)
@@ -167,6 +170,7 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(sends[0]["reuse_media"])
                 self.assertEqual(sends[1]["chat_id"], None if failed == "notice" else -100123)
                 self.assertIn("<table bordered compact>", sends[1]["rich_html"])
+                self.assertEqual(env["get_assistant"].await_count, 2 if recover else 1)
                 fake_banner.startup_finish.assert_called_once_with(failed is None)
                 fake_banner.show_ready.assert_awaited_once()
                 bot_api.assert_not_awaited()

@@ -6,6 +6,8 @@ import logging
 import random
 import re
 import secrets
+import time
+import urllib.error
 import mimetypes
 import urllib.parse
 import urllib.request
@@ -23,12 +25,15 @@ AVATARS_DIR = Path(__file__).resolve().parents[2] / "assets" / "avatars"
 IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
 
 _cache = {}
+_lookup_lock = asyncio.Lock()
+_next_lookup = 0.0
+_creation_failed = False
 
 
 def _request(token, method, params):
     data = urllib.parse.urlencode(params).encode()
     url = f"https://api.telegram.org/bot{token}/{method}"
-    with urllib.request.urlopen(url, data=data, timeout=15) as response:
+    with urllib.request.urlopen(url, data=data, timeout=5 if method == "getMe" else 15) as response:
         return json.load(response)
 
 
@@ -109,31 +114,77 @@ async def _create_bot(client):
     raise RuntimeError("No se encontró un username libre")
 
 
+async def _lookup_username(token):
+    """getMe is read-only: a transient failure is safe to retry once."""
+    for attempt in range(2):
+        try:
+            return (await _api(token, "getMe"))["result"]["username"]
+        except urllib.error.HTTPError as exc:
+            if attempt or not 500 <= exc.code < 600:
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt:
+                raise
+        await asyncio.sleep(0.5)
+
+
 async def get_assistant(client):
-    """Devuelve (token, username) del bot asistente, o (None, None) si falla."""
-    if _cache:
+    """Cache successful lookups only; concurrent calls share one lookup."""
+    global _next_lookup, _creation_failed
+    if _cache.get("token") and _cache.get("username"):
         return _cache["token"], _cache["username"]
-    try:
-        if BOT_TOKEN:
-            token = BOT_TOKEN
-            username = (await _api(token, "getMe"))["result"]["username"]
-        else:
-            data = state.load()
-            token = data.get("bot_token")
-            username = data.get("bot_username")
-            if not token:
-                log.info("Creando el bot asistente con BotFather...")
-                token, username = await _create_bot(client)
-                data.update(bot_token=token, bot_username=username)
-                state.save(data)
-                log.info("Bot asistente creado: @%s", username)
-                await set_avatar(client, username)
-    except Exception as e:
-        report(e, "bot asistente", notify=False)
-        _cache.update(token=None, username=None)
-        return None, None
-    _cache.update(token=token, username=username)
-    return token, username
+    async with _lookup_lock:
+        if _cache.get("token") and _cache.get("username"):
+            return _cache["token"], _cache["username"]
+        if _creation_failed or time.monotonic() < _next_lookup:
+            return None, None
+        creating = False
+        try:
+            if BOT_TOKEN:
+                token = BOT_TOKEN
+                username = await _lookup_username(token)
+            else:
+                data = state.load()
+                token = data.get("bot_token")
+                username = data.get("bot_username")
+                if not token:
+                    creating = True
+                    log.info("Creando el bot asistente con BotFather...")
+                    token, username = await _create_bot(client)
+                    data.update(bot_token=token, bot_username=username)
+                    state.save(data)
+                    creating = False
+                    log.info("Bot asistente creado: @%s", username)
+                    await set_avatar(client, username)
+                elif not username:
+                    username = await _lookup_username(token)
+            if not (token and username):
+                raise RuntimeError("El asistente no devolvió una identidad válida")
+        except Exception as e:
+            # BotFather creation is not idempotent. Never create another bot
+            # automatically in this process after an uncertain creation.
+            if creating:
+                _creation_failed = True
+            # Avoid hammering getMe when several notifications arrive together.
+            _next_lookup = time.monotonic() + 2
+            if isinstance(e, urllib.error.HTTPError):
+                if e.code in (400, 401, 403):
+                    _next_lookup = time.monotonic() + 60
+                elif e.code == 429:
+                    try:
+                        delay = float(e.headers.get("Retry-After", 30))
+                    except (ValueError, TypeError, AttributeError):
+                        delay = 30
+                    _next_lookup = time.monotonic() + max(30, delay)
+            report(e, "bot asistente", notify=False)
+            return None, None
+        except asyncio.CancelledError:
+            if creating:
+                _creation_failed = True
+            raise
+        _cache.update(token=token, username=username)
+        _next_lookup = 0.0
+        return token, username
 
 
 async def add_bot_to_chat(client, chat_id, username):

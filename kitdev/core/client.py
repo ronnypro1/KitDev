@@ -44,6 +44,17 @@ async def load_data():
         await load()
 
 
+async def _recover_assistant(client):
+    from kitdev.core.inline import start_bot
+
+    for delay in (2, 5, 10, 30, 60):
+        await asyncio.sleep(delay)
+        if await safe_call("recuperar el bot asistente", start_bot(client), notify=False):
+            log.info("Bot asistente recuperado automáticamente")
+            return
+    log.warning("No se recuperó el bot asistente durante los reintentos de arranque")
+
+
 class KitClient(Client):
     async def start(self, *args, **kwargs):
         await load_data()  # antes de recibir nada: las listas (sudo, gban...) deben estar cargadas
@@ -78,7 +89,10 @@ class KitClient(Client):
         banner.startup_step(75, "Iniciando bot asistente")
         assistant_ready = bool(await safe_call("bot asistente", start_bot(self)))
         banner.startup_step(80, "Bot asistente en línea" if assistant_ready else
-                            "Asistente no disponible · aviso alternativo", warning=not assistant_ready)
+                            "Asistente temporalmente no disponible · reintentando", warning=not assistant_ready)
+        self._assistant_retry_task = None
+        if not assistant_ready:
+            self._assistant_retry_task = asyncio.create_task(_recover_assistant(self))
         from kitdev.core.addons import start_auto
 
         start_auto(self)
@@ -108,6 +122,10 @@ class KitClient(Client):
                 await task
             except asyncio.CancelledError:
                 pass
+        recovery = getattr(self, "_assistant_retry_task", None)
+        if recovery is not None and not recovery.done():
+            recovery.cancel()
+            await asyncio.gather(recovery, return_exceptions=True)
         from kitdev.core.inline import stop_bot
 
         from kitdev.core.addons import stop_auto

@@ -13,6 +13,7 @@ from kitdev.core import deployment_media
 from kitdev.core.errors import report
 from pyrogram.enums import ParseMode
 from pyrogram.errors import RPCError
+from pyrogram.types import LinkPreviewOptions
 from kitdev.core.assistant import (
     add_bot_to_chat,
     bot_api,
@@ -212,7 +213,9 @@ async def send_log(client, text, document=None, html_text=False, reply_markup=No
                 buffer.name = filename
                 await getattr(client, method)(chat_id, buffer, caption=text, **options)
                 return LogDelivery(chat_id)
-        await client.send_message(chat_id, text, disable_web_page_preview=disable_web_page_preview, **options)
+        if disable_web_page_preview:
+            options["link_preview_options"] = LinkPreviewOptions(is_disabled=True)
+        await client.send_message(chat_id, text, **options)
         return LogDelivery(chat_id)
     except Exception as e:
         report(e, "envío de logs", notify=False)

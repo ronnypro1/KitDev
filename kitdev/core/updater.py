@@ -286,6 +286,20 @@ async def announce(client):
         me, (token, bot_username) = await asyncio.gather(client.get_me(), get_assistant(client))
         bot_username = (bot_username or "").lstrip("@")
         update_task = spawn(_check_background()) if token and bot_username else None
+        sync_status, release_commit, (animations, photo) = await asyncio.gather(sync_task, release_task, media_task)
+        # An initial sync can install a previously missing addon. Never send a
+        # cached illustration with a plugin count from before that sync.
+        final_args = media_args()
+        if final_args != initial_args:
+            animations, photo = await _prepare_deployment_media(final_args)
+        if not (token and bot_username):
+            # The first getMe may have failed while the network was coming up.
+            # The assistant lookup has its own retry/cooldown and never
+            # repeats uncertain BotFather creation.
+            token, bot_username = await get_assistant(client)
+            bot_username = (bot_username or "").lstrip("@")
+            if token and bot_username and update_task is None:
+                update_task = spawn(_check_background())
         name = _visible(" ".join(filter(None, [me.first_name, me.last_name]))) or "?"
         lines = [t("deploy.user", mention=f'<a href="tg://user?id={me.id}">{html.escape(name)}</a>')]
         if bot_username:
@@ -294,12 +308,6 @@ async def announce(client):
         lines.append(t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]))
         caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>"
 
-        sync_status, release_commit, (animations, photo) = await asyncio.gather(sync_task, release_task, media_task)
-        # An initial sync can install a previously missing addon. Never send a
-        # cached illustration with a plugin count from before that sync.
-        final_args = media_args()
-        if final_args != initial_args:
-            animations, photo = await _prepare_deployment_media(final_args)
         verified, blocked = loader.official_status()
         verification_text, verification_rich = addon_notices.deployment_notice(
             verified, blocked, addons.enabled(), release_commit, english=current() == "en", sync_status=sync_status

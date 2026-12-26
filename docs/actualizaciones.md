@@ -19,7 +19,7 @@ La línea **Base de datos** dice cuál usas (SQLite, MongoDB o PostgreSQL) y su 
 
 - **Con `ffmpeg` instalado** se envía un **MP4** (H.264, sin sonido): todos los colores, nítido y de unos 200 KB. Telegram lo muestra como un GIF.
 - **Sin `ffmpeg`** se envía un **GIF** hecho con Pillow, también grande y sin tramado, de unos 400 KB.
-- Si Telegram rechaza la animación se prueba la siguiente; después la imagen fija; y si tampoco, solo el texto. Si el asistente no está disponible, el mensaje se envía con tu cuenta, sin la línea del asistente y sin botones.
+- Si Telegram rechaza la animación se prueba la siguiente; después la imagen fija; y si tampoco, solo el texto. Si el asistente falla al iniciar, se reintenta de forma limitada en segundo plano. Los fallos temporales al consultar su identidad no se conservan como resultado definitivo. Si Telegram sigue sin permitir el asistente o la tabla rica, se conserva el aviso alternativo con tu cuenta; no se repiten envíos de entrega incierta.
 - El dibujo mide unos 1286 × 776 píxeles y muestra el logo, las versiones y los plugins cargados en ese arranque.
 
 ## Caché

@@ -225,7 +225,7 @@ curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && b
 
 El instalador te guía paso a paso, con la misma barra de progreso de la consola de KitDev:
 
-1. Detecta tu distribución (`apt`, `dnf`, `pacman` o `zypper`) y, **solo si faltan**, instala Python 3.10 o superior, `venv` y Git con `sudo`. Después te ofrece instalar un compilador, `ffmpeg`, `tmux` y `nano`.
+1. Detecta tu distribución (`apt`, `dnf`, `pacman` o `zypper`) y, **solo si faltan**, instala Python 3.10 o superior, `venv` y Git con `sudo`. Después te ofrece instalar solo los paquetes opcionales que falten (compilador, `ffmpeg`, `tmux` o `nano`).
 2. Descarga KitDev en `~/KitDev`, crea el entorno virtual e instala las dependencias (si `pip` falla, prueba solo lo mínimo).
 3. Te pide el `API_ID` y el `API_HASH` y **genera tu sesión** ahí mismo, sin que copies nada. Si ya tienes una, eliges **Omitir** (se queda la del `.env`) o **pegarla**.
 4. Te pregunta el prefijo, si activas los addons, si quieres tu propio bot y grupo de logs y qué [base de datos](base-de-datos.md) usar (SQLite, MongoDB o PostgreSQL).
@@ -251,7 +251,7 @@ kitdev lang     # cambia el idioma del instalador
 kitdev help     # la lista completa
 ```
 
-- `sudo` solo se usa para instalar paquetes y te pide la contraseña una vez. Si no tienes `sudo`, el instalador te muestra el comando exacto para que lo ejecute un administrador y no deja nada a medias. Si ya tienes Python y Git, no pide permisos.
+- `sudo` solo se utiliza si faltan paquetes. Si la sesión permite `sudo -n true`, se intenta instalar sin pedir contraseña. Si requiere autenticación, el instalador pregunta si quieres introducirla (solo en una terminal interactiva). Puedes omitir paquetes opcionales sin permisos de administrador; si faltan imprescindibles, se muestra el comando de instalación manual y se detiene ese paso. No modifica SSH ni la política de SUDO.
 - Si `~/.local/bin` no está en tu `PATH`, te pregunta si lo añade a tu `.bashrc` (o `.zshrc`) para que `kitdev` funcione.
 - Si el repositorio es privado, el instalador te pide un token de GitHub de solo lectura al descargar y al actualizar. No se guarda en ningún archivo.
 - El **idioma** (español, inglés o portugués) se pregunta la primera vez y se recuerda; `kitdev lang` lo cambia y `KITDEV_LANG=en kitdev` lo fija sin preguntar.
