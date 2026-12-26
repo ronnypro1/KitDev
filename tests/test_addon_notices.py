@@ -23,6 +23,18 @@ class AddonNoticeTests(unittest.TestCase):
         self.assertIn("8 resultado(s) más", text)
         self.assertEqual(rich.count("<tr>"), 13)
 
+    def test_deploy_complete_does_not_claim_pending(self):
+        self.assertNotIn("Pendiente", "\n".join(deployment_lines({}, {"quote"}, True, sync_status="complete")))
+        self.assertIn("resultados locales", "\n".join(deployment_lines({}, {"quote"}, True, sync_status="failed")))
+
+    def test_sync_signature_reason_is_specific_but_bounded(self):
+        text, rich = sync_notice([("quote", "skip", ("signature", "SHA-256 no coincide con el contenido")),
+                                  ("paste", "skip", ("signature", "<secret>"))], {})
+        self.assertIn("SHA-256 no coincide", text)
+        self.assertIn("SHA-256 no coincide", rich)
+        self.assertNotIn("<secret>", text)
+        self.assertNotIn("<secret>", rich)
+
     def test_deploy_english(self):
         self.assertIn("0 verified", deployment_lines({}, set(), False, english=True)[0])
 

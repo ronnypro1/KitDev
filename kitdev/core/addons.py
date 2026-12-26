@@ -25,10 +25,13 @@ NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
 DB_KEY = "Addons"
 TRACK_KEY = addon_policy.TRACK_KEY
 HISTORY_LIMIT = 200
+INITIAL_DELAY = 5
 INTERVAL = 6 * 3600  # cada cuánto se vuelve a mirar el canal (además de al arrancar)
 TRUE_VALUES = ("1", "true", "yes", "si", "sí", "on")
 
 _task = None
+_initial_sync = None
+_initial_status = "pending"
 _reported_rejections = set()
 SYNC_LOCK = asyncio.Lock()
 CATALOG_KEY = addon_policy.CATALOG_KEY
@@ -235,6 +238,8 @@ async def _sync(client):
         except Exception as e:
             report(e, f"instalar el addon {name}", notify=False)
             kind, data = "skip", ("load", f"{type(e).__name__}: {e}"[:120])
+        if kind == "skip" and not loader.addon_loaded(name):
+            loader.BLOCKED_OFFICIAL.add(name)
         if kind != "ok":
             results.append((name, kind, data))
     return results
@@ -286,25 +291,55 @@ async def run(client, quiet=True):
     return results
 
 
+async def _auto_official(client):
+    if not enabled():
+        return "disabled"
+    try:
+        await run(client)
+    except SyncError as e:
+        log.warning("Addons: no pude leer @%s (%s)", ADDONS_CHANNEL, e)
+        return "failed"
+    except Exception as e:
+        report(e, "sincronizar addons", notify=False)
+        return "failed"
+    verified, blocked = loader.official_status()
+    log.info("Firmas oficiales tras sincronizar: %d verificadas · %d bloqueadas",
+             len(verified), len(blocked))
+    return "complete"
+
+
+async def wait_initial_sync(timeout=30):
+    """Bound only the deployment notice wait, never cancel channel synchronization."""
+    if not enabled():
+        return "disabled"
+    if _initial_sync is None:
+        return "pending"
+    try:
+        await asyncio.wait_for(_initial_sync.wait(), timeout)
+    except asyncio.TimeoutError:
+        return "pending"
+    return _initial_status
+
+
 async def auto(client):
     """Tarea de fondo: sincroniza poco después de arrancar y luego cada cierto tiempo."""
-    await asyncio.sleep(5)
+    global _initial_status
+    await asyncio.sleep(INITIAL_DELAY)
     while True:
-        if enabled():
-            try:
-                await run(client)
-            except SyncError as e:
-                log.warning("Addons: no pude leer @%s (%s)", ADDONS_CHANNEL, e)
-            except Exception as e:
-                report(e, "sincronizar addons", notify=False)
+        result = await _auto_official(client)
+        if _initial_sync is not None and not _initial_sync.is_set():
+            _initial_status = result
+            _initial_sync.set()
         from kitdev.core import custom_addons
         await custom_addons.auto(client)
         await asyncio.sleep(INTERVAL)
 
 
 def start_auto(client):
-    global _task
+    global _task, _initial_sync, _initial_status
     if _task is None or _task.done():
+        _initial_status = "pending"
+        _initial_sync = asyncio.Event()
         _task = asyncio.create_task(auto(client))
     return _task
 

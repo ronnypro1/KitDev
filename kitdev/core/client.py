@@ -56,10 +56,14 @@ class KitClient(Client):
         )
         set_notifier(lambda text, document=None: send_log(self, text, document, html_text=True))
 
-        from kitdev.core.loader import FAILED
+        from kitdev.core.loader import FAILED, official_status
 
-        if FAILED:
-            lines = "\n".join(f"• {name}: {reason}" for name, reason in FAILED.items())
+        _, blocked = official_status()
+        # Expected signature rejections have a dedicated final security notice.
+        other_failures = {name: reason for name, reason in FAILED.items()
+                          if not (name.startswith("addon ") and name[6:] in blocked)}
+        if other_failures:
+            lines = "\n".join(f"• {name}: {reason}" for name, reason in other_failures.items())
             await send_log(
                 self,
                 f"⚠️ **Plugins con errores al cargar**\n{html.escape(lines)}",
@@ -90,6 +94,13 @@ class KitClient(Client):
         return self
 
     async def stop(self, *args, **kwargs):
+        task = getattr(self, "_deploy_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
         from kitdev.core.inline import stop_bot
 
         from kitdev.core.addons import stop_auto

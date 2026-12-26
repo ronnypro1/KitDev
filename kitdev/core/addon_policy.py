@@ -1,6 +1,8 @@
 """Trust policy for official addons, applied both to downloads and local startup."""
 import re
 
+from cryptography.exceptions import InvalidSignature
+
 from kitdev.core import state
 from kitdev.core.addon_signatures import PREFIX, verify
 
@@ -48,6 +50,15 @@ def verify_official(name, raw, previous=None):
                 raise OfficialAddonError("Versión anterior o reutilizada con distinto contenido")
     except OfficialAddonError:
         raise
+    except InvalidSignature as exc:
+        raise OfficialAddonError("Firma Ed25519 inválida o clave incorrecta") from exc
+    except ValueError as exc:
+        reason = {
+            "Missing or invalid signature envelope": "Falta la cabecera de firma o no es válida",
+            "Hash mismatch": "SHA-256 no coincide con el contenido",
+            "Addon name mismatch": "El nombre firmado no coincide con el archivo",
+        }.get(str(exc), "Formato de la firma inválido")
+        raise OfficialAddonError(reason) from exc
     except Exception as exc:
         raise OfficialAddonError("Firma inválida, clave incorrecta o contenido modificado") from exc
     return meta, source
@@ -81,4 +92,5 @@ def remember_verified(meta):
         return
     records[name] = {**previous, **meta}
     state.save(data)
+
 

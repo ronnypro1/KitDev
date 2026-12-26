@@ -1,4 +1,5 @@
 """Exercise real loader and synchronization with generated test-only signing keys."""
+import asyncio
 import copy
 import importlib.util
 import os
@@ -137,6 +138,58 @@ class OfficialPolicyTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.addons, "sync", sync_rejected):
             await self.addons.run(None)
         self.assertEqual(len(self.notices), 4)
+
+    def test_expected_signature_rejection_is_not_reported_as_crash(self):
+        self.assertFalse(self.startup(b"unsigned"))
+        self.assertFalse(self.errors)
+        self.assertIn("Falta la cabecera", self.loader.FAILED["addon paste"])
+        self.assertTrue(self.startup(self.raw()))
+        self.assertFalse(self.loader.FAILED)
+        self.assertEqual(self.loader.loaded_count(), 1)
+
+    async def test_sync_rejection_marks_missing_addon_without_blocking_valid_live_version(self):
+        signed = self.raw()
+        self.assertEqual((await self.sync(signed))[0], "new")
+        async def latest(client):
+            return {"paste": object(), "quote": object()}, []
+        async def rejected(client, name, message):
+            return "skip", ("signature", "Falta la cabecera de firma o no es válida")
+        with patch.object(self.addons, "_latest", latest), patch.object(self.addons, "_install_one", rejected):
+            await self.addons.sync(None)
+        verified, blocked = self.loader.official_status()
+        self.assertEqual(set(verified), {"paste"})
+        self.assertEqual(blocked, {"quote"})
+
+    async def test_initial_sync_wait_is_bounded_and_reports_final_state(self):
+        self.addons._initial_sync = asyncio.Event()
+        self.assertEqual(await self.addons.wait_initial_sync(timeout=0.001), "pending")
+        self.assertFalse(self.addons._initial_sync.is_set())
+        async def initial(client):
+            self.assertTrue(self.startup(self.raw()))
+            return "complete"
+        async def custom(client):
+            pass
+        mod = types.ModuleType("kitdev.core.custom_addons")
+        mod.auto = custom
+        with patch.dict(sys.modules, {"kitdev.core.custom_addons": mod}), \
+             patch.object(self.addons, "_auto_official", initial), \
+             patch.object(self.addons, "INITIAL_DELAY", 0):
+            task = self.addons.start_auto(None)
+            try:
+                self.assertEqual(await self.addons.wait_initial_sync(timeout=1), "complete")
+                verified, blocked = self.loader.official_status()
+                self.assertEqual(set(verified), {"paste"})
+                self.assertFalse(blocked)
+            finally:
+                self.addons.stop_auto()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+
+    async def test_initial_sync_failure_distinguished_from_success(self):
+        async def failed(client):
+            raise self.addons.SyncError("network")
+        with patch.object(self.addons, "run", failed):
+            self.assertEqual(await self.addons._auto_official(None), "failed")
 
     def test_startup_valid_remembers_version(self):
         self.assertTrue(self.startup(self.raw()))

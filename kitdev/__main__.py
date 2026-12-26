@@ -36,8 +36,10 @@ def load_plugins():
     names = [item if kind == "plugin" else f"{item.stem} (addon)" for kind, item in loaded]
     log.info("Plugins: %s", ", ".join(names))
     verified, blocked = loader.official_status()
-    log.info("Firmas oficiales: %d verificadas · %d bloqueadas", len(verified), len(blocked))
+    log.info("Firmas oficiales locales (antes de sincronizar): %d verificadas · %d bloqueadas", len(verified), len(blocked))
     for label, reason in loader.FAILED.items():
+        if label.startswith("addon ") and label[6:] in blocked:
+            continue
         log.warning("No se cargó %s: %s", label, reason)
 
 

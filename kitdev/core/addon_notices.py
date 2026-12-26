@@ -22,7 +22,7 @@ def _safe_name(name):
     return html.escape("".join(c for c in str(name) if c.isprintable())[:64])
 
 
-def deployment_lines(verified, blocked, enabled, *, english=False):
+def deployment_lines(verified, blocked, enabled, *, english=False, sync_status="pending"):
     """Compact status that fits the existing animated deployment caption."""
     label = "Official addons" if english else "Addons oficiales"
     checked = "verified" if english else "verificados"
@@ -35,8 +35,11 @@ def deployment_lines(verified, blocked, enabled, *, english=False):
     if blocked:
         lines.append("⚠️ " + ", ".join(_safe_name(name) for name in sorted(blocked)[:4])
                      + (f" · +{len(blocked) - 4}" if len(blocked) > 4 else ""))
-    if not verified and enabled:
+    if enabled and sync_status == "pending":
         lines.append("Pending channel sync." if english else "Pendiente de sincronizar el canal.")
+    elif enabled and sync_status == "failed":
+        lines.append("Channel sync failed; local results shown." if english
+                     else "No se pudo sincronizar el canal; resultados locales.")
     return lines
 
 
@@ -56,6 +59,15 @@ def sync_notice(results, verified):
             version = "—"
             status = "⏭ Bloqueado"
             action = REASONS.get(data[0], "Rechazado")
+            if data[0] == "signature" and data[1] in {
+                "Falta la cabecera de firma o no es válida",
+                "SHA-256 no coincide con el contenido",
+                "El nombre firmado no coincide con el archivo",
+                "Firma Ed25519 inválida o clave incorrecta",
+                "Formato de la firma inválido",
+                "Versión anterior o reutilizada con distinto contenido",
+            }:
+                action = html.escape(data[1])
         rows.append((safe, version, status, action))
     visible = rows[:12]
     title = "🔐 <b>Addons oficiales · verificación</b>"

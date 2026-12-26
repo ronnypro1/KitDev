@@ -24,7 +24,7 @@ from pyrogram.handlers import CallbackQueryHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import banner, carbon, consolepic, loader, store, sudo
+from kitdev.core import carbon, consolepic, loader, store, sudo
 from kitdev.core.assistant import get_assistant
 from kitdev.core.errors import safe
 from kitdev.core.i18n import current, t
@@ -175,8 +175,11 @@ async def announce(client):
     from kitdev.core.client import _visible  # import tardío: client carga este módulo al arrancar
     from kitdev.core import addon_notices, addons
 
+    sync_status = await addons.wait_initial_sync()
     verified, blocked = loader.official_status()
-    addon_lines = addon_notices.deployment_lines(verified, blocked, addons.enabled(), english=current() == "en")
+    addon_lines = addon_notices.deployment_lines(
+        verified, blocked, addons.enabled(), english=current() == "en", sync_status=sync_status
+    )
     me = await client.get_me()
     name = _visible(" ".join(filter(None, [me.first_name, me.last_name]))) or "?"
     token, bot_username = await get_assistant(client)
@@ -187,7 +190,7 @@ async def announce(client):
     lines.append(t("deploy.db", db=html.escape(store.db_label())))
     lines.append(t("deploy.support", channel=loader.CREDIT_URL.rstrip("/").rsplit("/", 1)[-1]))
     caption = f"{t('deploy.title')}\n\n<blockquote>{chr(10).join(lines)}</blockquote>\n\n" + "\n".join(addon_lines)
-    plugins = banner.LOADED or len(loader.plugin_names()) + len(list(loader.addon_files()))
+    plugins = loader.loaded_count()
     args = (__version__, pyrogram.__version__, platform.python_version(), plugins)
     animations, photo = [], None
     try:  # MP4 (si hay ffmpeg) y GIF con la barra que se llena y brilla; salen de la caché si nada cambió

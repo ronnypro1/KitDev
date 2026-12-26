@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from kitdev import plugins
+from kitdev.core.addon_policy import OfficialAddonError
 from kitdev.core.decorators import ADDON_PREFIX, forget
 from kitdev.core.errors import report
 
@@ -34,7 +35,10 @@ def _guard(label, func):
         func()
     except (Exception, SystemExit) as e:
         FAILED[label] = f"{type(e).__name__}: {e}"[:200]
-        report(e, f"cargar {label}", notify=False)
+        if isinstance(e, OfficialAddonError):
+            log.warning("%s bloqueado: %s", label, e)
+        else:
+            report(e, f"cargar {label}", notify=False)
         return False
     FAILED.pop(label, None)
     return True
@@ -52,6 +56,13 @@ def load_plugin(name):
 
 def addon_loaded(name):
     return f"{ADDON_PREFIX}{name}" in sys.modules
+
+
+def loaded_count():
+    """Count currently loaded modules, including addons recovered after startup."""
+    return sum(f"kitdev.plugins.{name}" in sys.modules for name in plugin_names()) + sum(
+        addon_loaded(path.stem) for path in addon_files()
+    )
 
 
 def official_status():
@@ -102,7 +113,8 @@ def load_addon(path):
         sys.modules.pop(module_name, None)
         if candidate:
             BLOCKED_OFFICIAL.add(name)
-            log.warning("Addon oficial bloqueado: %s", name)
+            if not FAILED.get(f"addon {name}", "").startswith("OfficialAddonError:"):
+                log.warning("Addon oficial bloqueado: %s", name)
     elif signed_meta is not None:
         VERIFIED_ADDONS[name] = dict(signed_meta)
         log.info("Addon oficial verificado: %s v%s | Ed25519 | SHA-256 %s",
