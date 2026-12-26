@@ -238,6 +238,7 @@ kitdev attach   # ve lo que hace en segundo plano (salir: Ctrl+B y luego D)
 kitdev stop     # lo detiene
 kitdev status   # dice si está instalado y corriendo
 kitdev update   # actualiza KitDev
+kitdev branch   # selecciona main o dev (detén primero KitDev)
 kitdev session  # genera la sesión (SESSION_STRING)
 kitdev config   # configura el .env paso a paso
 kitdev env      # edita el .env con nano
@@ -251,7 +252,8 @@ kitdev help     # la lista completa
 - Si el repositorio es privado, el instalador te pide un token de GitHub de solo lectura al descargar y al actualizar. No se guarda en ningún archivo.
 - El **idioma** (español, inglés o portugués) se pregunta la primera vez y se recuerda; `kitdev lang` lo cambia y `KITDEV_LANG=en kitdev` lo fija sin preguntar.
 - `kitdev bg` usa `tmux`, que no sobrevive a un reinicio del servidor: para que arranque solo, mira [Segundo plano](segundo-plano.md). `kitdev quote` instala la [API de citas local](addons.md) como servicio de systemd.
-- Probado en Ubuntu 24.04. En Fedora, Arch y openSUSE los comandos de cada gestor se verificaron con simulación, pero no en esas distribuciones reales; si usas otra, el instalador te dice qué instalar a mano.
+- Probado en Ubuntu 24.04 y CachyOS (Arch). En Fedora y openSUSE los comandos de cada gestor se verificaron con simulación; si usas otra distribución, el instalador te dice qué instalar a mano.
+- La opción 10 del menú o `kitdev branch dev` / `kitdev branch main` permite cambiar de rama. Detén primero KitDev, conserva una copia de tus datos y revisa cualquier cambio local. El instalador conserva `.env` y `data/` e instala las dependencias de destino.
 
 ## Termux (Android)
 
@@ -268,12 +270,12 @@ wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bas
 El instalador te guía paso a paso, con la misma barra de progreso de la consola de KitDev:
 
 1. Instala los paquetes de Termux y descarga KitDev en `~/KitDev`.
-2. Crea el entorno virtual e instala las dependencias (si `pip` falla, prueba solo lo mínimo).
+2. Crea el entorno virtual e instala las dependencias obligatorias; si es necesario utiliza `python-cryptography` nativo de Termux y verifica Ed25519.
 3. Te pide el `API_ID` y el `API_HASH` y **genera tu sesión** ahí mismo, sin que copies nada. Si ya tienes una, eliges **Omitir** (se queda la del `.env`) o **pegarla**.
 4. Te pregunta el prefijo, si activas los addons, si quieres tu propio bot y grupo de logs y qué [base de datos](base-de-datos.md) usar (SQLite, MongoDB o PostgreSQL con una URI; instala `pymongo` o `pg8000` y pasa tus datos si hace falta).
 5. Te deja iniciar KitDev o dejarlo en segundo plano con `tmux` y `termux-wake-lock`.
 
-Cuando termina, `bash ~/KitDev/install-termux.sh` vuelve a abrir el menú: ahí puedes **generar la sesión**, **configurar el `.env`**, **actualizar** KitDev, iniciarlo, editar el `.env` con `nano` o **instalar la API de citas local** del addon `quote` (opción 8). Lo puedes ejecutar las veces que quieras: no borra nada y, si pulsas Enter, conserva lo que ya tengas en el `.env`.
+Cuando termina, `bash ~/KitDev/install-termux.sh` vuelve a abrir el menú: ahí puedes **generar la sesión**, **configurar el `.env`**, **actualizar** KitDev, iniciarlo, editar el `.env` con `nano` o **instalar la API de citas local** del addon `quote` (opción 8). Con KitDev detenido, la opción 9 permite cambiar entre `main` (estable) y `dev` (pruebas), conservando los datos y la configuración. Lo puedes ejecutar las veces que quieras: no borra nada y, si pulsas Enter, conserva lo que ya tengas en el `.env`.
 
 - Si el repositorio es privado, el instalador te pide un token de GitHub de solo lectura al descargar y al actualizar. No se guarda en ningún archivo.
 - Lo primero que pregunta es el **idioma** del instalador: español, inglés o portugués (propone el de tu teléfono). Para fijarlo sin preguntar: `KITDEV_LANG=en bash install-termux` (`es`, `en` o `pt`).
@@ -286,10 +288,10 @@ Si prefieres hacerlo tú:
 
 ```bash
 pkg update -y && pkg upgrade -y
-pkg install -y python git clang make nano
+pkg install -y python git clang make nano python-cryptography
 git clone https://github.com/ronnypro1/KitDev.git
 cd KitDev
-python -m venv venv
+python -m venv --system-site-packages venv
 source venv/bin/activate
 pip install -r requirements.txt
 python gen_session.py
@@ -316,14 +318,7 @@ Así se ve en una tablet Android (aarch64, Python 3.14):
 - **Primer arranque:** tarda unos segundos más, porque crea el grupo de logs y el bot asistente.
 - **Una sesión por instalación:** si ya usas KitDev en un VPS, genera una sesión nueva para el celular. Con la misma sesión en dos lugares, Telegram la invalida.
 
-**Si `pip install -r requirements.txt` falla.** `uvloop` y `tgcrypto` son aceleraciones opcionales: KitDev funciona sin ellas. Si alguna da error al compilar (suele pasar con versiones de Python más viejas en Termux, que se identifican como Linux), instala lo mínimo:
-
-```bash
-pip install kurigram==2.2.26 python-dotenv tzdata
-pip install tgcrypto
-```
-
-Si `tgcrypto` también falla, sáltalo. El aviso `TgCrypto is missing` es inofensivo.
+**Si `pip install -r requirements.txt` falla.** Usa la opción 4 del instalador: conserva las dependencias obligatorias y solo omite los aceleradores opcionales si es necesario. Si falla `cryptography` por una biblioteca de OpenSSL ausente, actualiza todos los paquetes con `pkg upgrade` y vuelve a intentarlo. Nunca desactives la verificación de firmas; no se admiten actualizaciones parciales de Termux.
 
 **Dejarlo encendido.** Android puede cerrar Termux para ahorrar batería. Para reducir el riesgo:
 

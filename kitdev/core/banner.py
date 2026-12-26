@@ -1,6 +1,7 @@
 # kitdev/core/banner.py
 
 import asyncio
+import logging
 import os
 import platform
 import sys
@@ -57,6 +58,17 @@ def show_banner():
         sys.stdout.flush()
 
 
+class _ProgressLogFilter(logging.Filter):
+    """Finish the transient console line before a logging handler writes."""
+    def __init__(self, progress):
+        super().__init__()
+        self.progress = progress
+
+    def filter(self, record):
+        self.progress.separate()
+        return True
+
+
 class Progress:
     """Barra de progreso en una sola línea (solo se anima en una terminal)."""
 
@@ -64,9 +76,15 @@ class Progress:
         self.total = max(total, 1)
         self.active = animated()
         self.open = False
+        self._log_filter = _ProgressLogFilter(self)
+        self._handlers = []
         if self.active:
             _enable_ansi()
             sys.stdout.write("\033[?25l")
+            # logging.basicConfig sends records to stderr, while the bar uses stdout.
+            for handler in logging.getLogger().handlers:
+                handler.addFilter(self._log_filter)
+                self._handlers.append(handler)
 
     def update(self, step, text):
         if not self.active:
@@ -79,10 +97,19 @@ class Progress:
         self.open = True
         time.sleep(0.12)
 
+    def separate(self):
+        if self.active and self.open:
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+            self.open = False
+
     def close(self, text=None):
         if not self.active:
             return
         self.active = False
+        for handler in self._handlers:
+            handler.removeFilter(self._log_filter)
+        self._handlers.clear()
         if text:
             bar = "█" * BAR_WIDTH
             sys.stdout.write(f"\r\033[38;5;39m[{bar}]{RESET} 100% {text}\033[K\n")
@@ -117,3 +144,4 @@ async def show_ready():
     finally:
         out.write("\033[?25h")
         out.flush()
+

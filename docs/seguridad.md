@@ -25,10 +25,11 @@ git check-ignore -v .env   # debe indicar que .env está ignorado
 
 Un plugin o un addon se ejecuta con acceso a tu cuenta y a tu equipo, igual que el resto de KitDev.
 
-- `.install` y la sincronización de addons pasan cada archivo por una **revisión estática** que busca patrones peligrosos (`eval`, `exec`, `os.system`, leer la sesión...). Los avisos altos bloquean la instalación. Con `.install` a mano, cualquier aviso pide `.install force`; los addons del canal oficial aceptan los avisos medios y los anotan en la consola.
+- Los addons oficiales requieren una firma Ed25519 válida de la clave pública fijada en KitDev, que autentica el nombre, la versión y el SHA-256. Se verifican al arrancar y al sincronizar; no se admiten firmas inválidas ni versiones anteriores o reutilizadas con otro contenido (mientras se conserve el historial de versiones).
+- La **revisión estática** detecta patrones peligrosos. Los canales oficiales y externos bloquean los avisos altos; los medios se registran. La instalación manual con `.install` requiere confirmación explícita del propietario, vinculada al archivo exacto y válida cinco minutos, incluso sin avisos.
 - La revisión es una ayuda, **no una garantía**: el código ofuscado puede esquivarla. Lee el código antes de instalarlo.
-- Instala solo desde fuentes que conozcas. Si cambias `ADDONS_CHANNEL`, el canal que pongas podrá publicar código que se ejecutará en tu equipo: no uses canales de desconocidos.
-- Quien administra el canal oficial puede publicar addons: esa cuenta debe tener verificación en dos pasos.
+- Instala solo desde fuentes que conozcas. Cambiar `ADDONS_CHANNEL` no cambia la clave de confianza oficial. Si autorizas un canal externo con `.addons channel`, el código se ejecuta con los permisos de tu cuenta; su hash no autentica al autor y activar auto permite futuras actualizaciones.
+- Protege la cuenta que administra el canal oficial con verificación en dos pasos y la clave privada de firma con cifrado, una contraseña única y una copia de seguridad fuera del repositorio. Nunca compartas la clave privada.
 
 ## Tu servidor
 

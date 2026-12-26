@@ -26,7 +26,8 @@ ADDONS=true
 
 - Se sincroniza poco después de arrancar y luego cada 6 horas. `.addons sync` lo hace ahora mismo.
 - Toda instalación y actualización oficial requiere una firma Ed25519 válida que autentica nombre, versión y SHA-256 del código. También se verifica el archivo local antes de cargarlo al arrancar; si falta la clave, la firma no es válida o la versión retrocede, el addon no se ejecuta. No se borra el archivo bloqueado.
-- Al arrancar, la consola indica cada firma oficial comprobada (versión y SHA-256) y el aviso de despliegue muestra el número de addons verificados o bloqueados. Las instalaciones, actualizaciones y nuevos rechazos de sincronización se informan en el grupo de logs con una tabla compacta y alternativa de texto. Los rechazos idénticos no se notifican repetidamente en las sincronizaciones automáticas del mismo proceso.\n- Cada archivo pasa por la misma **revisión de seguridad** que `.install`. Los avisos **altos** (`eval`, `os.system`, leer la sesión…) bloquean la instalación y te dicen por qué; los **medios** (usar internet, leer variables de entorno) se aceptan y se anotan en la consola, porque el archivo viene del canal oficial. Con `.install` a mano se requiere confirmación del propietario incluso si no hay avisos. La revisión estática no garantiza seguridad.
+- Al arrancar, la consola indica cada firma oficial comprobada (versión y SHA-256) y el aviso de despliegue espera el primer intento de sincronización (hasta 30 segundos) y muestra los addons verificados o bloqueados; si falla o sigue pendiente, lo indica. Las instalaciones, actualizaciones y nuevos rechazos de sincronización se informan en el grupo de logs con una tabla compacta y alternativa de texto. Los rechazos idénticos no se notifican repetidamente en las sincronizaciones automáticas del mismo proceso.
+- Cada archivo pasa por la misma **revisión de seguridad** que `.install`. Los avisos **altos** (`eval`, `os.system`, leer la sesión…) bloquean la instalación y te dicen por qué; los **medios** (usar internet, leer variables de entorno) se aceptan y se anotan en la consola, porque el archivo viene del canal oficial. Con `.install` a mano se requiere confirmación del propietario incluso si no hay avisos. La revisión estática no garantiza seguridad.
 - Se omiten los que usan el nombre de un plugin incluido, repiten comandos que ya existen, pesan demasiado o fallan al cargar. Si falla una actualización, se conserva la versión que ya funcionaba.
 - Un addon que instalaste **a mano** con `.install` no se toca.
 - Si quitas con `.uninstall` uno que vino del canal, **no vuelve solo**. Para traerlo de nuevo: `.addons install nombre`.
@@ -35,13 +36,13 @@ ADDONS=true
 
 > Lo que publica el canal corre con acceso a tu cuenta, igual que cualquier plugin. Confía solo en el canal oficial y mantén protegida la cuenta que lo administra (verificación en dos pasos).
 
-## Migración a firmas oficiales (rama dev)
+## Migración a firmas oficiales
 
-**La clave pública definitiva ya está fijada en el código. No integrar esta rama en producción hasta firmar, publicar y probar los cuatro addons oficiales.** Los archivos oficiales existentes sin firma no se ejecutarán con la nueva política. No necesitas borrar los que ya estaban registrados: al sincronizar los archivos firmados, se sustituyen conservando el historial. Si un archivo antiguo no tiene registro de procedencia, se conserva y se debe revisar antes de retirarlo manualmente.
+**Los cuatro addons oficiales v1.0.0 ya están firmados y probados en Termux y CachyOS.** Los archivos oficiales existentes sin firma no se ejecutarán con la nueva política. No necesitas borrar los que ya estaban registrados: al sincronizar los archivos firmados, se sustituyen conservando el historial. Si un archivo antiguo no tiene registro de procedencia, se conserva y se debe revisar antes de retirarlo manualmente.
 
 La clave pública oficial está fijada en `kitdev/core/addon_policy.py` (`OFFICIAL_PUBLIC_KEY_HEX`). No se puede sustituir mediante el entorno ni mediante ajustes. Sin clave válida, la carga oficial queda bloqueada; no existe modo de aceptar archivos oficiales sin firma.
 
-En el equipo privado del mantenedor, desde la raíz de KitDev (con las dependencias instaladas):
+Solo para crear un par de claves nuevo durante una rotación coordinada, en el equipo privado del mantenedor, desde la raíz de KitDev (con las dependencias instaladas). **No generes otra clave para firmar actualizaciones rutinarias**; usa la clave existente que corresponde a la pública fijada en el código:
 
 ```bash
 mkdir -p -m 700 ~/.config/kitdev-signing
