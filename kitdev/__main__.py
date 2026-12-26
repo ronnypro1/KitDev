@@ -1,6 +1,7 @@
 # kitdev/__main__.py
 
 import sys
+import os
 
 from pyrogram.errors import RPCError
 
@@ -43,9 +44,15 @@ def load_plugins():
 
 
 def _main():
+    if os.name == "posix":
+        os.umask(0o077)
     setup_logging()
     from kitdev.core.backup import apply_pending
 
+    from pathlib import Path
+    from kitdev.core.private_storage import private_directory
+    if Path("data").exists() or Path("data").is_symlink():
+        private_directory("data")
     apply_pending()  # si pediste .restore, se aplica ahora, antes de abrir la base
     show_banner()
     banner.startup_begin()
@@ -56,6 +63,7 @@ def _main():
 
         # Restaurar antes de abrir la base, para no ocultar una instalación vacía.
         autobackup.restore_if_empty()
+        private_directory("data")
         store.bootstrap()
         banner.startup_step(10, "Base de datos lista · cargando plugins")
 

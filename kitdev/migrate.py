@@ -26,8 +26,11 @@ Si migras a SQLite mientras KitDev corre, páralo antes: sus ajustes en memoria 
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
+from getpass import getpass, GetPassWarning
+import warnings
 from pathlib import Path
 
 from kitdev.core import store
@@ -40,12 +43,14 @@ SQLITE_SUFFIXES = (".sqlite3", ".sqlite", ".db")
 
 def is_sqlite_spec(spec):
     spec = (spec or "").strip().lower()
-    return spec in SQLITE_WORDS or spec.endswith(SQLITE_SUFFIXES)
+    return not store.is_remote_url(spec) and (spec in SQLITE_WORDS or spec.endswith(SQLITE_SUFFIXES))
 
 
 def read_sqlite(path):
     """{tabla: [fila como dict]} de las tablas de KitDev que existan en el archivo (sin modificarlo)."""
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    from kitdev.core.private_storage import protect_sqlite
+    protect_sqlite(path)
+    conn = sqlite3.connect(Path(path).absolute().as_uri() + "?mode=ro", uri=True)
     try:
         have = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         data = {}
@@ -61,6 +66,8 @@ def read_sqlite(path):
 
 
 def read_state(path):
+    from kitdev.core.private_storage import private_file
+    private_file(path)
     try:
         data = json.loads(Path(path).read_text())
     except (OSError, ValueError):
@@ -107,6 +114,12 @@ def migrate(backend, tables, state, dry_run=False, force=False, out=print):
     bad = [n for n, rows in tables.items() if counts[n] < len(rows)]
     if not bad:
         bad = _differences(tables, backend)
+    if state is not None:
+        try:
+            if json.loads(backend.read_state() or "null") != state:
+                bad.append("_state")
+        except (ValueError, TypeError):
+            bad.append("_state")
     if bad:
         out("Aviso: las filas de " + ", ".join(bad) + " no quedaron iguales en el destino al volver a leerlas.")
         return 1
@@ -118,13 +131,18 @@ def migrate(backend, tables, state, dry_run=False, force=False, out=print):
 
 
 class _NoBase:
-    """Destino SQLite que aún no existe, en una simulación: no se crea nada."""
+    """Destino SQLite en simulación: únicamente inspecciona, sin crear tablas."""
 
     label = "SQLite"
     name = "sqlite"
 
+    def __init__(self, path):
+        self.path = Path(path)
+
     def counts(self):
-        return {}
+        counts = {name: len(rows) for name, rows in read_sqlite(self.path).items()} if self.path.exists() else {}
+        counts["_state"] = int(store.sqlite_state_path(self.path).exists())
+        return counts
 
 
 def _env_url():
@@ -171,7 +189,7 @@ def load_source(spec, db, state_file):
         payload = source.read_state()
         state = json.loads(payload) if payload else None
     except Exception as e:
-        raise ValueError(f"No pude leer {source.label}: {e}") from None
+        raise ValueError(f"No pude leer {source.label} ({type(e).__name__}).") from None
     finally:
         try:
             source.close()
@@ -186,8 +204,8 @@ def open_destination(spec, db, dry_run):
     """Abre el destino y lo prepara (crea las tablas si es la primera vez). Lanza ValueError si no se puede."""
     if is_sqlite_spec(spec):
         path = _sqlite_path(spec, db)
-        if dry_run and not path.exists():
-            return _NoBase(), str(path)
+        if dry_run:
+            return _NoBase(path), str(path)
         backend = store.SqliteBackend(path)
         backend.init_sync()
         return backend, str(path)
@@ -205,11 +223,13 @@ def open_destination(spec, db, dry_run):
     except SystemExit as e:
         raise ValueError(str(e)) from None
     except Exception as e:
-        raise ValueError(f"No pude preparar la base: {e}") from None
+        raise ValueError(f"No pude preparar la base ({type(e).__name__}).") from None
     return backend, f"base «{_where(backend)}»"
 
 
 def main(argv=None):
+    if os.name == "posix":
+        os.umask(0o077)
     parser = argparse.ArgumentParser(
         prog="python -m kitdev.migrate",
         description="Pasa tus datos entre SQLite, MongoDB y PostgreSQL, en cualquier dirección.",
@@ -217,11 +237,11 @@ def main(argv=None):
     parser.add_argument(
         "--from",
         dest="src",
-        help="origen: URI de MongoDB o PostgreSQL, archivo SQLite, «sqlite» o «env» (DATABASE_URL del .env); "
+        help="origen: URI de MongoDB o PostgreSQL, «prompt» (entrada oculta), archivo SQLite, «sqlite» o «env» (DATABASE_URL del .env); "
         "por defecto, data/kitdev.sqlite3",
     )
     parser.add_argument(
-        "--to", help="destino: URI de MongoDB o PostgreSQL, archivo SQLite o «sqlite» (por defecto, DATABASE_URL del .env)"
+        "--to", help="destino: URI de MongoDB o PostgreSQL, «prompt» (entrada oculta), archivo SQLite o «sqlite» (por defecto, DATABASE_URL del .env)"
     )
     parser.add_argument("--db", default=str(DEFAULT_DB), help="archivo SQLite que significa «sqlite»")
     parser.add_argument("--state", default=str(DEFAULT_STATE), help="ajustes del origen cuando es el SQLite por defecto")
@@ -230,12 +250,27 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     src = args.src
+    dst = args.to
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", GetPassWarning)
+            if src == "prompt":
+                src = getpass("URI del origen (no se muestra): ").strip()
+                if not src:
+                    return 2
+            if dst == "prompt":
+                dst = getpass("URI del destino (no se muestra): ").strip()
+                if not dst:
+                    return 2
+    except (GetPassWarning, EOFError):
+        print("No hay un terminal seguro para introducir la URI.")
+        return 2
     if src is not None and src.strip().lower() == "env":
         src = _env_url()
         if not src:
             print("DATABASE_URL está vacío en el .env: no hay una base remota que leer.")
             return 2
-    dst = args.to or _env_url()
+    dst = dst or _env_url()
     if not dst:
         print(
             "Indica el destino con --to o con DATABASE_URL en el .env (una URI de MongoDB o PostgreSQL, "
@@ -252,7 +287,14 @@ def main(argv=None):
         print(e)
         return 2
     print(f"Origen: {origin}\nDestino: {backend.label}, {where}")
-    code = migrate(backend, tables, state, dry_run=args.dry_run, force=args.force)
+    try:
+        code = migrate(backend, tables, state, dry_run=args.dry_run, force=args.force)
+    except Exception as e:
+        print(f"No pude completar la migración ({type(e).__name__}). El origen no fue eliminado.")
+        return 2
+    finally:
+        if hasattr(backend, "close"):
+            backend.close()
     if code == 0 and not args.dry_run:
         if backend.name == "sqlite":
             print("Quita DATABASE_URL del .env (o déjalo vacío) y reinicia KitDev: usará este SQLite.")

@@ -103,6 +103,7 @@ cred_title|Tus credenciales de Telegram|Your Telegram credentials|Suas credencia
 cred_info|  Entra a https://my.telegram.org, inicia sesión, abre «API development tools» y copia el api_id y el api_hash.|  Go to https://my.telegram.org, sign in, open «API development tools» and copy the api_id and the api_hash.|  Acesse https://my.telegram.org, entre, abra «API development tools» e copie o api_id e o api_hash.
 ask_api_id|API_ID (solo números)|API_ID (numbers only)|API_ID (só números)
 err_api_id|El API_ID son solo dígitos.|The API_ID is digits only.|O API_ID são só dígitos.
+secret_keep|(Enter para conservar el valor actual)|(Enter to keep the current value)|(Enter para manter o valor atual)
 ask_api_hash|API_HASH (32 letras y números)|API_HASH (32 letters and numbers)|API_HASH (32 letras e números)
 err_api_hash|El API_HASH tiene 32 caracteres hexadecimales (0-9, a-f).|The API_HASH has 32 hexadecimal characters (0-9, a-f).|O API_HASH tem 32 caracteres hexadecimais (0-9, a-f).
 sess_saved|SESSION_STRING guardada en el .env|SESSION_STRING saved in the .env|SESSION_STRING salva no .env
@@ -454,15 +455,19 @@ step() {
 
 # Ejecuta un comando con un spinner; el detalle se guarda en $LOG y, si falla, se muestran las últimas líneas.
 run() {
-  local msg=$1 start=$SECONDS pid rc i=0
+  local msg=$1 start=$SECONDS pid rc i=0 cols short_msg
   shift
   printf '\n$ %s\n' "$*" >>"$LOG"
   "$@" >>"$LOG" 2>&1 &
   pid=$!
   if [ "$ANIM" = 1 ]; then
     cursor_hide
+    cols=$(tput cols 2>/dev/null || printf '80')
+    [[ "$cols" =~ ^[0-9]+$ ]] || cols=80
+    [ "$cols" -ge 20 ] || cols=20
+    short_msg="${msg:0:$((cols - 16))}"
     while kill -0 "$pid" 2>/dev/null; do
-      printf '\r%s%s%s %s… %ss\033[K' "$C_CYAN" "${SPIN[i % 10]}" "$C_RESET" "$msg" "$((SECONDS - start))"
+      printf '\r%s%s%s %s… %ss\033[K' "$C_CYAN" "${SPIN[i % 10]}" "$C_RESET" "$short_msg" "$((SECONDS - start))"
       i=$((i + 1))
       sleep 0.1
     done
@@ -470,6 +475,7 @@ run() {
   wait "$pid"
   rc=$?
   cursor_show
+  [ "$ANIM" = 1 ] && printf '\r\033[K'
   if [ "$rc" -eq 0 ]; then
     ok "$msg ($((SECONDS - start)) s)"
   else
@@ -557,7 +563,13 @@ valid_prefix() { [ -n "$1" ] && [ "${#1}" -le 3 ] && [[ ! "$1" =~ [[:space:]] ]]
 ask_valid() {
   local prompt=$1 check=$2 msg=$3 def="${4:-}" secret="${5:-}"
   while :; do
-    if [ -n "$secret" ]; then ask_secret "$prompt"; else ask "$prompt" "$def"; fi
+    if [ -n "$secret" ]; then
+      [ -n "$def" ] && prompt="$1 $(m secret_keep)"
+      ask_secret "$prompt"
+      REPLY="${REPLY:-$def}"
+    else
+      ask "$prompt" "$def"
+    fi
     if "$check" "$REPLY"; then return; fi
     warn "$msg"
   done
@@ -572,20 +584,25 @@ env_get() {
 
 # env_set CLAVE valor: cambia la línea (o descomenta la de la plantilla, o la añade). El valor se pasa por el
 # entorno de awk para que caracteres como \ o & no se interpreten.
-env_set() {
-  local key=$1 val=$2 pat tmp="$ENV_FILE.tmp"
+env_set() (
+  umask 077
+  local key=$1 val=$2 pat tmp
+  [ ! -L "$ENV_FILE" ] || return 1
   if [ ! -f "$ENV_FILE" ]; then
     if [ -f "$DIR/.env.example" ]; then cp "$DIR/.env.example" "$ENV_FILE"; else : >"$ENV_FILE"; fi
   fi
+  chmod 600 "$ENV_FILE" || return 1
+  tmp=$(mktemp "$ENV_FILE.XXXXXXXX") || return 1
+  trap 'rm -f -- "$tmp"' EXIT
   if grep -qE "^$key=" "$ENV_FILE"; then pat="^$key="; else pat="^# ?$key="; fi
   K="$key" V="$val" P="$pat" awk '
     BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"]; p = ENVIRON["P"]; done = 0 }
     !done && $0 ~ p { print k "=" v; done = 1; next }
     { print }
     END { if (!done) print k "=" v }
-  ' "$ENV_FILE" >"$tmp" && mv "$tmp" "$ENV_FILE"
+  ' "$ENV_FILE" >"$tmp" && mv -- "$tmp" "$ENV_FILE" || return 1
   chmod 600 "$ENV_FILE"
-}
+)
 
 # ---------- GitHub (el repositorio es privado por ahora: se usa un token de solo lectura) ----------
 
@@ -654,6 +671,7 @@ a key, helper or tag message obtained from the candidate checkout.
 from __future__ import annotations
 
 import argparse
+import base64
 import os
 from pathlib import Path
 import re
@@ -678,9 +696,29 @@ def tag_name(branch: str, commit: str) -> str:
     return f"{TAG_PREFIX}-{branch}-{commit}"
 
 
-def git(repo: Path, *args: str, timeout: int = 30) -> str:
+def git_environment(*, fetch: bool = False) -> dict:
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C")
     env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    token = env.pop("KITDEV_GIT_TOKEN", "").strip()
+    if token and fetch:
+        # Only the official GitHub HTTPS URL gets the explicitly configured
+        # read-only token. Never put it in argv, the remote URL or git config.
+        scope = "http.https://github.com/ronnypro1/KitDev.git."
+        header = "Authorization: Basic " + base64.b64encode(
+            f"x-access-token:{token}".encode()
+        ).decode("ascii")
+        i = int(env.get("GIT_CONFIG_COUNT", "0"))
+        for key, value in ((scope + "extraHeader", ""), (scope + "extraHeader", header),
+                           (scope + "followRedirects", "false")):
+            env[f"GIT_CONFIG_KEY_{i}"] = key
+            env[f"GIT_CONFIG_VALUE_{i}"] = value
+            i += 1
+        env["GIT_CONFIG_COUNT"] = str(i)
+    return env
+
+
+def git(repo: Path, *args: str, timeout: int = 30) -> str:
+    env = git_environment(fetch=bool(args and args[0] == "fetch"))
     try:
         result = subprocess.run(
             ["git", "--no-replace-objects", "-C", str(repo), *args],
@@ -1172,7 +1210,7 @@ configure_credentials() {
   ask_valid "$(m ask_api_id)" valid_api_id "$(m err_api_id)" "$cur"
   env_set API_ID "$REPLY"
   cur=$(env_get API_HASH)
-  ask_valid "$(m ask_api_hash)" valid_api_hash "$(m err_api_hash)" "$cur"
+  ask_valid "$(m ask_api_hash)" valid_api_hash "$(m err_api_hash)" "$cur" secret
   env_set API_HASH "$REPLY"
 }
 

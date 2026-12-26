@@ -50,8 +50,7 @@ _tasks = set()
 
 async def _run(*cmd, timeout=GIT_TIMEOUT):
     """Ejecuta un comando en la carpeta del proyecto. Devuelve (código, salida, errores)."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C")  # nunca pide usuario ni contraseña
-    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    env = release_signatures.git_environment(fetch=cmd[:3] == ("git", "--no-replace-objects", "fetch"))
     try:
         proc = await asyncio.create_subprocess_exec(
             *cmd,
@@ -107,7 +106,21 @@ async def check():
         return None
     code, _, err = await _git("fetch", "--quiet", "--no-tags", remote, f"refs/heads/{remote_branch}")
     if code:
-        log.info("No se buscaron actualizaciones en %s (Git: %s)", upstream, code)
+        # Classify raw stderr locally; never echo it (can contain credentials).
+        diagnostic = err.lower()
+        if any(hint in diagnostic for hint in (
+            "could not read username", "authentication failed", "repository not found",
+            "permission denied (publickey)", "terminal prompts disabled", "access denied",
+            "http 403", "http 401", "error: 403", "error: 401",
+        )):
+            log.info("Actualizaciones privadas: GitHub no autorizó el acceso a %s. "
+                     "Usa kitdev update con tu token de lectura, una credencial Git o KITDEV_GIT_TOKEN opcional.", upstream)
+        elif code == 124 or any(hint in diagnostic for hint in (
+            "could not resolve", "failed to connect", "timed out", "network is unreachable",
+        )):
+            log.info("No se pudieron consultar actualizaciones en %s: conexión no disponible.", upstream)
+        else:
+            log.info("No se buscaron actualizaciones en %s (Git: %s). Revisa el acceso a origin.", upstream, code)
         return None
     code, out, _ = await _git("rev-parse", "--verify", "FETCH_HEAD^{commit}")
     target = out.strip()

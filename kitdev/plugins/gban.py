@@ -88,6 +88,8 @@ async def _apply(client, user, reason, update):
     extra = ""
     if stats["noperm"] or stats["admin"] or stats["fail"]:
         extra = "\n" + t("gban.skipped", noperm=stats["noperm"], admin=stats["admin"], fail=stats["fail"])
+    if stats["unavailable"]:
+        extra += "\n" + t("gban.unavailable", count=stats["unavailable"])
     shown = t("admin.reason", reason=html.escape(reason)) if reason else ""
     text = t("gban.done", user=mention, ok=stats["ok"], total=len(groups)) + (f"\n{shown}" if shown else "") + extra
     await send_log(client, text, html_text=True)  # queda constancia aunque el mensaje efímero desaparezca

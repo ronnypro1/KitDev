@@ -130,31 +130,38 @@ def known_group(chat_id):
     return any(chat_id == cid for cid, _ in _groups)
 
 
+def _participant_unavailable(error):
+    return (getattr(error, "ID", "") in {"PARTICIPANT_ID_INVALID", "PEER_ID_INVALID"}
+            or type(error).__name__ in {"ParticipantIdInvalid", "PeerIdInvalid"}
+            or isinstance(error, (PeerIdInvalid, KeyError, ValueError)))
+
+
 async def ban_in(client, chat_id, user_id):
-    """Banea en un grupo. Devuelve "ok", "admin" (la persona es admin), "noperm" o "fail"."""
-    try:
-        await retry_flood(client.ban_chat_member, chat_id, user_id)
-        return "ok"
-    except (UserAdminInvalid, UserCreator):
-        return "admin"
-    except (ChatAdminRequired, RightForbidden):
-        return "noperm"
-    except (PeerIdInvalid, KeyError, ValueError):
-        # Telegram aún no conoce a esa persona en esta sesión: se le pide que la vea y se reintenta
+    """Banea en un grupo; unavailable no significa que el usuario esté baneado."""
+    for attempt in range(2):
         try:
-            await client.get_users(user_id)
+            if attempt:
+                await retry_flood(client.get_users, user_id)
             await retry_flood(client.ban_chat_member, chat_id, user_id)
             return "ok"
         except (UserAdminInvalid, UserCreator):
             return "admin"
         except (ChatAdminRequired, RightForbidden):
             return "noperm"
-        except Exception as e:
-            log.warning("gban: no pude banear a %s en %s: %s", user_id, chat_id, e)
+        except (RPCError, KeyError, ValueError) as error:
+            if _participant_unavailable(error):
+                if not attempt:
+                    continue
+                # Remains on the persistent global list; an incoming message/join
+                # can resolve the peer later. No misleading warning or success.
+                log.debug("gban: participante no disponible en este grupo; se conserva el gban.")
+                return "unavailable"
+            log.warning("gban: no se pudo aplicar el baneo (%s)", getattr(error, "ID", None) or type(error).__name__)
             return "fail"
-    except RPCError as e:
-        log.warning("gban: no pude banear a %s en %s: %s", user_id, chat_id, e)
-        return "fail"
+        except (OSError, asyncio.TimeoutError) as error:
+            log.warning("gban: no se pudo contactar con Telegram (%s)", type(error).__name__)
+            return "fail"
+    return "unavailable"
 
 
 async def unban_in(client, chat_id, user_id):

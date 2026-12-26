@@ -2,68 +2,48 @@
 
 """Personas que te escriben al privado o inician el asistente.
 
-Se guardan en la tabla `contacts` de la base de datos: unas columnas para buscar rápido (nombre,
-usuario, idioma, bio...) y todo lo demás que Telegram deja ver en `data` (JSON). El perfil completo
-(bio, cumpleaños, canal personal, negocio...) se pide aparte y no más de una vez por semana. Lo que
-la persona oculta con su privacidad (teléfono, última conexión...) simplemente no llega.
+Se guardan en la tabla contacts. Por defecto solo se registran identidad básica y contadores.
+CONTACTS_PROFILE=full permite guardar los campos ampliados explícitos; off desactiva nuevas capturas.
+Los registros históricos se conservan hasta que el propietario decida eliminarlos.
 """
 
 import asyncio
 import json
 import logging
 import time
-from datetime import date, datetime
-from enum import Enum
-
-from pyrogram.types import Object
-
 from kitdev.core import store
+from kitdev.config import CONTACTS_PROFILE
 
 log = logging.getLogger("kitdev")
 
 FULL_EVERY = 7 * 86400  # segundos entre actualizaciones del perfil completo
 RETRY_EVERY = 3600  # segundos antes de reintentar si pedir el perfil completo falló
-MAX_DEPTH = 6  # profundidad máxima al convertir objetos de Telegram a JSON
 
-# No se guarda el contenido de mensajes ni historias (el perfil trae el mensaje fijado, por ejemplo)
-SKIP = {"raw", "pinned_message", "personal_channel_message", "stories", "first_profile_audio"}
+BASIC_FIELDS = ("first_name", "last_name", "username", "is_bot")
+FULL_FIELDS = (*BASIC_FIELDS, "language_code", "is_premium", "dc_id", "phone_number", "bio", "birthday")
 
 _lock = asyncio.Lock()  # evita que dos mensajes seguidos de una persona se pisen al sumar los contadores
 _tasks = set()  # tareas en segundo plano: se guardan para que no las recoja el recolector de basura
 
 
-def _plain(value, depth=0):
-    """Convierte un objeto de Telegram (o parte de él) en algo que se pueda guardar como JSON."""
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    if isinstance(value, Enum):
-        return value.name.lower()
-    if isinstance(value, (datetime, date)):
-        return value.isoformat()
-    if isinstance(value, bytes):
-        return None
-    if depth >= MAX_DEPTH:
-        return None
-    if isinstance(value, (list, tuple, set)):
-        return [x for x in (_plain(v, depth + 1) for v in value) if x is not None]
-    if isinstance(value, dict):
-        return {str(k): v for k, v in ((k, _plain(v, depth + 1)) for k, v in value.items()) if v is not None}
-    if isinstance(value, Object):
-        out = {}
-        for name, item in vars(value).items():
-            if name.startswith("_") or name in SKIP:
-                continue
-            item = _plain(item, depth + 1)
-            if item is not None and item != [] and item != {}:
-                out[name] = item
-        return out
-    return str(value)
-
-
 def snapshot(obj):
-    """Todos los datos de un usuario o chat de Telegram, listos para guardar."""
-    data = _plain(obj)
-    return data if isinstance(data, dict) else {}
+    """Capture only named scalar profile fields, never arbitrary nested Telegram objects."""
+    fields = FULL_FIELDS if CONTACTS_PROFILE == "full" else BASIC_FIELDS
+    data = {}
+    for name in fields:
+        if not hasattr(obj, name):
+            continue
+        value = getattr(obj, name)
+        if name == "birthday" and value is not None:
+            if isinstance(value, dict):
+                value = {key: value.get(key) for key in ("day", "month", "year")}
+            else:
+                value = {key: getattr(value, key, None) for key in ("day", "month", "year")}
+            value = {key: item for key, item in value.items() if isinstance(item, int)}
+        elif value is not None and not isinstance(value, (bool, int, float, str)):
+            continue
+        data[name] = value
+    return data
 
 
 def _birthday(data):
@@ -81,14 +61,22 @@ async def record(user, source, chat=None):
 
     Con `chat` (el perfil completo) se añaden también la bio, el cumpleaños y demás.
     """
+    if CONTACTS_PROFILE == "off":
+        return
     now = int(time.time())
     is_pm, is_start = source == "pm", source == "bot"
     async with _lock:
         old = await store.first("contacts", {"user_id": user.id}) or {}
-        data = json.loads(old["data"]) if old.get("data") else {}
+        # Do not silently delete historical detailed profiles on upgrade.
+        try:
+            saved = json.loads(old["data"]) if old.get("data") else {}
+        except (TypeError, ValueError):
+            saved = {}
+        data = saved if isinstance(saved, dict) else {}
         data.update(snapshot(user))
-        if chat is not None:
+        if chat is not None and CONTACTS_PROFILE == "full":
             data.update(snapshot(chat))
+        full = CONTACTS_PROFILE == "full"
         await store.put(
             "contacts",
             {
@@ -96,13 +84,13 @@ async def record(user, source, chat=None):
                 "first_name": data.get("first_name"),
                 "last_name": data.get("last_name"),
                 "username": data.get("username"),
-                "language_code": data.get("language_code"),
-                "phone_number": data.get("phone_number"),
+                "language_code": (data.get("language_code")) if full else old.get("language_code"),
+                "phone_number": (data.get("phone_number")) if full else old.get("phone_number"),
                 "is_bot": 1 if data.get("is_bot") else 0,
-                "is_premium": 1 if data.get("is_premium") else 0,
-                "dc_id": data.get("dc_id"),
-                "bio": data.get("bio"),
-                "birthday": _birthday(data),
+                "is_premium": (1 if data.get("is_premium") else 0) if full else old.get("is_premium", 0),
+                "dc_id": (data.get("dc_id")) if full else old.get("dc_id"),
+                "bio": (data.get("bio")) if full else old.get("bio"),
+                "birthday": (_birthday(data)) if full else old.get("birthday"),
                 "data": json.dumps(data, ensure_ascii=False),
                 "first_seen": old.get("first_seen") or now,
                 "updated_at": now,
@@ -150,7 +138,7 @@ async def _fetch_full(client, user):
     try:
         chat = await client.get_chat(user.id)
     except Exception as e:
-        log.debug("No pude pedir el perfil completo de %s: %s", user.id, e)
+        log.debug("No pude pedir el perfil completo (%s)", type(e).__name__)
         return
     if chat is None:
         return
@@ -160,11 +148,13 @@ async def _fetch_full(client, user):
 
 async def capture(client, user, source):
     """Guarda a la persona y, en segundo plano, pide su perfil completo si toca. Nunca lanza errores."""
+    if CONTACTS_PROFILE == "off":
+        return
     try:
         await record(user, source)
-        if await _needs_full(user.id):
+        if CONTACTS_PROFILE == "full" and await _needs_full(user.id):
             task = asyncio.create_task(_fetch_full(client, user))
             _tasks.add(task)
             task.add_done_callback(_tasks.discard)
     except Exception as e:
-        log.warning("No pude guardar el contacto %s: %s", getattr(user, "id", "?"), e)
+        log.warning("No pude guardar el contacto (%s)", type(e).__name__)

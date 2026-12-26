@@ -50,7 +50,7 @@ async def migrate_cmd(client, message):
             log.error("No pude migrar la base de datos: %s", e.code)
             return _err(e)
         except Exception as e:
-            log.error("No pude migrar la base de datos: %s", e)
+            log.error("No pude migrar la base de datos (%s)", type(e).__name__)
             return t("migrate.err_write", error=type(e).__name__)
         log.info("Datos migrados a %s (%s filas)", plan.dest, rows)
         if how == "env":

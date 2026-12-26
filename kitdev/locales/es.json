@@ -718,6 +718,7 @@
   "gban.working": "⏳ Baneando a {user} en todos tus grupos…",
   "gban.progress": "⏳ Baneando a {user}… {done}/{total} grupos",
   "gban.done": "🚫 {user} fue baneado globalmente.\n✅ Baneado en {ok} de {total} grupo(s). Queda vigilado: si vuelve a aparecer se banea otra vez.",
+  "gban.unavailable": "⏳ Participante no disponible: {count} · se mantiene en la lista global.",
   "gban.skipped": "⚠️ Sin permiso: {noperm} · Es admin ahí: {admin} · Fallos: {fail}",
   "gban.no_groups": "{user} quedó en la lista, pero no eres admin con permiso de banear en ningún grupo. Se baneará cuando lo seas y aparezca.",
   "gban.removed": "✅ {user} salió de la lista de baneos globales. Desbaneado en {count} grupo(s).",

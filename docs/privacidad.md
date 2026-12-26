@@ -9,7 +9,7 @@ KitDev se instala en **tu** equipo: tus datos viven en tu servidor, en tu móvil
 
 | Dato | Dónde | Cuánto tiempo |
 | --- | --- | --- |
-| Personas que te escriben al privado o inician el asistente, con su perfil ([Contactos guardados](contactos.md)) | tabla `contacts` | Hasta que la borres |
+| Personas que te escriben al privado o inician el asistente, con identidad básica y contadores por defecto ([Contactos guardados](contactos.md)) | tabla `contacts` | Hasta que la borres |
 | Usuarios del [bot asistente](asistente.md): ID, nombre, usuario, si están bloqueados o baneados | tabla `users` | Hasta que la borres |
 | Qué mensaje del [PM Bot](pm-bot.md) es de quién, para poder responder | tabla `pm_map` | 30 días |
 | De qué grupo y mensaje viene un aviso de mención, para poder responder desde el log | tabla `mention_map` | 30 días |
@@ -18,6 +18,9 @@ KitDev se instala en **tu** equipo: tus datos viven en tu servidor, en tu móvil
 | Ajustes, idioma, addons instalados y multimedia del menú | carpeta `data/` | Hasta que los quites |
 | Tu sesión (`SESSION_STRING`) y, si lo usas, el `BOT_TOKEN` | archivo `.env` | Hasta que lo borres |
 
+- `CONTACTS_PROFILE=basic` evita capturar nuevos teléfonos, biografías y cumpleaños. `full` es opcional; `off` desactiva la captura. Los registros anteriores no se borran automáticamente.
+- En Linux y Termux la carpeta `data/` se protege con permisos 0700; SQLite, sus archivos auxiliares y el estado con 0600. Esto limita el acceso de otros usuarios locales, no cifra los archivos ni protege de root.
+- Las conexiones nuevas a servidores remotos solicitan TLS verificado por defecto; consulta [Base de datos](base-de-datos.md).
 - **No** se guarda el contenido de tus chats ni de los mensajes privados que recibes, solo los datos del perfil de quien escribe. Los mensajes quedan en Telegram.
 - Con [MongoDB o PostgreSQL](base-de-datos.md) las mismas tablas están en ese servicio en vez de en `data/`.
 
@@ -25,11 +28,11 @@ KitDev se instala en **tu** equipo: tus datos viven en tu servidor, en tu móvil
 
 - **Telegram.** Todo lo que haces con tu cuenta pasa por Telegram, y el asistente usa la API de bots (`api.telegram.org`). El asistente lee lo que la gente le escribe y lo que se envía al grupo de destino.
 - **El grupo de logs y el destino del reenvío.** Los avisos de errores y de sanciones y, si los activas, el reenvío de privados y de menciones copian mensajes ahí, con texto y archivos. Lo puede leer cualquiera que esté en ese grupo: mantenlo privado y solo con quien deba verlo.
-- **`.backup` y copias automáticas.** Se envían como archivo a *Mensajes guardados* y al grupo de logs. Telegram las guarda en la nube (no es un chat secreto) e incluyen datos de terceros, como contactos y advertencias. No incluyen el `.env`. De las automáticas se conservan las últimas 5.
+- **`.backup` y copias automáticas.** Se envían como archivo a *Mensajes guardados* y al grupo de logs. Telegram las guarda en la nube (no es un chat secreto) e incluyen datos de terceros, como contactos y advertencias. No incluyen el `.env`, pero el estado y los datos pueden contener credenciales del bot asistente u otros valores sensibles. No compartas los archivos ni el grupo de logs. De las automáticas se conservan las últimas 5.
 - **Addons.** Sincronizar addons lee el canal público configurado en `ADDONS_CHANNEL` (por defecto, el oficial) y `.install` descarga el archivo que le indiques. Ese código corre con acceso a tu cuenta: mira [Seguridad](seguridad.md).
 - **`.q` (quote).** Para dibujar la cita, el addon envía a una API de quote el texto, los nombres y los estilos de los mensajes citados. Si no configuras nada, usa la instancia pública de LyoSU, que es de un tercero. Para que no salgan de tu equipo, instala tu propia API, indícala con `.setdb QuoteApi <url>` y pon `.setdb QuoteFallback off` (mira [Addons](addons.md)).
 - **`.paste`.** Sube el texto o el archivo a SpaceBin; quien tenga el enlace lo puede ver.
-- **Actualizaciones.** El botón de actualizar ejecuta `git pull` contra tu repositorio remoto (GitHub). Solo descarga código.
+- **Actualizaciones.** El botón de actualizar consulta Git y aplica únicamente versiones firmadas verificadas, por fast-forward. Solo descarga código. Para repositorios privados puedes configurar credenciales Git de lectura, o el token de lectura opcional descrito en [Actualizaciones](actualizaciones.md).
 - **Base de datos remota.** Con Atlas, Supabase, Neon u otro proveedor, todos tus datos, incluidos los de terceros, están en sus servidores. Elige la región y revisa su política.
 
 ## Datos de otras personas

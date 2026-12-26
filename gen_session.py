@@ -1,6 +1,8 @@
 # gen_session.py
 
 import os
+from getpass import getpass, GetPassWarning
+import warnings
 
 from pyrogram import Client
 
@@ -25,7 +27,9 @@ text = TEXT.get(lang, TEXT["es"])
 # Con API_ID y API_HASH en el entorno no los pregunta; con KITDEV_SESSION_FILE guarda también ahí la sesión.
 # Así lo usa el instalador de Termux (install-termux.sh) para llenar el .env sin que copies nada a mano.
 api_id = int(os.environ.get("API_ID") or input("API_ID: "))
-api_hash = os.environ.get("API_HASH") or input("API_HASH: ")
+with warnings.catch_warnings():
+    warnings.simplefilter("error", GetPassWarning)
+    api_hash = os.environ.get("API_HASH") or getpass("API_HASH: ")
 
 with Client("gen", api_id=api_id, api_hash=api_hash, in_memory=True) as app:
     session = app.export_session_string()

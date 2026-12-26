@@ -718,6 +718,7 @@
   "gban.working": "⏳ Banning {user} in all your groups…",
   "gban.progress": "⏳ Banning {user}… {done}/{total} groups",
   "gban.done": "🚫 {user} was globally banned.\n✅ Banned in {ok} of {total} group(s). They are now watched: if they show up again they are banned again.",
+  "gban.unavailable": "⏳ Participant unavailable: {count} · kept on the global ban list.",
   "gban.skipped": "⚠️ No permission: {noperm} · Is admin there: {admin} · Failed: {fail}",
   "gban.no_groups": "{user} was added to the list, but you are not an admin with ban permission in any group. They will be banned once you are and they show up.",
   "gban.removed": "✅ {user} was removed from the global ban list. Unbanned in {count} group(s).",

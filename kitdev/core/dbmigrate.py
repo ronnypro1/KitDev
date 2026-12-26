@@ -76,14 +76,9 @@ def where(spec):
 
 def scrub(text, spec):
     """Quita de un mensaje de error la URI y su clave, por si el servidor las repite."""
-    text = str(text).replace(spec, "«URI»")
-    try:
-        password = urlsplit(spec).password
-    except ValueError:
-        password = None
-    if password:
-        text = text.replace(password, "***").replace(unquote(password), "***")
-    return text[:300]
+    # Driver messages may contain row contents, credentials from query parameters,
+    # or encoded credentials. Don't relay any raw diagnostics to Telegram.
+    return "No se pudo completar la operación. Revisa la conexión, los permisos y el destino."
 
 
 def current_label():
@@ -132,13 +127,11 @@ def _describe_sync(spec):
     """(texto del destino, filas que ya tiene) sin escribir nada en él."""
     backend = None
     try:
-        if is_sqlite(spec) and not migrate.DEFAULT_DB.exists():
-            return "SQLite (data/kitdev.sqlite3)", {}
+        if is_sqlite(spec):
+            counts = migrate._NoBase(migrate.DEFAULT_DB).counts()
+            return "SQLite (data/kitdev.sqlite3)", {k: v for k, v in counts.items() if v}
         backend = _open_dest_sync(spec, writing=False)
-        try:
-            counts = backend.counts()
-        except Exception:
-            counts = {}
+        counts = backend.counts()
         try:
             label = f"{backend.label} {backend.version()}".strip()
         except Exception:
@@ -159,7 +152,7 @@ def _describe_sync(spec):
 async def prepare(spec, force=False):
     """Revisa el destino y lee tus datos. No escribe nada. Lanza MigrateError si no se puede seguir."""
     spec = spec.strip()
-    if not is_sqlite(spec) and not store.is_remote_url(spec):
+    if any(ord(char) < 32 for char in spec) or not is_sqlite(spec) and not store.is_remote_url(spec):
         raise MigrateError("bad")
     if _same_as_current(spec):
         raise MigrateError("same")
@@ -195,8 +188,13 @@ def set_database_url(url):
     if not path:
         return False
     source = Path(path)
+    from kitdev.core.private_storage import private_file
+    private_file(source)
+    if any(ord(char) < 32 for char in url):
+        raise ValueError("DATABASE_URL contiene caracteres de control.")
     original = source.read_text(encoding="utf-8")
-    value = "" if not url else (f"'{url}'" if "'" not in url else url)
+    # python-dotenv recognizes escaped quotes and backslashes in single quotes.
+    value = "'" + url.replace("\\", "\\\\").replace("'", "\\'") + "'" if url else ""
     out, written = [], False
     for line in original.splitlines():
         m = re.match(r"\s*(?:export\s+)?(DATABASE_URL|MONGO_URI)\s*=", line)

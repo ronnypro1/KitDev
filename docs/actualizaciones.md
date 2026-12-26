@@ -41,12 +41,22 @@ Solo el propietario puede usar los botones, ni siquiera un fullsudo. El desplieg
 
 No se muestra nada, sin errores, en estos casos:
 
-- El repositorio es **privado** (o no hay credenciales): KitDev nunca pide usuario ni contraseña, simplemente no puede consultar. Cuando el repositorio sea público aparecerá solo.
+- El repositorio es **privado** y el proceso no dispone de credenciales Git: el registro explica que GitHub no autorizó el acceso. El bot sigue funcionando. La consulta de Git no pide credenciales interactivas.
 - No hay conexión, o la carpeta no es un clon de git, o estás en un HEAD suelto.
 - Ya tienes la última versión.
 - La punta de la rama no tiene una etiqueta de versión oficial válida, o el historial diverge. No se instala nada.
 
 Solo se consulta `origin/main` o `origin/dev` según la rama activa. Si la rama de seguimiento es distinta, se bloquea la actualización.
+
+## Actualizaciones de un repositorio privado
+
+El token que se introduce durante la instalación o `kitdev update` no queda guardado automáticamente. Puedes seguir actualizando manualmente con ese comando. Si deseas también recibir el botón de actualización desde Telegram, configura una credencial Git de solo lectura disponible al usuario del proceso (por ejemplo una clave SSH de despliegue de lectura en un repositorio autorizado) o añade voluntariamente en el `.env`:
+
+```dotenv
+KITDEV_GIT_TOKEN=tu_token_de_solo_lectura
+```
+
+Usa un token de acceso detallado limitado a **KitDev**, permiso Contents: Read-only, con caducidad. No lo pegues en Telegram ni en la URL de origin. Con el token configurado, la aplicación lo pasa solo durante Git fetch, como cabecera HTTP limitada a `https://github.com/ronnypro1/KitDev.git`, sin seguir redirecciones. Sigue verificando las firmas oficiales. Si no quieres guardar ese secreto, deja esta opción vacía y actualiza manualmente. Edita el archivo privado `.env` desde el menú del instalador y reinicia KitDev; no guardes el token en Git.
 
 ## Al actualizar
 

@@ -2,7 +2,19 @@
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
 
-KitDev guarda en la base de datos a las personas que **te escriben al privado** o que **inician tu [bot asistente](asistente.md)**, con todo lo que Telegram deja ver de ellas. No hay que activar nada: es automático.
+KitDev guarda en la base de datos a las personas que **te escriben al privado** o que **inician tu [bot asistente](asistente.md)**, con su identificador, nombre, usuario y contadores. La captura de datos ampliados está desactivada por defecto.
+
+## Elegir el nivel de privacidad
+
+Configura `CONTACTS_PROFILE` en tu `.env` y reinicia KitDev:
+
+| Valor | Qué hace |
+| --- | --- |
+| `basic` (predeterminado) | Solo identidad básica y contadores de interacción. No pide perfiles completos. |
+| `full` | Añade los campos de perfil indicados abajo (si Telegram los entrega); no guarda objetos de Telegram arbitrarios. |
+| `off` | No registra ni actualiza contactos nuevos. No desactiva las otras funciones de moderación. |
+
+Cambiar el nivel **no borra registros históricos ni copias**. Si antes guardabas información ampliada, seguirá en la base hasta que decidas eliminarla.
 
 ## Qué se guarda
 
@@ -14,11 +26,12 @@ La tabla `contacts` de `data/kitdev.sqlite3` tiene una fila por persona:
 | `language_code`, `dc_id`, `is_premium`, `is_bot` | Idioma, centro de datos, si tiene Premium y si es bot |
 | `phone_number` | Teléfono, solo si la persona lo deja ver |
 | `bio`, `birthday` | Biografía y cumpleaños (`AAAA-MM-DD`, o `----MM-DD` sin año) |
-| `data` | Todo lo demás que Telegram entrega, en JSON: estado de conexión, usernames extra, foto, estado emoji, verificación, canal personal, datos de negocio, restricciones... |
+| `data` | Campos de perfil autorizados según el nivel, en JSON. Los registros antiguos pueden conservar otros campos. |
 | `first_seen`, `updated_at` | Cuándo la viste por primera vez y la última actualización (hora Unix) |
 | `pm_count`, `pm_first`, `pm_last` | Mensajes privados que te escribió, y cuándo fue el primero y el último |
 | `start_count`, `start_first`, `start_last` | Veces que inició el asistente, y cuándo fue la primera y la última |
 
+- El idioma, centro de datos, Premium, teléfono, bio y cumpleaños solo se capturan de nuevo en modo `full`.
 - Lo que la persona oculta con su privacidad (teléfono, última conexión, cumpleaños...) no llega, así que queda vacío.
 - No se guarda el contenido de mensajes ni de historias, solo los datos del perfil.
 - No se guardan bots ni cuentas oficiales de Telegram que te escriban.
@@ -27,7 +40,7 @@ La tabla `contacts` de `data/kitdev.sqlite3` tiene una fila por persona:
 ## Cuándo se actualiza
 
 - Cada mensaje privado o cada inicio del asistente actualiza el nombre, el usuario y demás datos básicos, y suma al contador.
-- El **perfil completo** (bio, cumpleaños, canal personal...) se pide en segundo plano, **como máximo una vez por semana** por persona. Si Telegram no lo entrega, se reintenta pasada una hora. Con el asistente puede no estar disponible: es algo que no pude comprobar en Telegram real.
+- Solo en modo `full`, el perfil ampliado (bio y cumpleaños) se pide en segundo plano, **como máximo una vez por semana** por persona. Si Telegram no lo entrega, se reintenta pasada una hora. Con el asistente puede no estar disponible: es algo que no pude comprobar en Telegram real.
 - Los datos nuevos reemplazan a los anteriores; no se guarda historial de cambios.
 
 ## Consultarlos

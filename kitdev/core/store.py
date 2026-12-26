@@ -22,6 +22,7 @@ Los módulos (users, warns, gban, pmpermit...) hablan con una API común, asínc
 """
 
 import asyncio
+import ipaddress
 import logging
 import os
 import re
@@ -30,10 +31,12 @@ import sqlite3
 import ssl
 import threading
 import time
+import tempfile
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from kitdev.config import DATABASE_NAME, DATABASE_URL
+from kitdev.core.private_storage import prepare_parent, private_file, protect_sqlite
 
 log = logging.getLogger("kitdev")
 
@@ -234,7 +237,7 @@ class SqliteBackend:
     def init_sync(self):
         if self.conn is not None:
             return
-        self.path.parent.mkdir(exist_ok=True)
+        protect_sqlite(self.path, create=True)
         self.conn = sqlite3.connect(self.path)
         self.conn.execute("PRAGMA journal_mode=WAL")
         for table in TABLES.values():
@@ -243,10 +246,7 @@ class SqliteBackend:
             if table.migrate:
                 table.migrate(self.conn)
         self.conn.commit()
-        try:
-            os.chmod(self.path, 0o600)
-        except OSError:
-            pass
+        protect_sqlite(self.path)
 
     async def init(self):
         self.init_sync()
@@ -271,6 +271,7 @@ class SqliteBackend:
         return out
 
     def read_state(self):
+        private_file(self.state_path())
         try:
             return self.state_path().read_text()
         except OSError:
@@ -291,14 +292,19 @@ class SqliteBackend:
 
     def import_state(self, payload):
         path = self.state_path()
-        path.parent.mkdir(exist_ok=True)
-        tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(payload)
+        prepare_parent(path)
+        private_file(path)
+        tmp = None
         try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        os.replace(tmp, path)
+            with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=path.name + ".", delete=False) as handle:
+                tmp = Path(handle.name)
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, path)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
 
     @staticmethod
     def _where(table, where):
@@ -373,6 +379,7 @@ class SqliteBackend:
         _check(table, *doc)
         keys = list(doc)
         fields = [k for k in (update if update is not None else keys) if k not in table.pk]
+        _check(table, *fields)
         action = "DO UPDATE SET " + ", ".join(f"{f} = excluded.{f}" for f in fields) if fields else "DO NOTHING"
         self.conn.execute(
             f"INSERT INTO {name} ({', '.join(keys)}) VALUES ({', '.join('?' * len(keys))}) "
@@ -464,7 +471,7 @@ def _probe_tls(address, timeout=5):
     """Con el puerto ya abierto: ¿contesta el servidor al saludo TLS? «ok», «timeout» (no contesta) o «reset» (lo corta).
 
     No verifica el certificado: solo mira si Atlas habla con esta máquina. Atlas deja sin respuesta (o corta) el saludo
-    a las IP que no están en su lista de acceso.
+    a las IP que no están en su lista de acceso. Esta sonda no transporta credenciales ni datos.
     """
     context = ssl.create_default_context()
     context.check_hostname = False
@@ -516,8 +523,8 @@ def mongo_diagnosis(error, addresses=(), timeout=4):
     if handshakes:
         return (
             "El puerto de los servidores abre, pero Atlas no contesta al saludo seguro (TLS), o lo corta: es el síntoma "
-            "típico de que tu IP no está permitida en Atlas → Network Access. Añádela (si cambia, como en datos móviles, "
-            "permite 0.0.0.0/0) y espera a que la entrada pase a Active. Si ya está, mira si el cluster está pausado y "
+            "típico de que tu IP no está permitida en Atlas → Network Access. Añade solo la IP de salida autorizada "
+            "y espera a que la entrada pase a Active. Si cambia, usa una salida estable autorizada. Si ya está, mira si el cluster está pausado y "
             "que la fecha y la hora de este equipo sean correctas."
         )
     return (
@@ -525,6 +532,35 @@ def mongo_diagnosis(error, addresses=(), timeout=4):
         "ciertos operadores, wifis públicas, universidades, algunos hostings): prueba con otra red, con una VPN o "
         "desde otro servidor."
     )
+
+
+def _local_host(host):
+    if host.lower() == "localhost" or host.startswith("/"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def mongo_tls_options(url):
+    """Default to verified TLS off-device. Honor explicit legacy settings with a warning."""
+    parts = urlsplit(url)
+    options = {key.lower(): value[-1].lower() for key, value in parse_qs(parts.query).items()}
+    hosts = []
+    for entry in parts.netloc.rsplit("@", 1)[-1].split(","):
+        if entry.startswith("["):
+            host = entry[1:].split("]", 1)[0]
+        else:
+            host = unquote(entry.split(":", 1)[0])
+        hosts.append(host)
+    local = not url.lower().startswith("mongodb+srv://") and bool(hosts) and all(_local_host(host) for host in hosts)
+    requested = options.get("tls", options.get("ssl"))
+    insecure = any(options.get(key) == "true" for key in
+                   ("tlsinsecure", "tlsallowinvalidcertificates", "tlsallowinvalidhostnames"))
+    if insecure or (not local and requested == "false"):
+        log.warning("MongoDB: la URI permite una conexión sin protección TLS completa. Usa TLS con certificado válido.")
+    return {"tls": True} if not local and requested is None else {}
 
 
 def _make_client(url):
@@ -536,7 +572,7 @@ def _make_client(url):
         ) from None
     if url.lower().startswith("mongodb+srv://"):
         fix_srv_dns()
-    return MongoClient(url, serverSelectionTimeoutMS=10000, appname="KitDev")
+    return MongoClient(url, serverSelectionTimeoutMS=10000, appname="KitDev", **mongo_tls_options(url))
 
 
 class MongoBackend:
@@ -627,7 +663,10 @@ class MongoBackend:
     def _find(self, name, where, order, limit, offset, fields):
         table = _table(name)
         _check(table, *(fields or ()))
-        cursor = self.db[name].find(self._filter(table, where))
+        projection = {field: 1 for field in fields} if fields else None
+        if projection is not None:
+            projection["_id"] = 0
+        cursor = self.db[name].find(self._filter(table, where), projection)
         if order:
             _check(table, *(f for f, _ in order))
             cursor = cursor.sort([(f, -1 if d == "desc" else 1) for f, d in order])
@@ -668,6 +707,7 @@ class MongoBackend:
         table = _table(name)
         _check(table, *doc)
         fields = [k for k in (update if update is not None else doc) if k not in table.pk]
+        _check(table, *fields)
         full = self._full(table, doc)
         key = full.pop("_id")
         on_insert = {k: v for k, v in full.items() if k not in fields}
@@ -867,7 +907,10 @@ def parse_postgres_url(url):
     else:
         params["host"] = host
         params["port"] = port
-    mode = (query.get("sslmode") or "prefer").lower()
+    local = _local_host(host)
+    mode = (query.get("sslmode") or ("prefer" if local else "verify-full")).lower()
+    if not local and mode != "verify-full":
+        log.warning("PostgreSQL: sslmode no verifica completamente la identidad del servidor. Se recomienda verify-full.")
     if mode == "disable":
         params["ssl_context"] = False
     elif mode in ("allow", "prefer"):
@@ -1034,8 +1077,16 @@ class PostgresBackend:
         try:
             for name in self._do(pending):
                 self._do(lambda cur, n=name: cur.execute(f"ALTER TABLE {_q(n)} ENABLE ROW LEVEL SECURITY"))
+            def policies(cur):
+                cur.execute(
+                    "SELECT COUNT(*) FROM pg_policies WHERE schemaname = current_schema() "
+                    f"AND tablename IN ({','.join(['%s'] * len(names))})", names,
+                )
+                return cur.fetchone()[0]
+            if self._do(policies):
+                log.warning("PostgreSQL: hay políticas RLS preexistentes en tablas de KitDev; revisa que no concedan acceso público.")
         except Exception as e:
-            log.warning("No pude activar la seguridad por filas (RLS) en las tablas de PostgreSQL: %s", e)
+            log.warning("No pude activar la seguridad por filas (RLS) en las tablas de PostgreSQL (%s). Revisa los permisos del rol.", type(e).__name__)
 
     async def init(self):
         await asyncio.to_thread(self.ping)
@@ -1167,6 +1218,7 @@ class PostgresBackend:
         _check(table, *doc)
         keys = list(doc)
         fields = [k for k in (update if update is not None else keys) if k not in table.pk]
+        _check(table, *fields)
         action = "DO UPDATE SET " + ", ".join(f"{_q(f)} = EXCLUDED.{_q(f)}" for f in fields) if fields else "DO NOTHING"
         sql = (
             f"INSERT INTO {_q(name)} ({', '.join(_q(k) for k in keys)}) VALUES ({', '.join(['%s'] * len(keys))}) "
@@ -1323,12 +1375,12 @@ def open_remote(url):
         except SystemExit:
             raise
         except Exception as e:  # p. ej. el DNS de mongodb+srv:// no responde
-            raise SystemExit(f"No pude conectar con MongoDB: {e}") from None
+            raise SystemExit(f"No pude conectar con MongoDB ({type(e).__name__}). Revisa la URI, DNS y acceso de red.") from None
     elif is_postgres_url(url):
         try:
             backend = PostgresBackend(url)
-        except ValueError as e:
-            raise SystemExit(f"DATABASE_URL no es válida: {e}") from None
+        except Exception:
+            raise SystemExit("DATABASE_URL de PostgreSQL no es válida. Revisa host, puerto y opciones TLS.") from None
     else:
         raise SystemExit(
             "DATABASE_URL debe empezar por mongodb://, mongodb+srv://, postgresql:// o postgres:// "
@@ -1339,7 +1391,7 @@ def open_remote(url):
     except SystemExit:
         raise
     except Exception as e:
-        detail = f"No pude conectar con {backend.label}: {e}"
+        detail = f"No pude conectar con {backend.label} ({type(e).__name__}). Revisa credenciales, red y TLS."
         if backend.name == "mongo":
             try:
                 servers = backend.client.topology_description.server_descriptions()
@@ -1347,7 +1399,11 @@ def open_remote(url):
             except Exception:  # el diagnóstico es una ayuda: nunca debe tapar el error de verdad
                 hint = None
             if hint:
-                detail = f"No pude conectar con MongoDB: {hint}\n\nDetalle: {str(e)[:300]}"
+                detail = f"No pude conectar con MongoDB: {hint}"
+        try:
+            backend.close()
+        except Exception:
+            pass
         raise SystemExit(detail) from None
     return backend
 
@@ -1369,12 +1425,23 @@ def bootstrap(url=None):
             else:
                 backend.init_sync()
         except Exception as e:
-            raise SystemExit(f"No pude preparar {backend.label}: {e}") from None
-        _backend = backend
+            try:
+                backend.close()
+            except Exception:
+                pass
+            raise SystemExit(f"No pude preparar {backend.label} ({type(e).__name__}).") from None
         from kitdev.core import state
 
-        state.use_remote(backend.state_collection())
-        log.info("Base de datos: %s (%s)", refresh_info(), getattr(backend, "database", None) or backend.db.name)
+        try:
+            state.use_remote(backend.state_collection())
+        except Exception as e:
+            try:
+                backend.close()
+            except Exception:
+                pass
+            raise SystemExit(f"No pude cargar los ajustes de {backend.label} ({type(e).__name__}).") from None
+        _backend = backend
+        log.info("Base de datos: %s", refresh_info())
     else:
         _backend = SqliteBackend()
         _backend.init_sync()
@@ -1420,7 +1487,7 @@ def refresh_info():
     try:
         version = b.version()
     except Exception as e:
-        log.debug("No pude leer la versión de la base de datos: %s", e)
+        log.debug("No pude leer la versión de la base de datos (%s)", type(e).__name__)
         version = None
     if version:
         version = re.sub(r"-patch-[0-9a-f]+$", "", str(version))  # Atlas: «8.0.39-patch-a3d00565977» → «8.0.39»
@@ -1435,41 +1502,54 @@ def db_label():
     return _backend.label if _backend is not None else "SQLite"
 
 
+class DatabaseOperationError(RuntimeError):
+    """A driver error with no query parameters, row contents or credentials."""
+
+
+async def _operation(method, *args):
+    try:
+        return await getattr(backend(), method)(*args)
+    except Exception as exc:
+        if type(exc).__module__.split(".")[0] in {"sqlite3", "pymongo", "pg8000", "bson"}:
+            raise DatabaseOperationError(f"Operación de base de datos fallida ({type(exc).__name__}).") from None
+        raise
+
+
 async def init():
-    await backend().init()
+    await _operation("init")
 
 
 async def find(name, where=None, order=None, limit=None, offset=0, fields=None):
-    return await backend().find(name, where, order, limit, offset, fields)
+    return await _operation("find", name, where, order, limit, offset, fields)
 
 
 async def first(name, where=None, order=None, fields=None):
-    rows = await backend().find(name, where, order, 1, 0, fields)
+    rows = await _operation("find", name, where, order, 1, 0, fields)
     return rows[0] if rows else None
 
 
 async def count(name, where=None):
-    return await backend().count(name, where)
+    return await _operation("count", name, where)
 
 
 async def put(name, doc):
-    await backend().put(name, doc)
+    await _operation("put", name, doc)
 
 
 async def insert(name, doc, ignore=False):
-    return await backend().insert(name, doc, ignore)
+    return await _operation("insert", name, doc, ignore)
 
 
 async def upsert(name, doc, update=None):
-    await backend().upsert(name, doc, update)
+    await _operation("upsert", name, doc, update)
 
 
 async def update(name, where, set=None, inc=None):
-    return await backend().update(name, where, set, inc)
+    return await _operation("update", name, where, set, inc)
 
 
 async def delete(name, where):
-    return await backend().delete(name, where)
+    return await _operation("delete", name, where)
 
 
 def now():

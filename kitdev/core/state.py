@@ -9,6 +9,8 @@ import threading
 import tempfile
 from pathlib import Path
 
+from kitdev.core.private_storage import prepare_parent, private_file
+
 STATE_FILE = Path("data/state.json")
 
 log = logging.getLogger("kitdev")
@@ -22,21 +24,16 @@ def _backup():
 
 def _read(path):
     """Lee un JSON de estado. Falla si no existe, está dañado o no es un objeto."""
+    private_file(path)
     data = json.loads(path.read_text())
     if not isinstance(data, dict):
         raise ValueError("el estado no es un objeto JSON")
     return data
 
 
-def _chmod(path):
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
-
-
 def _write(path, data):
-    path.parent.mkdir(exist_ok=True)
+    prepare_parent(path)
+    private_file(path)
     tmp = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=path.name + ".", delete=False) as handle:
@@ -74,11 +71,12 @@ class _Remote:
         if row is None:
             return {}
         try:
-            data = json.loads(row.get("json", "{}"))
-        except ValueError:
-            log.warning("Los ajustes guardados en la base de datos están dañados: se empieza con ajustes vacíos")
-            return {}
-        return data if isinstance(data, dict) else {}
+            data = json.loads(row.get("json", ""))
+        except (TypeError, ValueError):
+            raise ValueError("Los ajustes remotos están dañados; no se sobrescribirán.") from None
+        if not isinstance(data, dict):
+            raise ValueError("Los ajustes remotos no son un objeto; no se sobrescribirán.")
+        return data
 
     def is_empty(self):
         return self.collection.find_one({"_id": self.DOC}) is None
@@ -104,7 +102,7 @@ class _Remote:
                 self.collection.replace_one({"_id": self.DOC}, {"_id": self.DOC, "json": payload}, upsert=True)
                 return True
             except Exception as e:
-                log.warning("No pude guardar los ajustes en la base de datos (se reintenta): %s", e)
+                log.warning("No pude guardar los ajustes en la base de datos (se reintenta): %s", type(e).__name__)
                 with self.lock:
                     self.dirty = True
                 return False
@@ -167,7 +165,9 @@ atexit.register(flush)
 def load():
     if _remote is not None:
         return _remote.load()
-    _chmod(STATE_FILE)
+    prepare_parent(STATE_FILE)
+    for path in (STATE_FILE, _backup(), STATE_FILE.with_name(STATE_FILE.name + ".corrupt")):
+        private_file(path)
     try:
         return _read(STATE_FILE)
     except FileNotFoundError:

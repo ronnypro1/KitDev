@@ -163,7 +163,7 @@ DEV_KEY=
 | Variable | Obligatoria | Descripción |
 | --- | --- | --- |
 | `API_ID` | Sí | ID numérico de my.telegram.org |
-| `API_HASH` | Sí | Hash de my.telegram.org (32 caracteres) |
+| `API_HASH` | Sí | Hash de my.telegram.org (32 caracteres); entrada oculta en ambos instaladores |
 | `SESSION_STRING` | Sí | Sesión generada con `gen_session.py` |
 | `PREFIX` | No | Prefijo de los comandos (por defecto `.`). Vale cualquier símbolo o emoji, de 1 a 3 caracteres y sin espacios, por ejemplo `🔥` o `𑂅`. También se cambia desde los ajustes del [asistente](asistente.md#prefijo-de-los-comandos), sin reiniciar, y eso manda sobre el `.env` |
 | `SUDO_PREFIX` | No | Prefijo que usan las personas con [sudo](sudo.md) (por defecto `!`) |

@@ -6,6 +6,7 @@ a key, helper or tag message obtained from the candidate checkout.
 from __future__ import annotations
 
 import argparse
+import base64
 import os
 from pathlib import Path
 import re
@@ -30,9 +31,29 @@ def tag_name(branch: str, commit: str) -> str:
     return f"{TAG_PREFIX}-{branch}-{commit}"
 
 
-def git(repo: Path, *args: str, timeout: int = 30) -> str:
+def git_environment(*, fetch: bool = False) -> dict:
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C")
     env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    token = env.pop("KITDEV_GIT_TOKEN", "").strip()
+    if token and fetch:
+        # Only the official GitHub HTTPS URL gets the explicitly configured
+        # read-only token. Never put it in argv, the remote URL or git config.
+        scope = "http.https://github.com/ronnypro1/KitDev.git."
+        header = "Authorization: Basic " + base64.b64encode(
+            f"x-access-token:{token}".encode()
+        ).decode("ascii")
+        i = int(env.get("GIT_CONFIG_COUNT", "0"))
+        for key, value in ((scope + "extraHeader", ""), (scope + "extraHeader", header),
+                           (scope + "followRedirects", "false")):
+            env[f"GIT_CONFIG_KEY_{i}"] = key
+            env[f"GIT_CONFIG_VALUE_{i}"] = value
+            i += 1
+        env["GIT_CONFIG_COUNT"] = str(i)
+    return env
+
+
+def git(repo: Path, *args: str, timeout: int = 30) -> str:
+    env = git_environment(fetch=bool(args and args[0] == "fetch"))
     try:
         result = subprocess.run(
             ["git", "--no-replace-objects", "-C", str(repo), *args],

@@ -36,7 +36,7 @@ Un plugin o un addon se ejecuta con acceso a tu cuenta y a tu equipo, igual que 
 - Entra por SSH con llave, mantén el sistema actualizado y abre solo los puertos necesarios.
 - En un servidor compartido, ejecuta KitDev con un usuario sin privilegios, nunca como administrador. La imagen de [Docker](docker.md) ya corre con un usuario sin privilegios.
 - En [Heroku](heroku.md), pega la sesión solo en las variables de tu app, nunca en un archivo del repositorio.
-- Con una base remota ([MongoDB o PostgreSQL](base-de-datos.md)): contraseña fuerte, `sslmode=require` o superior en PostgreSQL, y restringe las IP permitidas cuando el proveedor lo permita (en Atlas, la lista de IP).
+- Con una base remota ([MongoDB o PostgreSQL](base-de-datos.md)): contraseña fuerte, un rol limitado a la base de KitDev, TLS con verificación del certificado y nombre (`sslmode=verify-full` en PostgreSQL), y restringe las IP permitidas cuando el proveedor lo permita (en Atlas, la lista de IP).
 - Mantén KitDev al día con el instalador verificado o con el botón de [actualizaciones](actualizaciones.md); no omitas la comprobación de firma con `git pull` directo.
 - [Firmas de versiones](firmas-versiones.md): el commit de una publicación oficial se autentica mediante una clave Ed25519 independiente de los addons. Las dependencias y la confianza inicial del instalador requieren medidas adicionales.
 
@@ -58,4 +58,4 @@ Si encuentras un fallo de seguridad en KitDev:
 
 ## Permisos delegados y secretos
 
-Los permisos SUDO se comprueban también al confirmar acciones. El propietario conserva el control exclusivo de credenciales, copias, restauración, modo dev, migración, instalación de addons y ajustes de privacidad. El asistente separa los pasos pendientes por usuario. Los logs y reportes ocultan tokens, sesiones, claves configuradas y URI de base de datos. Los archivos de estado se escriben de forma atómica con permisos privados; las migraciones conservan el archivo .env con permisos 0600 en sistemas POSIX.
+Los permisos SUDO se comprueban también al confirmar acciones. El propietario conserva el control exclusivo de credenciales, copias, restauración, modo dev, migración, instalación de addons y ajustes de privacidad. El asistente separa los pasos pendientes por usuario. Los logs y reportes ocultan tokens, sesiones, claves configuradas y URI de base de datos. La carpeta de datos y los archivos SQLite, WAL, SHM y estado tienen permisos restrictivos. El modo básico limita la captura de contactos; los errores de los controladores no publican los datos de las filas. Los archivos de estado se escriben de forma atómica con permisos privados; las migraciones conservan el archivo .env con permisos 0600 en sistemas POSIX.
