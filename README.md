@@ -87,6 +87,13 @@ python3 -m kitdev
 wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bash install-termux
 ```
 
+En Termux también tienes el comando corto `kitdev` (menú), `kitdev update`,
+`kitdev start` (primer plano), `kitdev bg` (tmux), `kitdev stop`, `kitdev restart`,
+`kitdev status`, `kitdev logs`, `kitdev branch main` y `kitdev backup-key`.
+Si actualizaste desde un instalador anterior, después de actualizar la versión
+firmada ejecuta `bash ~/KitDev/install-termux.sh launcher` una sola vez.
+Detén KitDev antes de actualizar. PM2 sigue siendo exclusivo de Linux en estos instaladores.
+
 ¿Usas Linux? Igual: un solo comando, y después el comando corto `kitdev` para iniciarlo, dejarlo en segundo plano, detenerlo y actualizarlo:
 
 ```bash

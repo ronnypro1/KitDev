@@ -29,7 +29,7 @@ bash install-linux.sh start
 
 ## Opción B: tmux
 
-En Linux, el menú 6 — **Ejecutar en segundo plano** ofrece tmux y PM2. En Termux, conserva tmux. Si tienes un instalador oficial confiable en tu instalación Linux:
+En Linux, el menú 6 — **Ejecutar en segundo plano** ofrece tmux y PM2. En Termux, conserva tmux: `kitdev bg`, `kitdev stop`, `kitdev restart`, `kitdev status` y `kitdev logs` (Ctrl+B, D para desconectar). `kitdev start` es en primer plano. Para actualizar en segundo plano: detener, actualizar y volver a iniciar con `kitdev bg` solo si la actualización tuvo éxito. Si tienes un instalador oficial confiable en tu instalación Linux:
 
 ```bash
 cd ~/KitDev
