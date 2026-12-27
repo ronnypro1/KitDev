@@ -34,3 +34,23 @@ private_keys/
 .venv/
 
 venv.previous-*/
+
+# Local databases, dumps, logs and editor backups
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+*.log.*
+*.dump
+*.sql.gz
+*.bak
+*.backup
+*.swp
+*.swo
+*~
+.netrc
+.pgpass
+.gitleaks-report.*

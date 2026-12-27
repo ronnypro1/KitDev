@@ -332,9 +332,15 @@ Así se ve en una tablet Android (aarch64, Python 3.14):
   <img src="../assets/termux-pip.png" alt="Termux: instalación de dependencias terminando bien" width="420">
 </p>
 
-<p align="center">
-  <img src="../assets/termux-ejecucion.png" alt="Termux: KitDev arrancando" width="460">
-</p>
+```text
+KitDev · inicio en Termux (ejemplo ilustrativo)
+100% plugins cargados
+✓ Conectado con Telegram
+✓ Grupo de logs disponible
+✓ Bot asistente en línea
+```
+
+Ejemplo ilustrativo: oculta siempre los usuarios, nombres de bots, IDs y credenciales al compartir capturas de tu instalación.
 
 - **Ctrl en el teclado:** usa la tecla `CTRL` de la fila extra de Termux. En `nano`, `Ctrl+O` y `Enter` guardan, y `Ctrl+X` sale.
 - **Primer arranque:** tarda unos segundos más, porque crea el grupo de logs y el bot asistente.

@@ -1,0 +1,19 @@
+title = "KitDev secret scanning"
+
+[extend]
+useDefault = true
+
+# Telegram credentials are often kept in .env files rather than structured JSON.
+[[rules]]
+id = "kitdev-telegram-api-hash"
+description = "Literal Telegram API hash"
+regex = '''(?im)^[ \t]*(?:export[ \t]+)?(?:API_HASH|TELEGRAM_API_HASH)[ \t]*=[ \t]*["']?([a-f0-9]{32})\b'''
+secretGroup = 1
+keywords = ["api_hash"]
+
+[[rules]]
+id = "kitdev-telegram-session"
+description = "Literal Telegram session string"
+regex = '''(?im)^[ \t]*(?:export[ \t]+)?(?:SESSION_STRING|STRING_SESSION|KITDEV_SESSION)[ \t]*=[ \t]*["']?([A-Za-z0-9_=-]{100,})'''
+secretGroup = 1
+keywords = ["session_string", "string_session", "kitdev_session"]

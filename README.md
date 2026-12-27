@@ -54,11 +54,15 @@
 
 ## Demo
 
-<p align="center">
-  <img src="assets/termux-ejecucion.png" alt="KitDev arrancando en Termux (Android)" width="460">
-</p>
+```text
+KitDev · inicio en Termux (ejemplo ilustrativo)
+100% plugins cargados
+✓ Conectado con Telegram
+✓ Grupo de logs disponible
+✓ Bot asistente en línea
+```
 
-<p align="center"><em>KitDev arrancando en Termux: carga los plugins, crea el grupo de logs y el bot asistente.</em></p>
+Ejemplo ilustrativo del inicio en Termux, sin identificadores de una instalación real.
 
 ## Inicio rápido
 

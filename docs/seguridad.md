@@ -104,3 +104,17 @@ python3.12 -m venv /tmp/kitdev-audit
 
 Una firma de KitDev no certifica los paquetes externos. El instalador de
 citas fija el SHA oficial de quote-api y comprueba npm audit antes de ejecutar dependencias; el análisis inicial del lock de esa revisión detectó cuatro avisos (uno alto). Se intenta reparar el lock sin scripts y se impide continuar ante avisos altos/críticos o si no se puede consultar npm. La prueba de resolución con canvas 3.2.5 eliminó los avisos de severidad alta/crítica; quedó un aviso bajo de Koa. No se ha ejecutado todavía una instalación de quote-api en Android real. El lock generado puede variar según plataforma y fecha; FFmpeg y los paquetes del sistema requieren su propia revisión.
+
+## Auditoría de publicación y detección de secretos
+
+El workflow **Secret scan** comprueba el historial Git disponible y el contenido del checkout con Gitleaks, incluyendo reglas para las sesiones y hashes de API de Telegram. Usa la imagen oficial fijada por digest, sin permisos de escritura al repositorio ni acceso de red durante el análisis. Los hallazgos se redactan y no se publican informes como artefactos. No desactives la detección ni hagas excepciones amplias: revisa cada falso positivo de forma específica.
+
+Antes de abrir el repositorio:
+
+- Revisa todas las ramas, etiquetas, referencias de PR, historial, releases, logs de CI disponibles, archivos binarios y metadatos. Un borrado en la punta de una rama no borra el historial.
+- Usa exclusivamente capturas con identificadores ficticios o eliminados. Revisa también las copias de documentación alojadas fuera de este repositorio.
+- Si aparece un secreto real, revócalo o rótalo primero. Luego decide con el mantenedor cómo limpiar el historial y referencias afectadas sin invalidar inadvertidamente las firmas oficiales.
+- Exige los checks de pruebas y secretos en `main` y `dev` cuando GitHub permita protegerlas, impide el borrado y los force pushes, y habilita los informes privados de vulnerabilidades cuando estén disponibles.
+- Conserva la visibilidad privada hasta la aprobación explícita del mantenedor. Firma cada nuevo commit de publicación según [Firmas de versiones oficiales](firmas-versiones.md).
+
+Un resultado sin hallazgos no certifica que no existan secretos; el escáner no interpreta capturas ni valida credenciales contra servicios externos.
