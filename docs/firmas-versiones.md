@@ -15,6 +15,12 @@ La clave independiente SSH Ed25519 de publicaciones autentica el **commit comple
 - Al iniciar se verifica la etiqueta local sin conexión. Si falta (por ejemplo, tras actualizar con un instalador antiguo o clonar sin etiquetas), se intenta descargar únicamente la etiqueta exacta de la rama y el commit instalados desde `origin`, sin preguntas de firma y con tiempo de espera limitado. No se cambia el checkout ni se sustituye una etiqueta local inválida. Si no se puede obtener o verificar, el instalador bloquea el arranque y un arranque manual informa «Sin verificar».
 - En Telegram solo se ofrece una actualización con firma válida; el propietario elige «Actualizar ahora» y se vuelve a verificar el commit exacto. No es una aprobación criptográfica del propietario de la instalación.
 
+## Avisos de actualización en Telegram
+
+El bot asistente consulta las versiones firmadas de la rama instalada cada 10–11 minutos aproximadamente. El aviso en el grupo de logs muestra una imagen Carbon con categorías de mejoras, la firma oficial, la versión abreviada y la rama. El botón **Ver cambios** apunta al commit exacto en GitHub; mientras el repositorio sea privado necesitarás acceso de lectura para abrir ese enlace.
+
+Pulsa **Actualizar ahora** únicamente si deseas instalar esa versión. El botón vuelve a comprobar la firma y el destino; durante la instalación se edita el mismo aviso. El mensaje de despliegue posterior al reinicio confirma la versión instalada y la verificación de addons. Si falla la instalación de dependencias, consulta las instrucciones del aviso antes de iniciar de nuevo.
+
 ## Publicar una versión (solo mantenedor)
 
 Desde una copia de desarrollo **confiable**, después de revisar el código y probarlo, obtén el SHA actual de la rama a publicar:
