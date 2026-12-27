@@ -73,7 +73,7 @@ pk_upgrade_w|No pude actualizar los paquetes instalados; sigo con lo que hay.|I 
 pk_core|Instalando Python, Git y el compilador|Installing Python, Git and the compiler|Instalando Python, Git e o compilador
 pk_opt|Instalando ffmpeg, tmux y nano (opcionales)|Installing ffmpeg, tmux and nano (optional)|Instalando ffmpeg, tmux e nano (opcionais)
 pk_opt_w|Alguno de los paquetes opcionales no se instaló: sin ffmpeg no hay stickers de video, y sin tmux no se puede dejar en segundo plano.|Some optional package wasn't installed: without ffmpeg there are no video stickers, and without tmux it can't run in the background.|Algum pacote opcional não foi instalado: sem o ffmpeg não há stickers de vídeo e sem o tmux não dá para deixar em segundo plano.
-py_old|KitDev necesita Python 3.10 o superior (tienes {1}).|KitDev needs Python 3.10 or newer (you have {1}).|O KitDev precisa do Python 3.10 ou superior (você tem {1}).
+py_old|KitDev necesita Python 3.11 o superior (tienes {1}).|KitDev needs Python 3.11 or newer (you have {1}).|O KitDev precisa do Python 3.11 ou superior (você tem {1}).
 cloning|Descargando KitDev (rama {1})|Downloading KitDev (branch {1})|Baixando o KitDev (ramo {1})
 venv_has|El entorno virtual ya existe|The virtual environment already exists|O ambiente virtual já existe
 venv_make|Creando el entorno virtual|Creating the virtual environment|Criando o ambiente virtual
@@ -805,7 +805,7 @@ install_packages() {
   run "$(m pk_core)" pkg install -y python git clang make openssh || return 1
   run "$(m pk_opt)" pkg install -y ffmpeg tmux nano libjpeg-turbo \
     || warn "$(m pk_opt_w)"
-  if ! python -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+  if ! python -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
     fail "$(m py_old "$(python -V 2>&1)")"
     return 1
   fi
@@ -831,6 +831,10 @@ clone_repo() {
 
 make_venv() {
   if [ -x "$DIR/venv/bin/python" ]; then
+    if ! "$DIR/venv/bin/python" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+      fail "$(m py_old "$("$DIR/venv/bin/python" -V 2>&1)")"
+      return 1
+    fi
     ok "$(m venv_has)"
     return 0
   fi
@@ -848,12 +852,13 @@ crypto_ready() {
 import sys
 from cryptography import __version__
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-if int(__version__.split(".")[0]) < 44:
-    sys.exit("cryptography >= 44 is required")
+minimum = (51, 0, 1) if __import__("os").path.isfile(sys.argv[1]) else (44, 0, 0)
+if tuple(map(int, __version__.split(".")[:3])) < minimum:
+    sys.exit("cryptography version below required security floor")
 key = Ed25519PrivateKey.generate()
 message = b"kitdev-check"
 key.public_key().verify(key.sign(message), message)
-' >>"$LOG" 2>&1
+' "$DIR/tools/install_dependencies.py" >>"$LOG" 2>&1
 }
 
 ensure_termux_crypto() {
@@ -907,6 +912,11 @@ check_crypto_before_start() {
 install_python_deps() {
   local py="$DIR/venv/bin/python" required
   ensure_termux_crypto || return 1
+  if [ -f "$DIR/tools/install_dependencies.py" ]; then
+    run "$(m deps_run)" "$py" "$DIR/tools/install_dependencies.py" --termux || return 1
+    check_crypto_before_start
+    return $?
+  fi
   if run "$(m deps_run)" "$py" -m pip install -r "$DIR/requirements.txt"; then
     check_crypto_before_start
     return $?
@@ -1032,8 +1042,12 @@ configure_database() {
     info "$(m mongo_i2)"
     ask_valid "DATABASE_URL" valid_mongo_url "$(m mongo_err)" "" secret
     env_set DATABASE_URL "$REPLY"
-    run "$(m mongo_run)" "$DIR/venv/bin/python" -m pip install pymongo \
+    if [ -f "$DIR/tools/install_dependencies.py" ]; then
+      install_python_deps || return 1
+    else
+      run "$(m mongo_run)" "$DIR/venv/bin/python" -m pip install pymongo \
       || warn "$(m mongo_w "$DIR")"
+    fi
     offer_migration MongoDB
   elif [ "$CHOICE" = 3 ]; then
     info "$(m pg_i1)"
@@ -1042,8 +1056,12 @@ configure_database() {
     info "$(m pg_i4)"
     ask_valid "DATABASE_URL" valid_postgres_url "$(m pg_err)" "" secret
     env_set DATABASE_URL "$REPLY"
-    run "$(m pg_run)" "$DIR/venv/bin/python" -m pip install pg8000 \
+    if [ -f "$DIR/tools/install_dependencies.py" ]; then
+      install_python_deps || return 1
+    else
+      run "$(m pg_run)" "$DIR/venv/bin/python" -m pip install pg8000 \
       || warn "$(m pg_w "$DIR")"
+    fi
     offer_migration PostgreSQL
   elif [ -n "$current" ]; then
     env_set DATABASE_URL ""
@@ -1272,6 +1290,19 @@ status_cmd() {
   info "$(m cli_status_off)"
 }
 
+# Read only the minimum Python version from the already authenticated Git object.
+# Legacy releases have no marker. Never replace or delete an existing venv here.
+require_target_python() {
+  local target=$1 minimum py="$DIR/venv/bin/python"
+  if ! minimum=$(git --no-replace-objects -C "$DIR" show "$target:PYTHON_MIN_VERSION" 2>/dev/null); then
+    return 0
+  fi
+  if ! [[ "$minimum" =~ ^3\.[0-9]+$ ]] || ! "$py" -c 'import sys; sys.exit(sys.version_info[:2] < tuple(map(int, sys.argv[1].split("."))))' "$minimum"; then
+    warn "$(m py_old "$("$py" -V 2>&1)")"
+    return 1
+  fi
+}
+
 update_kitdev() {
   need_installed || return 1
   guard_stopped || return 1
@@ -1287,6 +1318,7 @@ update_kitdev() {
     return 1
   fi
   release_protect_paths "$new" || return 1
+  require_target_python "$new" || return 1
   if ! git --no-replace-objects -C "$DIR" merge-base --is-ancestor "$old" "$new"; then
     warn "$(m upd_conflict)"
     return 1
@@ -1347,6 +1379,7 @@ switch_branch() {
     fail "$(m release_blocked)"
     return 1
   fi
+  require_target_python "$signed_sha" || return 1
   # No permitir que la rama entrante tenga archivos versionados sobre datos/configuración.
   protected=$(git -C "$DIR" ls-tree -r --name-only HEAD -- .env data venv &&
               git -C "$DIR" ls-tree -r --name-only "$signed_sha" -- .env data venv) || return 1

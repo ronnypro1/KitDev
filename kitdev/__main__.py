@@ -3,6 +3,9 @@
 import sys
 import os
 
+if sys.version_info < (3, 11):
+    raise SystemExit("KitDev requires Python 3.11+ (recommended 3.12). Migrate the virtual environment first.")
+
 from pyrogram.errors import RPCError
 
 from kitdev.core import banner

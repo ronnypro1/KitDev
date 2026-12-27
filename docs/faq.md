@@ -8,7 +8,7 @@ Respuestas cortas a lo que más se pregunta. Cada una enlaza con la guía donde 
 
 ### ¿Qué necesito para usar KitDev?
 
-Una cuenta de Telegram, Python 3.10 o superior, Git y el `API_ID` y `API_HASH` de tu cuenta. Los pasos están en el [Inicio rápido](inicio-rapido.md) y en la [instalación](instalacion.md).
+Una cuenta de Telegram, Python 3.11 o superior, Git y el `API_ID` y `API_HASH` de tu cuenta. Los pasos están en el [Inicio rápido](inicio-rapido.md) y en la [instalación](instalacion.md).
 
 ### ¿En qué sistemas funciona?
 

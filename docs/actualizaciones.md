@@ -60,7 +60,7 @@ Usa un token de acceso detallado limitado a **KitDev**, permiso Contents: Read-o
 
 ## Al actualizar
 
-- **`requirements.txt` cambió:** antes de reiniciar se ejecuta `pip install -r requirements.txt` con el mismo Python del userbot. Si falla, el código ya está actualizado pero **no se reinicia**, y se muestra el error.
+- **`requirements.txt` cambió:** antes de reiniciar se ejecuta el instalador de dependencias fijadas (`tools/install_dependencies.py`) con el mismo Python del userbot. Si falla, el código ya está actualizado pero **no se reinicia**, y se muestra el error.
 - **Historial divergente o cambios locales:** se bloquea la actualización; conserva tus archivos y revisa el historial antes de continuar. No uses `reset --hard` como solución automática.
 - `data/`, `.env` y `venv/` se protegen: no se acepta una versión que los versione.
 - Véase [Firmas de versiones](firmas-versiones.md) para los requisitos y límites de la verificación.
@@ -68,3 +68,5 @@ Usa un token de acceso detallado limitado a **KitDev**, permiso Contents: Read-o
 ---
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
+
+**Python 3.11 mínimo:** antes de actualizar desde Python 3.10, migra el entorno virtual siguiendo [Instalación](instalacion.md#migrar-desde-python-310). Una versión anterior del actualizador no conoce este requisito; no uses la actualización inline hasta migrar.

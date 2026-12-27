@@ -192,6 +192,15 @@ async def pull(info):
         code, out, _ = await _git("symbolic-ref", "--short", "HEAD")
         if code or out.strip() != branch:
             raise release_signatures.ReleaseError("Branch changed; review the release again")
+        # Inspect the authenticated target before moving HEAD. Older signed releases
+        # lack the marker; the current runtime still has its own startup guard.
+        minimum_code, minimum, _ = await _git("show", f"{target}:PYTHON_MIN_VERSION")
+        if minimum_code == 0:
+            minimum = minimum.strip()
+            if not re.fullmatch(r"3\.[0-9]+", minimum):
+                raise release_signatures.ReleaseError("Invalid release Python minimum")
+            if sys.version_info[:2] < tuple(map(int, minimum.split("."))):
+                raise release_signatures.ReleaseError(f"Python {minimum}+ required: migrate the virtual environment first")
         # A stale/replayed update cannot reset an installed descendant.
         code, _, _ = await _git("merge-base", "--is-ancestor", "HEAD", target)
         if code:
@@ -212,10 +221,14 @@ async def pull(info):
 
 async def install_requirements():
     """pip install -r requirements.txt con el mismo Python del userbot. Devuelve (ok, texto)."""
-    code, out, err = await _run(
-        sys.executable, "-m", "pip", "install", "-r", "requirements.txt", "--disable-pip-version-check", "-q",
-        timeout=PIP_TIMEOUT,
-    )
+    helper = REPO_DIR / "tools/install_dependencies.py"
+    if helper.is_file():
+        cmd = [sys.executable, str(helper)]
+        if os.environ.get("TERMUX_VERSION") or "/com.termux/" in sys.base_prefix or sys.platform == "android":
+            cmd.append("--termux")
+    else:
+        cmd = [sys.executable, "-m", "pip", "install", "-r", "requirements.txt", "--disable-pip-version-check", "-q"]
+    code, out, err = await _run(*cmd, timeout=PIP_TIMEOUT)
     # pip may report authenticated package URLs. Keep raw output out of Telegram.
     return code == 0, f"pip exit code {code}"
 

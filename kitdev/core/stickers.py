@@ -21,6 +21,9 @@ TINY_RATIO = 0.33  # tamaño del contenido de un sticker "tiny" respecto al lien
 MAX_STATIC = 512 * 1024  # bytes
 MAX_VIDEO = 256 * 1024
 MAX_TGS = 64 * 1024
+MAX_IMAGE_PIXELS = 16_000_000
+MAX_IMAGE_INPUT = 32 * 1024 * 1024
+STATIC_FORMATS = ["PNG", "JPEG", "WEBP", "GIF"]
 VIDEO_SECONDS = 3
 _conversion_slots = asyncio.Semaphore(2)
 
@@ -52,9 +55,13 @@ def static_webp(src, dst, tiny=False, size=SIZE, limit=MAX_STATIC, square=False)
     except ImportError as e:
         raise StickerError("no_pillow") from e
     try:
-        image = Image.open(src)
-        image.seek(0)
-        image = image.convert("RGBA")
+        if os.path.getsize(src) > MAX_IMAGE_INPUT:
+            raise ValueError("Image too large")
+        with Image.open(src, formats=STATIC_FORMATS) as source:
+            if source.width * source.height > MAX_IMAGE_PIXELS:
+                raise ValueError("Too many pixels")
+            source.seek(0)
+            image = source.convert("RGBA")
     except Exception as e:
         raise StickerError("bad_image") from e
     width, height = image.size
@@ -79,9 +86,13 @@ def webp_to_png(src, dst):
     except ImportError as e:
         raise StickerError("no_pillow") from e
     try:
-        image = Image.open(src)
-        image.seek(0)
-        image.convert("RGBA").save(dst, "PNG")
+        if os.path.getsize(src) > MAX_IMAGE_INPUT:
+            raise ValueError("Image too large")
+        with Image.open(src, formats=["WEBP"]) as source:
+            if source.width * source.height > MAX_IMAGE_PIXELS:
+                raise ValueError("Too many pixels")
+            source.seek(0)
+            source.convert("RGBA").save(dst, "PNG")
     except Exception as e:
         raise StickerError("bad_image") from e
 
@@ -121,8 +132,13 @@ async def video_webm(src, dst, tiny=False):
 
 def read_tgs(path):
     try:
+        if os.path.getsize(path) > 1024 * 1024:
+            raise ValueError("TGS input too large")
         with gzip.open(path, "rb") as f:
-            data = json.load(f)
+            raw = f.read(4 * 1024 * 1024 + 1)
+        if len(raw) > 4 * 1024 * 1024:
+            raise ValueError("TGS data too large")
+        data = json.loads(raw)
     except Exception as e:
         raise StickerError("bad_tgs") from e
     if not isinstance(data, dict) or not isinstance(data.get("layers"), list):

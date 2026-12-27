@@ -22,7 +22,7 @@ KitDev guarda sus datos (usuarios del bot, advertencias, gban, PM Permit, contac
 1. El cliente de MongoDB (`pymongo`) ya viene en `requirements.txt`. Si instalaste KitDev a mano sin ese archivo, instálalo en el entorno de KitDev:
 
 ```bash
-pip install pymongo
+python tools/install_dependencies.py
 ```
 
 2. Pon la URI en el `.env`. Con Atlas se parece a la primera línea; con un MongoDB local, a la segunda:
@@ -64,7 +64,7 @@ Así se ve el panel de conexión de Atlas; sus campos pueden cambiar con el tiem
 1. El cliente de PostgreSQL (`pg8000`) ya viene en `requirements.txt`. Está escrito en Python puro, así que también se instala en Termux. Si instalaste KitDev a mano sin ese archivo, instálalo en el entorno de KitDev:
 
 ```bash
-pip install pg8000
+python tools/install_dependencies.py
 ```
 
 2. Pon la URI en el `.env`. Sirven `postgresql://` y `postgres://`:
@@ -167,8 +167,8 @@ Con KitDev ya funcionando no necesitas la consola: el comando `.migrate` pasa la
 | `No pude conectar con PostgreSQL` | Revisa la URI, tu conexión y el `sslmode`. Con Supabase desde una red IPv4, usa el **Session pooler** |
 | `No replica set members found yet` | MongoDB no contestó. KitDev prueba la red y te dice la causa probable. Si dice que el puerto abre pero Atlas no contesta al saludo seguro (TLS), tu IP no está permitida: añádela en **Network Access** (si cambia, utiliza una IP de salida estable autorizada) y espera a que esté **Active**. Si dice que la red no llega al puerto 27017, prueba con otra red o con una VPN. Si el saludo TLS funciona, revisa si el cluster está pausado, la hora del equipo y el usuario y la clave |
 | `cannot open /etc/resolv.conf` | Android y Termux no tienen ese archivo. Actualiza KitDev: ahora usa otro DNS para resolver `mongodb+srv://`. Si sigue fallando con un error de DNS, revisa que tu red permita consultas DNS |
-| `falta pymongo` | Ejecuta `pip install pymongo` en el entorno de KitDev |
-| `falta pg8000` | Ejecuta `pip install pg8000` en el entorno de KitDev |
+| `falta pymongo` | Ejecuta `python tools/install_dependencies.py` en el entorno de KitDev |
+| `falta pg8000` | Ejecuta `python tools/install_dependencies.py` en el entorno de KitDev |
 | `bad auth` o `Authentication failed` (MongoDB) | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos |
 | `password authentication failed` (PostgreSQL) | Revisa el usuario y la clave; si tiene caracteres especiales, codifícalos. En Supabase con pooler, el usuario es `postgres.<proyecto>` |
 | `does not appear to be an IPv4 or IPv6 address` | Dejaste los corchetes `[ ]` alrededor de la clave en la URI: quítalos |

@@ -38,7 +38,7 @@ Con eso Heroku sirve también para un uso normal, con esas limitaciones. Si no p
 
 - Una cuenta de Heroku con un método de pago
 - `API_ID` y `API_HASH` de [my.telegram.org](https://my.telegram.org)
-- Un equipo propio donde generar la sesión (Python 3.10 o superior)
+- Un equipo propio donde generar la sesión (Python 3.11 o superior)
 - Un bot de [@BotFather](https://t.me/BotFather) y un grupo para los logs
 - Para la opción de la terminal: Git y la [Heroku CLI](https://devcenter.heroku.com/articles/heroku-cli)
 

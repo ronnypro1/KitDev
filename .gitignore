@@ -32,3 +32,5 @@ credentials.json
 secrets.json
 private_keys/
 .venv/
+
+venv.previous-*/

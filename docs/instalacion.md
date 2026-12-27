@@ -5,7 +5,7 @@
 ## Requisitos
 
 - Un VPS o una PC con Linux o Windows
-- Python **3.10 o superior** (probado en 3.12 y 3.14)
+- Python **3.11 o superior** (recomendado 3.12 o superior)
 - Git 2.34 o superior y OpenSSH con `ssh-keygen` para comprobar firmas SSH
 - Una cuenta de Telegram
 - `API_ID` y `API_HASH` de tu cuenta (se obtienen en el paso 2)
@@ -55,7 +55,7 @@ git --version
 python3 --version
 ```
 
-(En Windows usa `python --version`.) Debe mostrar Python 3.10 o superior.
+(En Windows usa `python --version`.) Debe mostrar Python 3.11 o superior.
 
 ### 2. Obtener tu API_ID y API_HASH
 
@@ -101,7 +101,7 @@ Cuando el entorno está activo, la terminal muestra `(venv)` al inicio de la lí
 ### 5. Instalar las dependencias
 
 ```bash
-pip install -r requirements.txt
+python tools/install_dependencies.py
 ```
 
 ### 6. Generar tu sesión (`SESSION_STRING`)
@@ -225,7 +225,7 @@ curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && b
 
 El instalador te guía paso a paso, con la misma barra de progreso de la consola de KitDev:
 
-1. Detecta tu distribución (`apt`, `dnf`, `pacman` o `zypper`) y, **solo si faltan**, instala Python 3.10 o superior, `venv` y Git con `sudo`. Después te ofrece instalar solo los paquetes opcionales que falten (compilador, `ffmpeg`, `tmux` o `nano`).
+1. Detecta tu distribución (`apt`, `dnf`, `pacman` o `zypper`) y, **solo si faltan**, instala Python 3.11 o superior, `venv` y Git con `sudo`. Después te ofrece instalar solo los paquetes opcionales que falten (compilador, `ffmpeg`, `tmux` o `nano`).
 2. Descarga KitDev en `~/KitDev`, crea el entorno virtual e instala las dependencias (si `pip` falla, prueba solo lo mínimo).
 3. Te pide el `API_ID` y el `API_HASH` y **genera tu sesión** ahí mismo, sin que copies nada. Si ya tienes una, eliges **Omitir** (se queda la del `.env`) o **pegarla**.
 4. Te pregunta el prefijo, si activas los addons, si quieres tu propio bot y grupo de logs y qué [base de datos](base-de-datos.md) usar (SQLite, MongoDB o PostgreSQL).
@@ -315,7 +315,7 @@ git clone https://github.com/ronnypro1/KitDev.git
 cd KitDev
 python -m venv --system-site-packages venv
 source venv/bin/activate
-pip install -r requirements.txt
+python tools/install_dependencies.py --termux
 python gen_session.py
 cp .env.example .env
 nano .env
@@ -329,7 +329,7 @@ Así se ve en una tablet Android (aarch64, Python 3.14):
 </p>
 
 <p align="center">
-  <img src="../assets/termux-pip.png" alt="Termux: pip install -r requirements.txt terminando bien" width="420">
+  <img src="../assets/termux-pip.png" alt="Termux: instalación de dependencias terminando bien" width="420">
 </p>
 
 <p align="center">
@@ -376,3 +376,16 @@ Si algo falla, revisa la [solución de problemas](solucion-de-problemas.md).
 Siguiente: [Segundo plano →](segundo-plano.md)
 
 [← Volver al README](../README.md) · [Todas las guías](README.md)
+
+## Migrar desde Python 3.10
+
+KitDev requiere Python 3.11 o superior; usa preferiblemente Python 3.12. Los entornos
+virtuales no se actualizan automáticamente. Antes de instalar una nueva versión:
+detén KitDev, crea un backup cifrado y verifica que tienes el ejecutable Python
+nuevo. Conserva la carpeta `venv` anterior renombrándola (por ejemplo,
+`venv.previous-3.10`) y crea otra `venv` con el Python nuevo. No borres
+`.env`, `data/` ni tu clave de respaldo. Instala las dependencias de la versión
+firmada y prueba el inicio antes de eliminar el entorno anterior. No uses la
+actualización inline desde Python 3.10; migra primero. En Ubuntu 22.04 instala
+un Python compatible en paralelo, sin sustituir el Python del sistema. En Termux
+actualiza todos los paquetes juntos y vuelve a ejecutar el instalador oficial.
