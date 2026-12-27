@@ -17,7 +17,7 @@ La clave independiente SSH Ed25519 de publicaciones autentica el **commit comple
 
 ## Avisos de actualización en Telegram
 
-El bot asistente consulta las versiones firmadas de la rama instalada cada 10–11 minutos aproximadamente. El aviso en el grupo de logs muestra una imagen Carbon con categorías de mejoras, la firma oficial, la versión abreviada y la rama. El botón **Ver cambios** apunta al commit exacto en GitHub; mientras el repositorio sea privado necesitarás acceso de lectura para abrir ese enlace.
+El bot asistente consulta las versiones firmadas de la rama instalada cada 10–11 minutos aproximadamente. El aviso en el grupo de logs muestra un mensaje enriquecido con imagen Carbon, cita expandible, tabla compacta y botones nativos. La tabla indica autor, firma oficial, versión abreviada y rama. Los emojis personalizados dependen de los permisos que Telegram conceda al bot asistente; si se rechaza el formato, se reintenta sin emojis personalizados y, si es necesario, con una foto y teclado inline. Para consultar el estado del proceso en Linux utiliza `kitdev pm2 status`, incluso cuando PM2 no esté disponible directamente en tu PATH. El botón **Ver cambios** apunta al commit exacto en GitHub; mientras el repositorio sea privado necesitarás acceso de lectura para abrir ese enlace.
 
 Pulsa **Actualizar ahora** únicamente si deseas instalar esa versión. El botón vuelve a comprobar la firma y el destino; durante la instalación se edita el mismo aviso. El mensaje de despliegue posterior al reinicio confirma la versión instalada y la verificación de addons. Si falla la instalación de dependencias, consulta las instrucciones del aviso antes de iniciar de nuevo.
 
