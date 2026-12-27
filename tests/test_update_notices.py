@@ -3,6 +3,8 @@ import ast
 import asyncio
 import copy
 import html
+import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -52,7 +54,7 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
                         _busy=False, _notice_lock=asyncio.Lock(), state=self.state,
                         bot_send_photo=self.send, get_assistant=AsyncMock(return_value=("token", "bot")),
                         get_log_chat=AsyncMock(return_value=-100123), _render_update=self.render,
-                        _caption=lambda row: "Verified " + row["target"], t=lambda key: key,
+                        _caption=lambda row: "Verified " + row["target"], t=lambda key: key, _GUIDE_URL='https://darkangelbots.dev/kitdev/docs/index.html', _REPO_URL='https://github.com/ronnypro1/KitDev', _GITHUB_ICON='5933540612694347912',
                         add_bot_to_chat=self.add, log=Mock())
 
     async def test_photo_green_button_exact_commit_and_restart_dedupe(self):
@@ -62,7 +64,12 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         args = self.send.await_args.args
         self.assertEqual(args[1:4], (-100123, "kitdev-update.png", b"png"))
         self.assertEqual(self.send.await_args.kwargs["reply_markup"]["inline_keyboard"][0][0],
-                         {"text": "upd.run_btn", "callback_data": "upd:run:" + SHA, "style": "success"})
+                         {"text": "⬆️ upd.run_btn", "callback_data": "upd:run:" + SHA, "style": "success"})
+        links = self.send.await_args.kwargs["reply_markup"]["inline_keyboard"][1]
+        self.assertEqual(links[0]["url"], "https://github.com/ronnypro1/KitDev/commit/" + SHA)
+        self.assertEqual(links[0]["style"], "primary")
+        self.assertEqual(links[0]["icon_custom_emoji_id"], "5933540612694347912")
+        self.assertEqual(links[1]["url"], "https://darkangelbots.dev/kitdev/docs/index.html")
         self.assertEqual(self.data["unrelated"], {"example": 5})
         # Same persisted state, fresh watcher / process.
         self.assertFalse(await self.make_env()["_notify_update"](None, info()))
@@ -92,11 +99,14 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.env["_notify_update"](None, info()))
 
     async def test_missing_bot_and_plain_style_fallback(self):
-        self.send.side_effect = [rejected(403), rejected(400),
+        self.send.side_effect = [rejected(403), rejected(400), rejected(400),
                                  {"ok": True, "result": {"message_id": 42}}]
         self.assertTrue(await self.env["_notify_update"](None, info()))
         self.add.assert_awaited_once()
         self.assertNotIn("style", self.send.await_args.kwargs["reply_markup"]["inline_keyboard"][0][0])
+        self.assertNotIn("icon_custom_emoji_id", self.send.await_args_list[2].kwargs["reply_markup"]["inline_keyboard"][1][0])
+        self.assertEqual(self.send.await_args_list[2].kwargs["reply_markup"]["inline_keyboard"][0][0]["style"], "success")
+        self.assertEqual(len(self.send.await_args.kwargs["reply_markup"]["inline_keyboard"][1]), 2)
 
     async def test_new_log_chat_receives_notice(self):
         self.assertTrue(await self.env["_notify_update"](None, info()))
@@ -109,9 +119,41 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
             {"hash": "abcdef0", "author": "KitDev", "ago": "now", "subject": "feat: signed release"}
         ]}
         env = isolated("_render_update", carbon=carbon, redact=redact,
-                       t=lambda key, **kw: key, _count_text=str)
+                       t=lambda key, **kw: key, _summary_lines=lambda info: ["Documentation improvements"])
         png = await env["_render_update"](row)
         self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    async def test_localized_notice_and_carbon_hide_raw_git_subjects(self):
+        source = (ROOT / "kitdev/core/updater.py").read_text()
+        mappings = {}
+        for node in ast.parse(source).body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                name = node.targets[0].id
+                if name in ("_SUMMARY_SCOPES", "_SUMMARY_TYPES"):
+                    mappings[name] = ast.literal_eval(node.value)
+        row = {**info(), "branch": "dev", "commits": [
+            {"subject": "Merge pull request 42"},
+            {"subject": "docs(updater): token setup"},
+            {"subject": "fix(database): private connection"},
+            {"subject": "fix(database): duplicate issue"},
+            {"subject": "<script>private raw content</script>"},
+        ]}
+        for lang in ("es", "en"):
+            strings = json.loads((ROOT / "kitdev/locales" / (lang + ".json")).read_text())
+            env = isolated("_summary_lines", "_caption", "_render_update",
+                           re=re, carbon=carbon, **mappings,
+                           t=lambda k, **kw: strings[k].format(**kw))
+            lines = env["_summary_lines"](row)
+            self.assertEqual(lines, [strings["upd.summary_documentation"],
+                                     strings["upd.summary_database"], strings["upd.summary_general"]])
+            caption = env["_caption"](row)
+            self.assertIn("<blockquote expandable>", caption)
+            self.assertIn(SHA[:7], caption)
+            self.assertNotIn(SHA, caption)
+            self.assertNotIn("private raw content", caption)
+            self.assertNotIn("token setup", caption)
+            self.assertLess(len(caption), 1024)
+            self.assertTrue((await env["_render_update"](row)).startswith(b"\x89PNG\r\n\x1a\n"))
 
     async def test_watcher_does_not_install_and_can_cancel(self):
         hit = asyncio.Event()
