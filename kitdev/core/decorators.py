@@ -46,7 +46,7 @@ def cmd(name, desc="", keep=None):
                 owner = getattr(getattr(client, "me", None), "id", None)
                 if owner is None or actor_id(message) != owner or getattr(message, "sudo_level", None):
                     return
-                if name in {"dev", "setdb", "getdb", "deldb", "listdb"} and chat_id(message) != owner:
+                if name in {"dev", "setdb", "getdb", "deldb", "listdb", "diagnostico"} and chat_id(message) != owner:
                     await message.edit_text(t("security.saved_only"))
                     return
             await func(client, message)

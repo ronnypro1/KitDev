@@ -141,10 +141,11 @@ class KitClient(Client):
 
         sanctions.stop_auto()
         log.info("Deteniendo KitDev...")
-        await safe_call("copia final", autobackup.on_stop(self))
-        from kitdev.core import state
+        from kitdev.core import contacts, state
 
-        state.flush()  # con una base remota, los últimos ajustes cambiados
+        await contacts.stop()
+        await safe_call("copia final", autobackup.on_stop(self))
+        await asyncio.to_thread(state.flush)  # con una base remota, los últimos ajustes cambiados
         await send_log(self, "🛑 **KitDev detenido**")
         await safe_call("detener el asistente", stop_bot())
         return await super().stop(*args, **kwargs)

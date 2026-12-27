@@ -145,7 +145,7 @@ async def send(client, *, force=False, shutdown=False):
         path = None
         try:
             chat_id = await get_log_chat(client)
-            path, files, size = await asyncio.to_thread(backup.create_backup)
+            path, files, size = await backup.create_async()
             if not files:
                 return "empty"
             caption = t("ab.caption", marker=MARKER, version=__version__, files=files, size=size_text(size))

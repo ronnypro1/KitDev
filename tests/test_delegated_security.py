@@ -28,7 +28,7 @@ class PermissionTests(unittest.TestCase):
         namespace = {"allowed_commands": lambda uid: {"backup", "restore", "dev", "restart"}, "SNIP_SEND": "sendsnip"}
         exec(compile(ast.Module(body=pieces, type_ignores=[]), "<policy>", "exec"), namespace)
         for role in ["sudo", "full"]:
-            for command in ["backup", "restore", "dev", "getdb", "setdb", "deldb", "listdb", "migrate", "fullsudo", "install", "uninstall", "addons"]:
+            for command in ["backup", "restore", "dev", "getdb", "setdb", "deldb", "listdb", "diagnostico", "migrate", "fullsudo", "install", "uninstall", "addons"]:
                 self.assertFalse(namespace["allowed"](role, command, 17), (role, command))
             self.assertTrue(namespace["allowed"](role, "restart", 17))
         self.assertFalse(namespace["allowed"](None, "restart", 17))

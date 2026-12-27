@@ -23,6 +23,9 @@ BASIC_FIELDS = ("first_name", "last_name", "username", "is_bot")
 FULL_FIELDS = (*BASIC_FIELDS, "language_code", "is_premium", "dc_id", "phone_number", "bio", "birthday")
 
 _lock = asyncio.Lock()  # evita que dos mensajes seguidos de una persona se pisen al sumar los contadores
+_inflight = set()
+MAX_PENDING = 16
+_slots = asyncio.Semaphore(2)
 _tasks = set()  # tareas en segundo plano: se guardan para que no las recoja el recolector de basura
 
 
@@ -124,9 +127,8 @@ async def _needs_full(user_id):
     if not row:
         return False
     now = time.time()
-    if row["full_at"]:
-        return now - row["full_at"] > FULL_EVERY
-    return now - (row["full_try"] or 0) > RETRY_EVERY
+    return (now - (row["full_at"] or 0) > FULL_EVERY
+            and now - (row["full_try"] or 0) > RETRY_EVERY)
 
 
 async def _mark(user_id, column):
@@ -134,16 +136,22 @@ async def _mark(user_id, column):
 
 
 async def _fetch_full(client, user):
-    await _mark(user.id, "full_try")  # antes de pedirlo: así no se repite en paralelo ni en bucle si falla
     try:
-        chat = await client.get_chat(user.id)
+        async with _slots:
+            await _mark(user.id, "full_try")
+            chat = await asyncio.wait_for(client.get_chat(user.id), timeout=30)
+            if chat is not None:
+                await record(user, None, chat=chat)
+                await _mark(user.id, "full_at")
     except Exception as e:
         log.debug("No pude pedir el perfil completo (%s)", type(e).__name__)
-        return
-    if chat is None:
-        return
-    await record(user, None, chat=chat)
-    await _mark(user.id, "full_at")
+
+
+async def stop():
+    tasks = tuple(_tasks)
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def capture(client, user, source):
@@ -152,9 +160,15 @@ async def capture(client, user, source):
         return
     try:
         await record(user, source)
-        if CONTACTS_PROFILE == "full" and await _needs_full(user.id):
+        if (CONTACTS_PROFILE == "full" and user.id not in _inflight
+                and len(_tasks) < MAX_PENDING and await _needs_full(user.id)
+                and user.id not in _inflight and len(_tasks) < MAX_PENDING):
             task = asyncio.create_task(_fetch_full(client, user))
+            _inflight.add(user.id)
             _tasks.add(task)
-            task.add_done_callback(_tasks.discard)
+            def done(finished):
+                _tasks.discard(finished)
+                _inflight.discard(user.id)
+            task.add_done_callback(done)
     except Exception as e:
         log.warning("No pude guardar el contacto (%s)", type(e).__name__)

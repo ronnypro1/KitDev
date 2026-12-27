@@ -15,6 +15,10 @@ STATE_FILE = Path("data/state.json")
 
 log = logging.getLogger("kitdev")
 
+_local_lock = threading.RLock()
+_local_signature = None
+_local_cache = None
+
 _remote = None  # con una base remota (MongoDB o PostgreSQL): los ajustes viven en la base, con una copia en memoria
 
 
@@ -162,9 +166,49 @@ def is_remote():
 atexit.register(flush)
 
 
+def _signature():
+    paths = (STATE_FILE.parent, STATE_FILE, _backup(), STATE_FILE.with_name(STATE_FILE.name + ".corrupt"))
+    result = [str(STATE_FILE.absolute())]
+    for path in paths:
+        try:
+            st = path.lstat()
+            result.append((st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_nlink,
+                           st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+        except FileNotFoundError:
+            result.append(None)
+    return tuple(result)
+
+
+def _local_data():
+    global _local_signature, _local_cache
+    before = _signature()
+    if _local_cache is not None and before == _local_signature:
+        return _local_cache
+    data = _load_uncached()
+    after = _signature()
+    _local_signature = after if before == after else None
+    _local_cache = data
+    return data
+
+
 def load():
     if _remote is not None:
         return _remote.load()
+    with _local_lock:
+        return copy.deepcopy(_local_data())
+
+
+def get_value(namespace, key, default=None):
+    """Read a single value without copying all settings; callers cannot mutate the cache."""
+    remote = _remote
+    if remote is not None:
+        with remote.lock:
+            return copy.deepcopy(remote.cache.get(namespace, {}).get(key, default))
+    with _local_lock:
+        return copy.deepcopy(_local_data().get(namespace, {}).get(key, default))
+
+
+def _load_uncached():
     prepare_parent(STATE_FILE)
     for path in (STATE_FILE, _backup(), STATE_FILE.with_name(STATE_FILE.name + ".corrupt")):
         private_file(path)
@@ -201,6 +245,13 @@ def save(data):
     if _remote is not None:
         _remote.save(data)
         return
+    with _local_lock:
+        _save_local(data)
+
+
+def _save_local(data):
+    global _local_signature, _local_cache
+    _local_signature = _local_cache = None
     # Antes de reemplazar, la versión actual (si es válida) pasa a ser la copia de seguridad
     try:
         _write(_backup(), _read(STATE_FILE))

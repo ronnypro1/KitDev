@@ -22,6 +22,8 @@ Los módulos (users, warns, gban, pmpermit...) hablan con una API común, asínc
 """
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from functools import wraps
 import ipaddress
 import logging
 import os
@@ -222,6 +224,19 @@ def sqlite_state_path(path):
     return path.with_name("state.json") if path.name == DB_FILE.name else path.with_name(path.stem + ".state.json")
 
 
+def _sqlite_serial(fn):
+    @wraps(fn)
+    def run(self, *args, **kwargs):
+        with self._lock:
+            try:
+                return fn(self, *args, **kwargs)
+            except Exception:
+                if self.conn is not None and self.conn.in_transaction:
+                    self.conn.rollback()
+                raise
+    return run
+
+
 class SqliteBackend:
     name = "sqlite"
     label = "SQLite"
@@ -233,34 +248,45 @@ class SqliteBackend:
     def __init__(self, path=None):
         self.path = Path(path) if path else DB_FILE
         self.conn = None
+        self._lock = threading.RLock()
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kitdev-sqlite")
 
+    async def _submit(self, fn, *args):
+        return await asyncio.get_running_loop().run_in_executor(self._executor, fn, *args)
+
+    @_sqlite_serial
     def init_sync(self):
         if self.conn is not None:
             return
         protect_sqlite(self.path, create=True)
-        self.conn = sqlite3.connect(self.path)
+        self.conn = sqlite3.connect(self.path, check_same_thread=False)
         self.conn.execute("PRAGMA journal_mode=WAL")
         for table in TABLES.values():
             for statement in table.ddl:
                 self.conn.execute(statement)
             if table.migrate:
                 table.migrate(self.conn)
+        for table, field in (("users", "blocked"), ("pmp", "status"), ("pm_map", "created_at"),
+                             ("mention_map", "created_at"), ("whispers", "created_at")):
+            self.conn.execute(f"CREATE INDEX IF NOT EXISTS {table}_{field} ON {table} ({field})")
         self.conn.commit()
         protect_sqlite(self.path)
 
     async def init(self):
-        self.init_sync()
+        await self._submit(self.init_sync)
 
     # --- para migrate (síncrono): SQLite como destino. Los ajustes viven en state.json, junto al archivo de la base.
 
     def state_path(self):
         return sqlite_state_path(self.path)
 
+    @_sqlite_serial
     def counts(self):
         counts = {name: self.conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0] for name in TABLES}
         counts["_state"] = 1 if self.state_path().exists() else 0
         return counts
 
+    @_sqlite_serial
     def read_tables(self):
         """{tabla: [filas]} de toda la base (los datos de la base, no los ajustes)."""
         out = {}
@@ -270,6 +296,7 @@ class SqliteBackend:
             out[name] = [dict(zip(names, row)) for row in cursor.fetchall()]
         return out
 
+    @_sqlite_serial
     def read_state(self):
         private_file(self.state_path())
         try:
@@ -277,6 +304,7 @@ class SqliteBackend:
         except OSError:
             return None
 
+    @_sqlite_serial
     def import_rows(self, name, rows):
         table = _table(name)
         groups = {}
@@ -290,6 +318,7 @@ class SqliteBackend:
             )
         self.conn.commit()
 
+    @_sqlite_serial
     def import_state(self, payload):
         path = self.state_path()
         prepare_parent(path)
@@ -332,6 +361,10 @@ class SqliteBackend:
         return (" WHERE " + " AND ".join(parts)) if parts else "", args
 
     async def find(self, name, where=None, order=None, limit=None, offset=0, fields=None):
+        return await self._submit(self._find, name, where, order, limit, offset, fields)
+
+    @_sqlite_serial
+    def _find(self, name, where=None, order=None, limit=None, offset=0, fields=None):
         table = _table(name)
         _check(table, *(fields or ()))
         clause, args = self._where(table, where)
@@ -347,11 +380,19 @@ class SqliteBackend:
         return [dict(zip(names, row)) for row in cursor.fetchall()]
 
     async def count(self, name, where=None):
+        return await self._submit(self._count, name, where)
+
+    @_sqlite_serial
+    def _count(self, name, where=None):
         table = _table(name)
         clause, args = self._where(table, where)
         return self.conn.execute(f"SELECT COUNT(*) FROM {name}{clause}", args).fetchone()[0]
 
     async def put(self, name, doc):
+        return await self._submit(self._put, name, doc)
+
+    @_sqlite_serial
+    def _put(self, name, doc):
         table = _table(name)
         _check(table, *doc)
         keys = list(doc)
@@ -362,6 +403,10 @@ class SqliteBackend:
         self.conn.commit()
 
     async def insert(self, name, doc, ignore=False):
+        return await self._submit(self._insert, name, doc, ignore)
+
+    @_sqlite_serial
+    def _insert(self, name, doc, ignore=False):
         table = _table(name)
         _check(table, *doc)
         keys = list(doc)
@@ -375,6 +420,10 @@ class SqliteBackend:
         return cursor.rowcount == 1
 
     async def upsert(self, name, doc, update=None):
+        return await self._submit(self._upsert, name, doc, update)
+
+    @_sqlite_serial
+    def _upsert(self, name, doc, update=None):
         table = _table(name)
         _check(table, *doc)
         keys = list(doc)
@@ -389,6 +438,10 @@ class SqliteBackend:
         self.conn.commit()
 
     async def update(self, name, where, set=None, inc=None):
+        return await self._submit(self._update, name, where, set, inc)
+
+    @_sqlite_serial
+    def _update(self, name, where, set=None, inc=None):
         table = _table(name)
         sets, args = [], []
         for field, value in (set or {}).items():
@@ -407,6 +460,10 @@ class SqliteBackend:
         return cursor.rowcount
 
     async def delete(self, name, where):
+        return await self._submit(self._delete, name, where)
+
+    @_sqlite_serial
+    def _delete(self, name, where):
         table = _table(name)
         clause, args = self._where(table, where)
         cursor = self.conn.execute(f"DELETE FROM {name}{clause}", args)
@@ -414,9 +471,11 @@ class SqliteBackend:
         return cursor.rowcount
 
     def close(self):
-        if self.conn is not None:
-            self.conn.close()
-            self.conn = None
+        self._executor.shutdown(wait=True, cancel_futures=True)
+        with self._lock:
+            if self.conn is not None:
+                self.conn.close()
+                self.conn = None
 
 
 # ---------- MongoDB ----------
@@ -613,6 +672,10 @@ class MongoBackend:
         self.db["pm_map"].create_index([("created_at", 1)])
         self.db["mention_map"].create_index([("created_at", 1)])
         self.db["whispers"].create_index([("created_at", 1)])
+        # Index the fields actually used by _filter, without changing legacy _id semantics.
+        for table in TABLES.values():
+            if table.pk:
+                self.db[table.name].create_index([(field, 1) for field in table.pk])
         self._indexed = True
 
     async def init(self):

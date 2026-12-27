@@ -32,7 +32,7 @@ async def backup_cmd(client, message):
         return
     await message.edit_text(t("backup.working"))
     try:
-        path, files, size = await asyncio.to_thread(backup.create_backup)
+        path, files, size = await backup.create_async()
     except backup.BackupError as exc:
         await message.edit_text(t(f"backup.err_{exc.code}"))
         return

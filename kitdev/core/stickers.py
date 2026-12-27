@@ -22,6 +22,7 @@ MAX_STATIC = 512 * 1024  # bytes
 MAX_VIDEO = 256 * 1024
 MAX_TGS = 64 * 1024
 VIDEO_SECONDS = 3
+_conversion_slots = asyncio.Semaphore(2)
 
 MIME = {"static": "image/webp", "animated": "application/x-tgsticker", "video": "video/webm"}
 EXT = {"static": ".webp", "animated": ".tgs", "video": ".webm"}
@@ -90,8 +91,8 @@ def webp_to_png(src, dst):
 
 async def video_webm(src, dst, tiny=False):
     """Video/GIF -> sticker WEBM (VP9, 3 s, 30 fps, sin audio, máx. 256 KB)."""
-    if not has_ffmpeg():
-        raise StickerError(ffm.error_code())
+    if not await asyncio.to_thread(has_ffmpeg):
+        raise StickerError(await asyncio.to_thread(ffm.error_code))
     if tiny:
         box = round(SIZE * TINY_RATIO)
         vf = (
@@ -102,16 +103,13 @@ async def video_webm(src, dst, tiny=False):
         vf = f"fps=30,scale={SIZE}:{SIZE}:force_original_aspect_ratio=decrease,format=yuva420p"
     last_error = ""
     for bitrate in (450, 300, 180, 100):
-        proc = await asyncio.create_subprocess_exec(
+        code, err = await _run(
             "ffmpeg", "-y", "-v", "error", "-i", str(src), "-t", str(VIDEO_SECONDS), "-an",
             "-vf", vf, "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", f"{bitrate}k",
             "-auto-alt-ref", "0", "-deadline", "good", "-cpu-used", "4", str(dst),
-            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
         )
-        _, err = await proc.communicate()
-        if proc.returncode != 0:
-            last_error = err.decode(errors="replace").strip().splitlines()[-1:] or ["ffmpeg"]
-            last_error = last_error[0][:150]
+        if code != 0:
+            last_error = err or "ffmpeg"
             continue
         if os.path.getsize(dst) <= MAX_VIDEO:
             return
@@ -207,22 +205,30 @@ def has_lottie():
 
 
 async def _run(*args, timeout=90):
-    proc = await asyncio.create_subprocess_exec(
-        *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
-    )
-    try:
-        _, err = await asyncio.wait_for(proc.communicate(), timeout)
-    except asyncio.TimeoutError:
-        proc.kill()
-        raise StickerError("timeout")
-    lines = err.decode(errors="replace").strip().splitlines()
-    return proc.returncode, (lines[-1][:150] if lines else "")
+    async with _conversion_slots:
+        proc = await asyncio.create_subprocess_exec(
+            *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+        )
+        try:
+            _, err = await asyncio.wait_for(proc.communicate(), timeout)
+        except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
+            if proc.returncode is None:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+            await proc.communicate()
+            if isinstance(exc, asyncio.CancelledError):
+                raise
+            raise StickerError("timeout") from None
+        lines = err.decode(errors="replace").strip().splitlines()
+        return proc.returncode, (lines[-1][:150] if lines else "")
 
 
 async def video_to_gif(src, dst):
     """Sticker de video (WEBM) -> GIF, con transparencia."""
-    if not has_ffmpeg():
-        raise StickerError(ffm.error_code())
+    if not await asyncio.to_thread(has_ffmpeg):
+        raise StickerError(await asyncio.to_thread(ffm.error_code))
     vf = (
         "fps=20,scale=512:-1:flags=lanczos,split[a][b];[a]palettegen=reserve_transparent=1[p];"
         "[b][p]paletteuse=alpha_threshold=128"
