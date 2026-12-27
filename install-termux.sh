@@ -1110,10 +1110,22 @@ tmux_exists() {
 }
 
 tmux_owned() {
-  local root pane
+  local root record path session pane
+  TMUX_OWNED_SESSION= TMUX_OWNED_PANE=
   root=$(cd "$DIR" && pwd -P) || return 1
-  pane=$(tmux list-panes -s -t '=kitdev' -F '#{pane_current_path}' 2>/dev/null) || return 1
-  [ "$pane" = "$root" ] || { warn "$(m cli_foreign_session)"; return 1; }
+  # Session selectors (e.g. =kitdev) are not pane selectors.
+  # Resolve stable tmux object IDs from the exact named session and verify
+  # that it consists of one pane belonging to this installation.
+  record=$(tmux list-panes -s -t '=kitdev' -F $'#{session_id}\t#{pane_id}\t#{pane_current_path}' 2>/dev/null) ||
+    { warn "$(m cli_foreign_session)"; return 1; }
+  [[ "$record" != *$'\n'* ]] || { warn "$(m cli_foreign_session)"; return 1; }
+  IFS=$'\t' read -r session pane path <<<"$record"
+  if [[ ! "$session" =~ ^\$[0-9]+$ || ! "$pane" =~ ^%[0-9]+$ || "$path" != "$root" ]]; then
+    warn "$(m cli_foreign_session)"
+    return 1
+  fi
+  TMUX_OWNED_SESSION=$session
+  TMUX_OWNED_PANE=$pane
 }
 
 # Probe the existing kernel lock without removing or replacing its inode.
@@ -1178,7 +1190,7 @@ start_background() {
 attach_background() {
   tmux_exists || { info "$(m cli_no_session)"; return 1; }
   tmux_owned || return 1
-  tmux attach -t '=kitdev'
+  tmux attach -t "$TMUX_OWNED_SESSION"
 }
 
 stop_background() {
@@ -1189,15 +1201,34 @@ stop_background() {
     return 0
   fi
   tmux_owned || return 1
-  # Give the userbot an opportunity to cleanly close. Older menus leave a shell
-  # behind; remove that exact session only after the runtime lock is idle.
-  tmux send-keys -t '=kitdev' C-c || return 1
-  local i
+  local owned_session="$TMUX_OWNED_SESSION" owned_pane="$TMUX_OWNED_PANE" i
+  # Signal the validated pane ID, not a session name. Older menus can
+  # leave a shell behind; remove that same session only once the lock is idle.
+  if ! tmux send-keys -t "$owned_pane" C-c; then
+    if ! tmux has-session -t "$owned_session" 2>/dev/null && runtime_idle; then
+      ok "$(m cli_stopped)"
+      return 0
+    fi
+    return 1
+  fi
   for ((i=0; i<20; i++)); do
     if runtime_idle; then
-      if tmux_exists; then
-        tmux_owned || return 1
-        tmux kill-session -t '=kitdev' || return 1
+      if tmux has-session -t "$owned_session" 2>/dev/null; then
+        if ! tmux_owned; then
+          # A direct-exec pane can disappear immediately after releasing the lock.
+          if ! tmux has-session -t "$owned_session" 2>/dev/null; then
+            ok "$(m cli_stopped)"
+            return 0
+          fi
+          return 1
+        fi
+        if [ "$TMUX_OWNED_SESSION" != "$owned_session" ] || [ "$TMUX_OWNED_PANE" != "$owned_pane" ]; then
+          warn "$(m cli_foreign_session)"
+          return 1
+        fi
+        if ! tmux kill-session -t "$owned_session"; then
+          tmux has-session -t "$owned_session" 2>/dev/null && return 1
+        fi
       fi
       ok "$(m cli_stopped)"
       return 0

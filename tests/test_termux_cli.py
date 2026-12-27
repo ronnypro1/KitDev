@@ -3,6 +3,10 @@ import fcntl
 import os
 from pathlib import Path
 import re
+import shlex
+import shutil
+import sys
+import time
 import subprocess
 import tempfile
 import unittest
@@ -59,13 +63,18 @@ class TermuxCLITests(unittest.TestCase):
         tmux.write_text("""#!/bin/bash
 printf '%s\\n' "$*" >> "$TEST_TMUX_LOG"
 case "$1" in
-  has-session) [ -f "$TEST_TMUX_SESSION" ] ;;
-  list-panes) cat "$TEST_TMUX_SESSION" ;;
-  send-keys|attach) exit 0 ;;
+  has-session) [ "$2" = -t ] && { [ "$3" = '=kitdev' ] || [ "$3" = '$12' ]; } && [ -f "$TEST_TMUX_SESSION" ] ;;
+  list-panes)
+    [ "$2" = -s ] && [ "$3" = -t ] && [ "$4" = '=kitdev' ] && [ "$5" = -F ] || exit 3
+    [ "$6" = $'#{session_id}\t#{pane_id}\t#{pane_current_path}' ] || exit 3
+    while IFS= read -r path; do printf '$12\t%%34\t%s\n' "$path"; done < "$TEST_TMUX_SESSION" ;;
+  send-keys)
+    [ "$2" = -t ] && [ "$3" = '%34' ] && [ "$4" = C-c ] || { echo "can't find pane: $3" >&2; exit 1; } ;;
+  attach) [ "$2" = -t ] && [ "$3" = '$12' ] ;;
   new-session)
     [ "$2" = -d ] && [ "$3" = -s ] && [ "$4" = kitdev ] && [ "$5" = -c ] && [ "$8" = -m ] && [ "$9" = kitdev ] || exit 3
     printf '%s\\n' "$6" > "$TEST_TMUX_SESSION" ;;
-  kill-session) rm -f "$TEST_TMUX_SESSION" ;;
+  kill-session) [ "$2" = -t ] && [ "$3" = '$12' ] && rm -f "$TEST_TMUX_SESSION" ;;
   *) exit 2 ;;
 esac
 """)
@@ -117,8 +126,15 @@ esac
             self.assertEqual(r.returncode, 0, r.stdout)
         self.assertFalse(self.session.exists())
         calls = self.tmux_log.read_text()
-        self.assertIn("send-keys -t =kitdev C-c", calls)
-        self.assertIn("kill-session -t =kitdev", calls)
+        self.assertIn("send-keys -t %34 C-c", calls)
+        self.assertIn("kill-session -t $12", calls)
+
+    def test_multiple_panes_refused(self):
+        self.session.write_text((str(self.repo) + "\n") * 2)
+        r = self.invoke("stop")
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("send-keys", self.tmux_log.read_text())
+        self.assertTrue(self.session.exists())
 
     def test_bg_and_restart_use_direct_tmux_command(self):
         (self.repo / ".env").write_text("SESSION_STRING=" + "A" * 220 + "\n")
@@ -149,6 +165,54 @@ esac
         self.assertNotEqual(r.returncode, 0, r.stdout)
         self.assertIn("Stop KitDev", r.stdout)
         self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.sha)
+
+    @unittest.skipUnless(shutil.which("tmux"), "real tmux unavailable")
+    def test_real_tmux_background_restart_stop(self):
+        # A unique, disposable server; no access to a user's tmux socket.
+        binary = shutil.which("tmux")
+        socket = self.root / "tmux.sock"
+        cmd = [binary, "-S", str(socket), "-f", "/dev/null"]
+        self.addCleanup(lambda: subprocess.run(cmd + ["kill-server"], capture_output=True))
+        mock = self.bin / "tmux"
+        mock.write_text("#!/bin/sh\nexec " + shlex.join(cmd) + ' "$@"\n')
+        mock.chmod(0o700)
+        py = self.repo / "venv/bin/python"
+        py.write_text(f"""#!{sys.executable}
+import fcntl, os, pathlib, signal, sys, time
+if sys.argv[1:] != ["-m", "kitdev"]:
+    sys.exit(0)
+with open(".kitdev-runtime.lock", "a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+    pathlib.Path("venv/running.pid").write_text(str(os.getpid()))
+    while True:
+        time.sleep(0.1)
+""")
+        py.chmod(0o700)
+        (self.repo / ".env").write_text("SESSION_STRING=" + "A" * 220 + "\n")
+        ready = self.repo / "venv/running.pid"
+
+        def wait_pid(previous=None):
+            for _ in range(100):
+                if ready.exists():
+                    pid = ready.read_text().strip()
+                    if pid and pid != previous:
+                        return pid
+                time.sleep(0.05)
+            self.fail("Disposable tmux worker did not start")
+
+        for action in ("bg", "status"):
+            result = self.invoke(action)
+            self.assertEqual(result.returncode, 0, result.stdout)
+        first = wait_pid()
+        result = self.invoke("restart")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        wait_pid(first)
+        result = self.invoke("stop")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotEqual(subprocess.run(cmd + ["has-session", "-t", "=kitdev"],
+                                           capture_output=True).returncode, 0)
+        self.assertEqual(self.invoke("status").returncode, 0)
 
     def test_help_and_unknown_command(self):
         r = self.invoke("help")
