@@ -195,6 +195,14 @@ class SanctionsTest(unittest.IsolatedAsyncioTestCase):
             out_of_range = date + timedelta(days=1099)
             self.assertNotIn("<tg-time", self.s._date_html(out_of_range))
 
+    def test_missing_timezone_data_preserves_date_format(self):
+        date = datetime(2026, 12, 21, 4, 22, tzinfo=timezone.utc)
+        with patch.object(self.s.tz, "current", return_value="America/Guayaquil"), \
+                patch.object(self.s, "ZoneInfo", side_effect=OSError("timezone unavailable")):
+            self.assertEqual(self.s._local(date), "21/12/2026 04:22")
+        with patch.object(self.s, "ZoneInfo", side_effect=AssertionError("UTC must not load zone data")):
+            self.assertEqual(self.s._local(date), "21/12/2026 04:22")
+
     def test_absent_date_uses_current_time(self):
         from datetime import datetime as real_datetime
         before = int(real_datetime.now(timezone.utc).timestamp())
