@@ -12,7 +12,7 @@ import html
 import logging
 import os
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from types import SimpleNamespace
 
@@ -152,7 +152,14 @@ def _local(dt):
             return tz.local_time()
         if dt.tzinfo is None:
             dt = dt.astimezone()  # naive: hora del sistema
-        return dt.astimezone(ZoneInfo(tz.current())).strftime("%d/%m/%Y %H:%M")
+        zone = tz.current()
+        # UTC needs no external timezone database. Keep the same display format
+        # even if timezone data cannot be loaded (older Python/Termux).
+        try:
+            target = timezone.utc if zone == "UTC" else ZoneInfo(zone)
+        except Exception:
+            target = timezone.utc
+        return dt.astimezone(target).strftime("%d/%m/%Y %H:%M")
     except Exception:
         return str(dt)
 
