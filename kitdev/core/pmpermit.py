@@ -130,17 +130,16 @@ async def purge_expired():
     cutoff = _cutoff()
     if cutoff is None:
         return 0
-    rows = await store.find("pmp", {"status": "approved"}, fields=["user_id", "seen_at", "updated_at"])
-    expired = [
-        r["user_id"] for r in rows if (r["seen_at"] if r["seen_at"] is not None else r["updated_at"]) < cutoff
-    ]
-    if not expired:
-        return 0
-    return await store.update(
-        "pmp",
-        {"user_id": ("in", expired)},
-        set={"status": "pending", "warns": 0, "manual": 0, "updated_at": int(time.time())},
+    # Filter at the database and re-check eligibility in the same update.
+    # Never materialize every approved user or a potentially huge IN clause.
+    fields = {"status": "pending", "warns": 0, "manual": 0, "updated_at": int(time.time())}
+    expired = await store.update(
+        "pmp", {"status": "approved", "seen_at": ("<", cutoff)}, set=fields,
     )
+    expired += await store.update(
+        "pmp", {"status": "approved", "seen_at": None, "updated_at": ("<", cutoff)}, set=fields,
+    )
+    return expired
 
 
 def _ascii_lower(text):
