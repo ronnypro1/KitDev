@@ -269,6 +269,7 @@ class SqliteBackend:
         for table, field in (("users", "blocked"), ("pmp", "status"), ("pm_map", "created_at"),
                              ("mention_map", "created_at"), ("whispers", "created_at")):
             self.conn.execute(f"CREATE INDEX IF NOT EXISTS {table}_{field} ON {table} ({field})")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS pmp_status_updated ON pmp (status, seen_at, updated_at)")
         self.conn.commit()
         protect_sqlite(self.path)
 
@@ -478,6 +479,78 @@ class SqliteBackend:
                 self.conn = None
 
 
+# ---------- Remote async execution ----------
+
+
+class DatabaseOperationError(RuntimeError):
+    """A driver or queue error with no query parameters, row contents or credentials."""
+
+
+class _RemoteExecutor:
+    """Bound worker submissions and waiting callers, without blocking Telegram.
+
+    A cancelled caller does not free its slot until the synchronous operation
+    really finishes. Otherwise cancelling requests could flood the worker queue.
+    Synchronous bootstrap/migration APIs remain independent of this async queue.
+    """
+
+    def __init__(self, workers, name, *, max_waiting=64, queue_timeout=15):
+        self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=name)
+        self._slots = asyncio.Semaphore(workers)
+        self._waiting = 0
+        self._max_waiting = max_waiting
+        self._queue_timeout = queue_timeout
+        self._closed = False
+
+    async def submit(self, fn, *args):
+        if self._closed:
+            raise DatabaseOperationError("Conexión de base de datos cerrada.")
+        if self._waiting >= self._max_waiting and self._slots.locked():
+            raise DatabaseOperationError("Cola de base de datos ocupada.")
+        self._waiting += 1
+        try:
+            # Explicitly own the acquire task so cancellation/timeout cannot
+            # leak a permit, including Python 3.10's wait_for cancellation race.
+            if not self._slots.locked():
+                await self._slots.acquire()
+            else:
+                acquire = asyncio.create_task(self._slots.acquire())
+                try:
+                    done, _ = await asyncio.wait({acquire}, timeout=self._queue_timeout)
+                    if not done:
+                        raise asyncio.TimeoutError
+                    acquire.result()
+                except BaseException:
+                    acquire.cancel()
+                    # Semaphore.acquire restores a reserved permit if cancelled.
+                    if acquire.done() and not acquire.cancelled() and acquire.exception() is None:
+                        self._slots.release()
+                    raise
+        except asyncio.TimeoutError:
+            raise DatabaseOperationError("Tiempo de espera de la cola de base de datos agotado.") from None
+        finally:
+            self._waiting -= 1
+        try:
+            if self._closed:
+                raise DatabaseOperationError("Conexión de base de datos cerrada.")
+            future = asyncio.get_running_loop().run_in_executor(self._executor, fn, *args)
+        except BaseException:
+            self._slots.release()
+            raise
+
+        def finished(done):
+            self._slots.release()
+            if not done.cancelled():
+                done.exception()  # also consume failures after caller cancellation
+
+        future.add_done_callback(finished)
+        return await asyncio.shield(future)
+
+    def close(self):
+        self._closed = True
+        self._executor.shutdown(wait=True, cancel_futures=True)
+
+
 # ---------- MongoDB ----------
 
 
@@ -631,7 +704,26 @@ def _make_client(url):
         ) from None
     if url.lower().startswith("mongodb+srv://"):
         fix_srv_dns()
-    return MongoClient(url, serverSelectionTimeoutMS=10000, appname="KitDev", **mongo_tls_options(url))
+    return MongoClient(url, **_mongo_client_options(url))
+
+
+def _mongo_client_options(url):
+    # Respect explicit URI tuning, including options written in lowercase.
+    explicit = {key.lower() for key in parse_qs(urlsplit(url).query.replace(";", "&"), keep_blank_values=True)}
+    defaults = {
+        "serverSelectionTimeoutMS": 10000,
+        "connectTimeoutMS": 10000,
+        "socketTimeoutMS": 60000,
+        "waitQueueTimeoutMS": 15000,
+        "maxPoolSize": 8,
+        "minPoolSize": 0,
+        "appname": "KitDev",
+    }
+    # An explicitly configured minimum may exceed our default maximum.
+    if "minpoolsize" in explicit and "maxpoolsize" not in explicit:
+        defaults.pop("maxPoolSize")
+    return {**{key: value for key, value in defaults.items() if key.lower() not in explicit},
+            **mongo_tls_options(url)}
 
 
 class MongoBackend:
@@ -645,6 +737,7 @@ class MongoBackend:
         self.client = client or _make_client(url)
         self.db = self.client[database or self._database_name(url)]
         self._indexed = False
+        self._executor = _RemoteExecutor(4, "kitdev-mongo")
 
     @staticmethod
     def _database_name(url):
@@ -669,6 +762,7 @@ class MongoBackend:
         self.db["warns"].create_index([("chat_id", 1), ("user_id", 1)])
         self.db["users"].create_index([("blocked", 1), ("user_id", 1)])
         self.db["pmp"].create_index([("status", 1)])
+        self.db["pmp"].create_index([("status", 1), ("seen_at", 1), ("updated_at", 1)])
         self.db["pm_map"].create_index([("created_at", 1)])
         self.db["mention_map"].create_index([("created_at", 1)])
         self.db["whispers"].create_index([("created_at", 1)])
@@ -679,8 +773,8 @@ class MongoBackend:
         self._indexed = True
 
     async def init(self):
-        await asyncio.to_thread(self.ping)
-        await asyncio.to_thread(self.ensure_indexes)
+        await self._executor.submit(self.ping)
+        await self._executor.submit(self.ensure_indexes)
 
     # --- traducción de filas y filtros
 
@@ -729,9 +823,14 @@ class MongoBackend:
         projection = {field: 1 for field in fields} if fields else None
         if projection is not None:
             projection["_id"] = 0
-        cursor = self.db[name].find(self._filter(table, where), projection)
+        # PyMongo interprets limit(0) as unlimited, unlike SQL.
+        query = self._filter(table, where)
         if order:
             _check(table, *(f for f, _ in order))
+        if limit == 0:
+            return []
+        cursor = self.db[name].find(query, projection)
+        if order:
             cursor = cursor.sort([(f, -1 if d == "desc" else 1) for f, d in order])
         if offset:
             cursor = cursor.skip(offset)
@@ -799,25 +898,25 @@ class MongoBackend:
         return self.db[name].delete_many(self._filter(table, where)).deleted_count
 
     async def find(self, name, where=None, order=None, limit=None, offset=0, fields=None):
-        return await asyncio.to_thread(self._find, name, where, order, limit, offset, fields)
+        return await self._executor.submit(self._find, name, where, order, limit, offset, fields)
 
     async def count(self, name, where=None):
-        return await asyncio.to_thread(self._count, name, where)
+        return await self._executor.submit(self._count, name, where)
 
     async def put(self, name, doc):
-        await asyncio.to_thread(self._put, name, doc)
+        await self._executor.submit(self._put, name, doc)
 
     async def insert(self, name, doc, ignore=False):
-        return await asyncio.to_thread(self._insert, name, doc, ignore)
+        return await self._executor.submit(self._insert, name, doc, ignore)
 
     async def upsert(self, name, doc, update=None):
-        await asyncio.to_thread(self._upsert, name, doc, update)
+        await self._executor.submit(self._upsert, name, doc, update)
 
     async def update(self, name, where, set=None, inc=None):
-        return await asyncio.to_thread(self._update, name, where, set, inc)
+        return await self._executor.submit(self._update, name, where, set, inc)
 
     async def delete(self, name, where):
-        return await asyncio.to_thread(self._delete, name, where)
+        return await self._executor.submit(self._delete, name, where)
 
     # --- para migrate (síncrono)
 
@@ -866,6 +965,7 @@ class MongoBackend:
         return self.db["_state"]
 
     def close(self):
+        self._executor.close()
         self.client.close()
 
 
@@ -918,6 +1018,7 @@ PG_DDL = {
         "warns INTEGER NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL, manual INTEGER NOT NULL DEFAULT 0, "
         "name TEXT, username TEXT, seen_at BIGINT)",
         'CREATE INDEX IF NOT EXISTS pmp_status ON "pmp" (status)',
+        'CREATE INDEX IF NOT EXISTS pmp_status_updated ON "pmp" (status, seen_at, updated_at)',
     ],
     "contacts": [
         'CREATE TABLE IF NOT EXISTS "contacts" (user_id BIGINT PRIMARY KEY, first_name TEXT, last_name TEXT, '
@@ -1023,7 +1124,7 @@ class PostgresBackend:
 
     Una sola conexión protegida por un cerrojo, usada desde hilos (como MongoBackend): las consultas no bloquean
     el bucle de Telegram. Solo usa sentencias sin nombre, así que sirve con los pooler de Supabase y Neon, también
-    en modo transacción. Si el servidor cerró la conexión por inactividad, se reconecta y se repite la operación.
+    en modo transacción. Si la conexión cae, se reconecta sin repetir escrituras cuyo resultado es incierto.
     """
 
     name = "postgres"
@@ -1039,6 +1140,7 @@ class PostgresBackend:
         self.conn = None
         self.lock = threading.RLock()
         self.last_used = 0.0
+        self._executor = _RemoteExecutor(1, "kitdev-postgres")
 
     # --- conexión
 
@@ -1063,20 +1165,32 @@ class PostgresBackend:
         code = str(info.get("C", "")) if isinstance(info, dict) else ""
         return code.startswith("08") or code in ("57P01", "57P02", "57P03")
 
-    def _do(self, work):
-        """Ejecuta work(cursor) en una transacción. Reconecta y repite una vez si la conexión se había caído."""
+    def _do(self, work, *, read_only=False):
+        """Reconecta una vez antes de ejecutar, o al fallar una lectura.
+
+        Nunca repite una escritura tras empezar work: un fallo de red durante
+        commit puede significar que el servidor ya aplicó la transacción.
+        """
         with self.lock:
             for attempt in (1, 2):
+                started = False
                 try:
                     if self.conn is None:
                         self._open()
                     elif time.monotonic() - self.last_used > self.IDLE_PING:
                         probe = self.conn.cursor()
-                        probe.execute("SELECT 1")
-                        probe.fetchall()
-                        self.conn.commit()
+                        try:
+                            probe.execute("SELECT 1")
+                            probe.fetchall()
+                            self.conn.commit()
+                        finally:
+                            try:
+                                probe.close()
+                            except Exception:
+                                pass
                     cursor = self.conn.cursor()
                     try:
+                        started = True
                         result = work(cursor)
                         self.conn.commit()
                     finally:
@@ -1087,25 +1201,28 @@ class PostgresBackend:
                     self.last_used = time.monotonic()
                     return result
                 except Exception as e:
-                    try:
-                        if self.conn is not None:
-                            self.conn.rollback()
-                    except Exception:
+                    disconnected = self._is_connection_error(e)
+                    if disconnected:
                         self._drop()
-                    if attempt == 1 and self._is_connection_error(e):
-                        self._drop()
+                    else:
+                        try:
+                            if self.conn is not None:
+                                self.conn.rollback()
+                        except Exception:
+                            self._drop()
+                    if disconnected and attempt == 1 and (not started or read_only):
                         continue
                     raise
 
     def ping(self):
-        self._do(lambda cur: cur.execute("SELECT 1"))
+        self._do(lambda cur: cur.execute("SELECT 1"), read_only=True)
 
     def version(self):
         def work(cur):
             cur.execute("SHOW server_version")
             return cur.fetchone()[0]
 
-        return str(self._do(work)).split()[0]  # «17.5 (Debian ...)» → «17.5»
+        return str(self._do(work, read_only=True)).split()[0]  # «17.5 (Debian ...)» → «17.5»
 
     def init_sync(self):
         """Crea las tablas que falten y activa la seguridad por filas en todas (ver rls)."""
@@ -1138,7 +1255,7 @@ class PostgresBackend:
             return [row[0] for row in cur.fetchall()]
 
         try:
-            for name in self._do(pending):
+            for name in self._do(pending, read_only=True):
                 self._do(lambda cur, n=name: cur.execute(f"ALTER TABLE {_q(n)} ENABLE ROW LEVEL SECURITY"))
             def policies(cur):
                 cur.execute(
@@ -1146,13 +1263,13 @@ class PostgresBackend:
                     f"AND tablename IN ({','.join(['%s'] * len(names))})", names,
                 )
                 return cur.fetchone()[0]
-            if self._do(policies):
+            if self._do(policies, read_only=True):
                 log.warning("PostgreSQL: hay políticas RLS preexistentes en tablas de KitDev; revisa que no concedan acceso público.")
         except Exception as e:
             log.warning("No pude activar la seguridad por filas (RLS) en las tablas de PostgreSQL (%s). Revisa los permisos del rol.", type(e).__name__)
 
     async def init(self):
-        await asyncio.to_thread(self.ping)
+        await self._executor.submit(self.ping)
 
     # --- ajustes (state.json en la base)
 
@@ -1162,7 +1279,7 @@ class PostgresBackend:
             row = cur.fetchone()
             return None if row is None else row[0]
 
-        return self._do(work)
+        return self._do(work, read_only=True)
 
     def state_put(self, key, payload):
         self._do(
@@ -1227,7 +1344,7 @@ class PostgresBackend:
             cur.execute(sql, args)
             return cur.fetchall()
 
-        return [dict(zip(cols, row)) for row in self._do(work)]
+        return [dict(zip(cols, row)) for row in self._do(work, read_only=True)]
 
     def _count(self, name, where):
         table = _table(name)
@@ -1237,7 +1354,7 @@ class PostgresBackend:
             cur.execute(f"SELECT COUNT(*) FROM {_q(name)}{clause}", args)
             return cur.fetchone()[0]
 
-        return self._do(work)
+        return self._do(work, read_only=True)
 
     @staticmethod
     def _put_sql(table, keys, rows=1):
@@ -1322,25 +1439,25 @@ class PostgresBackend:
         return self._do(work)
 
     async def find(self, name, where=None, order=None, limit=None, offset=0, fields=None):
-        return await asyncio.to_thread(self._find, name, where, order, limit, offset, fields)
+        return await self._executor.submit(self._find, name, where, order, limit, offset, fields)
 
     async def count(self, name, where=None):
-        return await asyncio.to_thread(self._count, name, where)
+        return await self._executor.submit(self._count, name, where)
 
     async def put(self, name, doc):
-        await asyncio.to_thread(self._put, name, doc)
+        await self._executor.submit(self._put, name, doc)
 
     async def insert(self, name, doc, ignore=False):
-        return await asyncio.to_thread(self._insert, name, doc, ignore)
+        return await self._executor.submit(self._insert, name, doc, ignore)
 
     async def upsert(self, name, doc, update=None):
-        await asyncio.to_thread(self._upsert, name, doc, update)
+        await self._executor.submit(self._upsert, name, doc, update)
 
     async def update(self, name, where, set=None, inc=None):
-        return await asyncio.to_thread(self._update, name, where, set, inc)
+        return await self._executor.submit(self._update, name, where, set, inc)
 
     async def delete(self, name, where):
-        return await asyncio.to_thread(self._delete, name, where)
+        return await self._executor.submit(self._delete, name, where)
 
     # --- para migrate (síncrono)
 
@@ -1356,7 +1473,7 @@ class PostgresBackend:
                 out[name] = cur.fetchone()[0]
             return out
 
-        return self._do(work)
+        return self._do(work, read_only=True)
 
     def _import_cur(self, cur, name, rows):
         """Escribe filas enteras (reemplazando las que ya existan) de varias en varias, que es mucho más rápido."""
@@ -1412,6 +1529,7 @@ class PostgresBackend:
         return self.state_get("state") if self.counts()["_state"] else None
 
     def close(self):
+        self._executor.close()
         with self.lock:
             self._drop()
 
@@ -1563,10 +1681,6 @@ def db_label():
     if _info is not None:
         return _info
     return _backend.label if _backend is not None else "SQLite"
-
-
-class DatabaseOperationError(RuntimeError):
-    """A driver error with no query parameters, row contents or credentials."""
 
 
 async def _operation(method, *args):
