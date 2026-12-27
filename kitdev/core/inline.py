@@ -648,7 +648,15 @@ async def _on_inline(client, inline_query):
         return
     secret = whisper.parse(inline_query.query)
     if secret:
-        await _answer_whisper(inline_query, *secret)
+        try:
+            await _answer_whisper(inline_query, *secret)
+        except Exception as exc:
+            # Telegram/DB errors can embed the inline query itself. Never report it.
+            log.warning("Whisper creation failed: %s", type(exc).__name__)
+            try:
+                await inline_query.answer([], cache_time=0, is_personal=True)
+            except Exception:
+                pass
         return
     allowed = (
         inline_query.from_user.id == _owner_id
@@ -721,8 +729,17 @@ async def _answer_whisper(inline_query, target, text):
         )
         await inline_query.answer([result], cache_time=0, is_personal=True)
         return
-    token = await whisper.create(target, text)
-    body, markup = t("whisper.message", target=_target_html(target)), _whisper_markup(token)
+    recipient = await whisper.resolve(_userbot, target)
+    if recipient is None:
+        warning = t("whisper.invalid_target")
+        result = InlineQueryResultArticle(
+            title=warning, id="whisper-invalid",
+            input_message_content=InputTextMessageContent(warning, parse_mode=enums.ParseMode.HTML),
+        )
+        await inline_query.answer([result], cache_time=0, is_personal=True)
+        return
+    token = await whisper.create(recipient, text)
+    body, markup = t("whisper.message", target=_target_html(recipient)), _whisper_markup(token)
     title, description = t("whisper.title", target=plain), t("whisper.desc", target=plain)
     if HELP_RICH and _rich_ok:
         try:
@@ -737,7 +754,7 @@ async def _answer_whisper(inline_query, target, text):
             await inline_query.answer([result], cache_time=0, is_personal=True)
             return
         except Exception as e:
-            log.warning("El mensaje secreto rico falló, se usa texto normal: %s", e)
+            log.warning("El mensaje secreto rico falló, se usa texto normal: %s", type(e).__name__)
     result = InlineQueryResultArticle(
         title=title,
         id=token,
@@ -748,9 +765,24 @@ async def _answer_whisper(inline_query, target, text):
     await inline_query.answer([result], cache_time=0, is_personal=True)
 
 
-@safe("mensaje secreto", reply="alert")
 async def _on_whisper(client, callback_query):
-    _, action, token = callback_query.data.split(":", 2)
+    try:
+        await _handle_whisper(callback_query)
+    except Exception as exc:
+        # Do not forward exceptions containing a secret or callback token.
+        log.warning("Whisper callback failed: %s", type(exc).__name__)
+        try:
+            await callback_query.answer(t("whisper.gone"), show_alert=True)
+        except Exception:
+            pass
+
+
+async def _handle_whisper(callback_query):
+    parts = (callback_query.data or "").split(":", 2)
+    if len(parts) != 3 or parts[1] not in ("view", "del") or callback_query.from_user is None:
+        await callback_query.answer(t("whisper.gone"), show_alert=True)
+        return
+    _, action, token = parts
     row = await whisper.get(token)
     if not row:
         await callback_query.answer(t("whisper.gone"), show_alert=True)

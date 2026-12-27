@@ -139,6 +139,18 @@ class BackupSecurity(unittest.TestCase):
         self.assertFalse((self.data / ".env").exists())
         self.assertEqual(json.loads((self.data / "state.json").read_text()), {"language":"es"})
 
+    def test_legacy_does_not_restore_executable_addons_or_trust(self):
+        legacy = self.legacy([
+            ("data/state.json", b'{"language":"es","bot_token":"fake","addon_custom_channels":{"-1":{"auto":true}}}'),
+            ("data/addons/untrusted.py", b"raise RuntimeError()"),
+            ("data/other.txt", b"safe"),
+        ])
+        backup.stage_pending(legacy)
+        self.assertTrue(backup.apply_pending())
+        self.assertFalse((self.data / "addons/untrusted.py").exists())
+        self.assertEqual((self.data / "other.txt").read_bytes(), b"safe")
+        self.assertEqual(json.loads((self.data / "state.json").read_text()), {"language": "es"})
+
     def test_failed_restore_keeps_old_data(self):
         (self.data / "state.json").write_text('{"old":1}')
         file, _, _ = backup.create_backup()
@@ -218,6 +230,13 @@ class BackupSecurity(unittest.TestCase):
             with self.assertRaisesRegex(backup.BackupError, "auth"):
                 asyncio.run(env["_fetch"](self.root / "download"))
             self.assertEqual(client.download_media.await_count, 1)
+        # Even with no newer encrypted archive, a legacy-only history must stop
+        # startup without downloading or applying an unauthenticated archive.
+        messages.pop(0)
+        client.download_media.reset_mock()
+        with self.assertRaisesRegex(backup.BackupError, "bad_data"):
+            asyncio.run(env["_fetch"](self.root / "download"))
+        client.download_media.assert_not_awaited()
 
     def test_remote_rollback_decision(self):
         export = dbexport.Export({"gbans":[]}, {"new": True})

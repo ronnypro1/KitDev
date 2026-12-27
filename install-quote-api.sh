@@ -10,7 +10,7 @@
 # Variables opcionales (se pueden poner antes de `bash`):
 #   QUOTE_DIR        carpeta de quote-api              (por defecto ~/quote-api)
 #   QUOTE_PORT       puerto de la API                  (por defecto 3000)
-#   QUOTE_BOT_TOKEN  token de un bot, para emojis premium en las citas (si no, se reutiliza el de KitDev)
+#   QUOTE_BOT_TOKEN  token de un bot independiente (opcional; nunca el asistente KitDev)
 #   QUOTE_REPO       repositorio a clonar              (por defecto https://github.com/LyoSU/quote-api.git)
 #   QUOTE_NO_SERVICE cualquier valor: no crea servicio ni sesión de tmux (la arrancas tú)
 #   KITDEV_DIR       carpeta de KitDev, para enlazarla (por defecto ~/KitDev)
@@ -23,7 +23,13 @@ QUOTE_DIR="${QUOTE_DIR:-$HOME/quote-api}"
 QUOTE_PORT="${QUOTE_PORT:-3000}"
 QUOTE_REPO="${QUOTE_REPO:-https://github.com/LyoSU/quote-api.git}"
 KITDEV_DIR="${KITDEV_DIR:-$HOME/KitDev}"
-LOG="${TMPDIR:-/tmp}/kitdev-quote-api-install.log"
+umask 077
+LOG=""
+# Do not export KitDev credentials or the quote token to dependency installers.
+REQUESTED_QUOTE_TOKEN="${QUOTE_BOT_TOKEN:-}"
+ASSISTANT_ENV_TOKEN="${BOT_TOKEN:-}"
+export -n REQUESTED_QUOTE_TOKEN ASSISTANT_ENV_TOKEN QUOTE_TOKEN 2>/dev/null || true
+unset QUOTE_BOT_TOKEN BOT_TOKEN API_HASH SESSION_STRING BACKUP_ENCRYPTION_KEY DATABASE_URL MONGO_URI DEV_KEY KITDEV_TOKEN KITDEV_GIT_TOKEN GH_TOKEN GITHUB_TOKEN
 UNIT_DIR="${QUOTE_UNIT_DIR:-/etc/systemd/system}"
 NODE_MIN=22
 
@@ -76,7 +82,10 @@ npm_fail|No pude instalar las dependencias de quote-api. KitDev sigue usando la 
 npm_fail_termux|En Termux compilar canvas y sharp no siempre funciona; el registro dice por qué.|On Termux building canvas and sharp doesn't always work; the log says why.|No Termux compilar o canvas e o sharp nem sempre funciona; o log diz o motivo.
 env_write|Escribiendo la configuración en {1}|Writing the configuration to {1}|Gravando a configuração em {1}
 tok_given|BOT_TOKEN recibido (para emojis premium en las citas).|BOT_TOKEN received (for premium emoji in quotes).|BOT_TOKEN recebido (para emojis premium nas citações).
-tok_kitdev|Uso el BOT_TOKEN de tu KitDev (solo para emojis premium en las citas).|Using the BOT_TOKEN from your KitDev (only for premium emoji in quotes).|Uso o BOT_TOKEN do seu KitDev (só para emojis premium nas citações).
+tok_kitdev|El token del asistente no se puede compartir. Se quitó de quote-api; si fue reutilizado, revócalo en BotFather.|The assistant token cannot be shared. Removed from quote-api; if reused, revoke it in BotFather.|O token do assistente não pode ser compartilhado. Removido da quote-api; se reutilizado, revogue-o no BotFather.
+env_unsafe|No se pudo escribir el archivo privado de configuración.|Could not write the private settings file.|Não foi possível gravar o arquivo privado de configuração.
+repo_mismatch|El origen Git no coincide con QUOTE_REPO; no se ejecutará este código.|Git origin does not match QUOTE_REPO; this code will not run.|A origem Git não corresponde a QUOTE_REPO; este código não será executado.
+svc_conflict|Ya existe una sesión quote-api que no pertenece a esta instalación; no se detendrá.|An existing quote-api session does not belong to this installation; it will not be stopped.|Uma sessão quote-api existente não pertence a esta instalação; ela não será interrompida.
 tok_none|Sin BOT_TOKEN: las citas normales funcionan; los emojis premium no.|Without a BOT_TOKEN: normal quotes work; premium emoji don't.|Sem BOT_TOKEN: as citações normais funcionam; os emojis premium não.
 svc_unit|Creando el servicio quote-api (systemd)|Creating the quote-api service (systemd)|Criando o serviço quote-api (systemd)
 svc_start|Arrancando el servicio|Starting the service|Iniciando o serviço
@@ -152,6 +161,10 @@ step() {
 }
 
 # Ejecuta un comando con spinner; el detalle va a $LOG y, si falla, se muestran las últimas líneas.
+redact_output() {
+  sed -E 's/[0-9]{6,}:[A-Za-z0-9_-]{20,}/***/g; s/(github_pat_|gh[pousr]_)[A-Za-z0-9_]{16,}/***/g; s#(mongodb(\+srv)?|postgres(ql)?)://[^[:space:]]+#***#g'
+}
+
 run() {
   local msg=$1 start=$SECONDS pid rc i=0
   shift
@@ -175,7 +188,7 @@ run() {
     [ "$ANIM" = 1 ] && printf '\r\033[K'
     fail "$msg"
     printf '%s' "$C_DIM"
-    tail -n 12 "$LOG" | sed 's/^/    /'
+    tail -n 12 "$LOG" | redact_output | sed 's/^/    /'
     printf '%s    %s\n' "$C_RESET" "$(m log_full "$LOG")"
   fi
   return "$rc"
@@ -205,22 +218,41 @@ pick_language() {
 # ---------- utilidades ----------
 
 # env_set ARCHIVO CLAVE valor: cambia la línea (o la añade). El valor viaja por el entorno de awk para que \ o & no se interpreten.
+env_safe() {
+  [ ! -L "$1" ] && { [ ! -e "$1" ] || { [ -f "$1" ] && [ -O "$1" ]; }; }
+}
+
 env_set() {
-  local file=$1 key=$2 val=$3 tmp
-  tmp="$file.tmp"
-  [ -f "$file" ] || : >"$file"
-  K="$key" V="$val" awk '
-    BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"]; done = 0 }
-    !done && index($0, k "=") == 1 { print k "=" v; done = 1; next }
+  local file=$1 key=$2 val=$3 tmp input
+  env_safe "$file" || return 1
+  [[ "$val" != *$'\n'* && "$val" != *$'\r'* ]] || return 1
+  tmp=$(mktemp "${file}.XXXXXXXX") || return 1
+  input=/dev/null
+  [ -f "$file" ] && input=$file
+  if K="$key" V="$val" awk '
+    BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }
+    $0 ~ ("^[[:space:]]*(export[[:space:]]+)?" k "[[:space:]]*=") { next }
     { print }
-    END { if (!done) print k "=" v }
-  ' "$file" >"$tmp" && mv "$tmp" "$file"
-  chmod 600 "$file"
+    END { if (v != "") print k "=" v }
+  ' "$input" >"$tmp" && mv -f -- "$tmp" "$file"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
 }
 
 env_get() {
+  env_safe "$1" || return 1
   [ -f "$1" ] || return 0
-  grep -E "^$2=" "$1" | head -n 1 | cut -d= -f2-
+  K="$2" awk '
+    BEGIN { k = ENVIRON["K"] }
+    $0 ~ ("^[[:space:]]*(export[[:space:]]+)?" k "[[:space:]]*=") {
+       sub(/^[^=]*=[[:space:]]*/, ""); sub(/[[:space:]]*#.*$/, ""); sub(/[[:space:]]+$/, "");
+       if ($0 ~ /^".*"$/ || $0 ~ /^\047.*\047$/) $0=substr($0,2,length($0)-2)
+       v=$0
+    }
+    END { print v }
+  ' "$1"
 }
 
 detect_os() {
@@ -262,7 +294,7 @@ install_node_debian() {
   local setup
   setup=$(mktemp) || return 1
   if ! curl -fsSL https://deb.nodesource.com/setup_22.x -o "$setup"; then rm -f "$setup"; return 1; fi
-  if [ -n "$SUDO" ]; then $SUDO -E bash "$setup"; else bash "$setup"; fi
+  if [ -n "$SUDO" ]; then $SUDO bash "$setup"; else bash "$setup"; fi
   local rc=$?
   rm -f "$setup"
   [ "$rc" -eq 0 ] || return 1
@@ -311,17 +343,26 @@ install_deps() {
 }
 
 get_repo() {
+  if [ -L "$QUOTE_DIR" ]; then
+    fail "$(m repo_mismatch)"
+    return 1
+  fi
   if [ -d "$QUOTE_DIR/.git" ]; then
-    local f
+    local f origin
+    origin=$(git -C "$QUOTE_DIR" remote get-url origin) || return 1
+    if [ "$origin" != "$QUOTE_REPO" ]; then
+      fail "$(m repo_mismatch)"
+      return 1
+    fi
     for f in package.json package-lock.json; do # el instalador los modifica (allowScripts): se restauran para que el pull no choque
       git -C "$QUOTE_DIR" checkout -- "$f" 2>/dev/null || true
     done
-    run "$(m repo_pull)" git -C "$QUOTE_DIR" pull --ff-only
+    run "$(m repo_pull)" git -C "$QUOTE_DIR" pull --ff-only origin HEAD
   elif [ -e "$QUOTE_DIR" ] && [ -n "$(ls -A "$QUOTE_DIR" 2>/dev/null)" ]; then
     fail "$(m repo_busy "$QUOTE_DIR")"
     return 1
   else
-    run "$(m repo_clone)" git clone --depth 1 "$QUOTE_REPO" "$QUOTE_DIR"
+    run "$(m repo_clone)" git clone --depth 1 -- "$QUOTE_REPO" "$QUOTE_DIR"
   fi
 }
 
@@ -404,34 +445,45 @@ show_api_output() {
   esac
   [ -n "$out" ] || return 0
   info "$(m api_out)"
-  printf '%s\n' "$out" | sed 's/^/    /'
+  printf '%s\n' "$out" | redact_output | sed 's/^/    /'
   printf '%s\n' "$out" >>"$LOG"
 }
 
-configure() {
-  local file="$QUOTE_DIR/.env" tok="" from=""
-  info "$(m env_write "$file")"
-  env_set "$file" PORT "$QUOTE_PORT"
-  if [ -n "${QUOTE_BOT_TOKEN:-}" ]; then
-    tok=$QUOTE_BOT_TOKEN from=given
-  else
-    tok=$(env_get "$file" BOT_TOKEN)
-    if [ -n "$tok" ]; then
-      from=keep
-    else
-      tok=$(env_get "$KITDEV_DIR/.env" BOT_TOKEN)
-      [ -n "$tok" ] && from=kitdev
-    fi
+# Remove a previously copied assistant credential before running third-party dependencies.
+# The independent token is only written after dependency installation.
+prepare_token() {
+  local file="$QUOTE_DIR/.env" existing assistant
+  env_safe "$file" && env_safe "$KITDEV_DIR/.env" || return 1
+  existing=$(env_get "$file" BOT_TOKEN) || return 1
+  assistant=$(env_get "$KITDEV_DIR/.env" BOT_TOKEN) || return 1
+  # The assistant may have been generated and saved in state.json rather than .env.
+  local generated=""
+  if command -v python3 >/dev/null 2>&1 && [ -f "$KITDEV_DIR/data/state.json" ]; then
+    generated=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("bot_token") or "")' "$KITDEV_DIR/data/state.json" 2>/dev/null) || generated=""
   fi
-  case $from in
-    given) ok "$(m tok_given)" ;;
-    kitdev) ok "$(m tok_kitdev)" ;;
-    keep) ;;
-    *) info "$(m tok_none)" ;;
-  esac
-  [ -n "$tok" ] && env_set "$file" BOT_TOKEN "$tok"
+  if [ -n "$existing" ] && { [ "$existing" = "$assistant" ] || [ "$existing" = "$generated" ] || [ "$existing" = "$ASSISTANT_ENV_TOKEN" ]; }; then
+    env_set "$file" BOT_TOKEN "" || return 1
+    existing=""
+    warn "$(m tok_kitdev)"
+  fi
+  if [ -n "$REQUESTED_QUOTE_TOKEN" ] && { [ "$REQUESTED_QUOTE_TOKEN" = "$assistant" ] || [ "$REQUESTED_QUOTE_TOKEN" = "$generated" ] || [ "$REQUESTED_QUOTE_TOKEN" = "$ASSISTANT_ENV_TOKEN" ]; }; then
+    REQUESTED_QUOTE_TOKEN=""
+    warn "$(m tok_kitdev)"
+  fi
+  QUOTE_TOKEN="${REQUESTED_QUOTE_TOKEN:-$existing}"
+  if [ -n "$QUOTE_TOKEN" ] && ! [[ "$QUOTE_TOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]]; then
+    fail "$(m env_unsafe)"
+    return 1
+  fi
+}
+
+configure() {
+  local file="$QUOTE_DIR/.env"
+  info "$(m env_write "$file")"
+  env_set "$file" PORT "$QUOTE_PORT" && env_set "$file" BOT_TOKEN "$QUOTE_TOKEN" || return 1
+  [ -z "$QUOTE_TOKEN" ] && info "$(m tok_none)" || ok "$(m tok_given)"
   if [ -f "$KITDEV_DIR/.env" ]; then
-    env_set "$KITDEV_DIR/.env" QUOTE_API "$API_URL"
+    env_set "$KITDEV_DIR/.env" QUOTE_API "$API_URL" || return 1
     ok "$(m link_ok "$KITDEV_DIR/.env")"
   else
     info "$(m link_none "$KITDEV_DIR/.env" "$API_URL")"
@@ -440,17 +492,29 @@ configure() {
 
 write_start_script() {
   START="$QUOTE_DIR/start-quote-api.sh"
-  printf '#!/usr/bin/env bash\ncd %q || exit 1\nexport PORT=%q\nexec node index.js\n' "$QUOTE_DIR" "$QUOTE_PORT" >"$START"
-  chmod 755 "$START"
+  local tmp
+  env_safe "$START" || return 1
+  tmp=$(mktemp "${START}.XXXXXXXX") || return 1
+  if printf '#!/usr/bin/env bash\ncd %q || exit 1\nexport PORT=%q\nexec node index.js\n' "$QUOTE_DIR" "$QUOTE_PORT" >"$tmp" &&
+     chmod 700 "$tmp" && mv -f -- "$tmp" "$START"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
 }
 
 install_service() {
   local unit="$UNIT_DIR/quote-api.service" node_bin user
   node_bin=$(command -v node)
   user=$(id -un)
+  # systemd interprets %, backslashes, quotes and control characters in units.
+  if ! [[ "$QUOTE_DIR" =~ ^/[A-Za-z0-9_./[:space:]-]+$ && "$node_bin" =~ ^/[A-Za-z0-9_./-]+$ ]] ||
+     [[ "$QUOTE_DIR" == *$'\n'* || "$QUOTE_DIR" == *$'\r'* || "$QUOTE_DIR" == *$'\t'* ]]; then
+    return 1
+  fi
   setup_sudo || return 1
   $SUDO mkdir -p "$UNIT_DIR" || return 1
-  printf '[Unit]\nDescription=quote-api (API de citas para KitDev)\nAfter=network.target\n\n[Service]\nType=simple\nUser=%s\nWorkingDirectory=%s\nEnvironment=PORT=%s\nEnvironment=NODE_ENV=production\nExecStart=%s index.js\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n' \
+  printf '[Unit]\nDescription=quote-api (API de citas para KitDev)\nAfter=network.target\n\n[Service]\nType=simple\nUser=%s\nWorkingDirectory="%s"\nEnvironment=PORT=%s\nEnvironment=NODE_ENV=production\nExecStart=%s index.js\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n' \
     "$user" "$QUOTE_DIR" "$QUOTE_PORT" "$node_bin" | $SUDO tee "$unit" >/dev/null || return 1
   $SUDO systemctl daemon-reload || return 1
   $SUDO systemctl enable quote-api || return 1
@@ -458,7 +522,7 @@ install_service() {
 }
 
 start_api() {
-  write_start_script
+  write_start_script || return 1
   if [ -n "${QUOTE_NO_SERVICE:-}" ]; then
     info "$(m svc_manual "$START")"
     return 2
@@ -471,11 +535,22 @@ start_api() {
   fi
   if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock; fi
   if command -v tmux >/dev/null 2>&1; then
-    tmux kill-session -t quote-api 2>/dev/null
-    run "$(m svc_tmux)" tmux new-session -d -s quote-api "bash '$START'; echo; echo 'quote-api stopped'; read -r _" || return 1
+    local session panes pane_id pane_path
+    if session=$(tmux display-message -p -t '=quote-api' '#{session_id}' 2>/dev/null); then
+      panes=$(tmux list-panes -s -t "$session" -F '#{pane_id}|#{pane_current_path}') || return 1
+      IFS='|' read -r pane_id pane_path <<<"$panes"
+      if [[ "$panes" == *$'\n'* || "$pane_path" != "$(cd "$QUOTE_DIR" && pwd -P)" ]]; then
+        fail "$(m svc_conflict)"
+        return 1
+      fi
+      tmux kill-session -t "$session" || return 1
+    fi
+    run "$(m svc_tmux)" tmux new-session -d -s quote-api -c "$QUOTE_DIR" bash "$START" || return 1
     MODE=tmux
   else
-    run "$(m svc_nohup)" bash -c "nohup bash '$START' >>'$QUOTE_DIR/quote-api.log' 2>&1 &" || return 1
+    (cd "$QUOTE_DIR" && env_safe "$QUOTE_DIR/quote-api.log" &&
+      { [ ! -e "$QUOTE_DIR/quote-api.log" ] || chmod 600 "$QUOTE_DIR/quote-api.log"; } &&
+      { nohup bash "$START" >>"$QUOTE_DIR/quote-api.log" 2>&1 & }) || return 1
     MODE=nohup
   fi
 }
@@ -503,7 +578,7 @@ wait_api() {
 
 main() {
   local total=6 rc
-  : >"$LOG" 2>/dev/null || LOG="/tmp/kitdev-quote-api-install.log"
+  LOG=$(mktemp "${TMPDIR:-/tmp}/kitdev-quote-api-install.XXXXXXXX") || return 1
   printf '\n%s%s%s\n' "$C_BOLD" "$(m title)" "$C_RESET"
 
   step 1 $total "$(m s_check)"
@@ -516,11 +591,16 @@ main() {
   ok "$(m sys_ok "$(uname -m), $OS")"
   info "$(m dir_info "$QUOTE_DIR" "$QUOTE_PORT")"
 
+  # Validate and secure an existing installation before any package scripts run.
+  if [ -L "$QUOTE_DIR" ] || { [ -d "$QUOTE_DIR" ] && [ -d "$KITDEV_DIR" ] && [ "$QUOTE_DIR" -ef "$KITDEV_DIR" ]; }; then fail "$(m repo_mismatch)"; return 1; fi
+  prepare_token || { fail "$(m env_unsafe)"; return 1; }
+
   step 2 $total "$(m s_deps)"
   install_deps || return 1
 
   step 3 $total "$(m s_repo)"
   get_repo || return 1
+  prepare_token || { fail "$(m env_unsafe)"; return 1; }
 
   step 4 $total "$(m s_npm)"
   info "$(m scripts_allow)"
@@ -548,7 +628,7 @@ main() {
   fi
 
   step 5 $total "$(m s_conf)"
-  configure
+  configure || { fail "$(m env_unsafe)"; return 1; }
 
   step 6 $total "$(m s_start)"
   start_api
@@ -580,6 +660,8 @@ main() {
   info "$(m done_fallback)"
   info "$(m done_firewall "$QUOTE_PORT")"
 }
+
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
 
 case "${1:-}" in
   -h | --help)

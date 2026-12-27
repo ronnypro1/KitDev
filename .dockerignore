@@ -24,3 +24,19 @@ unknown_errors.txt
 Dockerfile
 docker-compose.yml
 .dockerignore
+
+# Local credentials and private keys
+.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+credentials.json
+secrets.json
+private_keys/
+.kitdev-runtime.lock

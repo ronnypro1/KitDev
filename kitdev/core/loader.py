@@ -11,6 +11,7 @@ from kitdev import plugins
 from kitdev.core.addon_policy import OfficialAddonError
 from kitdev.core.decorators import ADDON_PREFIX, forget
 from kitdev.core.errors import report
+from kitdev.core.secrets import redact
 
 log = logging.getLogger("kitdev")
 
@@ -34,7 +35,7 @@ def _guard(label, func):
     try:
         func()
     except (Exception, SystemExit) as e:
-        FAILED[label] = f"{type(e).__name__}: {e}"[:200]
+        FAILED[label] = redact(f"{type(e).__name__}: {e}")[:200]
         if isinstance(e, OfficialAddonError):
             log.warning("%s bloqueado: %s", label, e)
         else:

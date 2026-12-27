@@ -17,6 +17,7 @@ from kitdev.config import ADDONS, ADDONS_CHANNEL
 from kitdev.core import addon_channels, addon_notices, addon_policy, db, loader, scanner, state
 from kitdev.core.decorators import HELP, PLUGINS
 from kitdev.core.errors import report
+from kitdev.core.secrets import redact
 from kitdev.core.logs import send_log
 
 log = logging.getLogger("kitdev")
@@ -118,7 +119,7 @@ async def _latest(client, channel=ADDONS_CHANNEL):
             elif name not in latest:  # el historial va del más nuevo al más viejo
                 latest[name] = message
     except Exception as e:
-        raise SyncError(f"{type(e).__name__}: {e}"[:200]) from e
+        raise SyncError(redact(f"{type(e).__name__}: {e}")[:200]) from e
     return latest, invalid
 
 
@@ -237,7 +238,7 @@ async def _sync(client):
             kind, data = await _install_one(client, name, latest[name])
         except Exception as e:
             report(e, f"instalar el addon {name}", notify=False)
-            kind, data = "skip", ("load", f"{type(e).__name__}: {e}"[:120])
+            kind, data = "skip", ("load", redact(f"{type(e).__name__}: {e}")[:120])
         if kind == "skip" and not loader.addon_loaded(name):
             loader.BLOCKED_OFFICIAL.add(name)
         if kind != "ok":
@@ -268,7 +269,7 @@ def summary(results):
         else:
             why, extra = data
             text = (f"{reasons[why]}: {extra}" if why == "signature" and extra else reasons.get(why)) or {"scan": f"no se pudo revisar: {extra}", "taken": f"comandos repetidos: {extra}", "load": f"falló al cargar: {extra}"}[why]
-            lines.append(f"⏭ {name} omitido: {text}")
+            lines.append(redact(f"⏭ {name} omitido: {text}"))
     return lines
 
 

@@ -105,6 +105,9 @@ class KitClient(Client):
         from kitdev.core import sanctions
 
         sanctions.start_auto(self)
+        from kitdev.core import whisper
+
+        self._whisper_task = asyncio.create_task(whisper.purge_loop())
         banner.startup_step(82, "KitDev escuchando · preparando despliegue")
         log.info("KitDev escuchando mensajes; completando despliegue...")
         # Ya escucha: el aviso de despliegue no debe retrasar la recepción de mensajes.
@@ -131,6 +134,10 @@ class KitClient(Client):
         if recovery is not None and not recovery.done():
             recovery.cancel()
             await asyncio.gather(recovery, return_exceptions=True)
+        cleanup = getattr(self, "_whisper_task", None)
+        if cleanup is not None:
+            cleanup.cancel()
+            await asyncio.gather(cleanup, return_exceptions=True)
         from kitdev.core.inline import stop_bot
 
         from kitdev.core.addons import stop_auto

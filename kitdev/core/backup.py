@@ -189,7 +189,7 @@ def _safe_member(member):
     return tuple(parts)
 
 
-def _unpack(archive, target):
+def _unpack(archive, target, *, legacy=False):
     """Extract manually into a new private directory, never honoring archive permissions or links."""
     names, files, total, members = set(), 0, 0, 0
     markers = set()
@@ -207,6 +207,10 @@ def _unpack(archive, target):
                 names.add(parts)
                 # Legacy copies may contain old session or secret files: don't restore them.
                 if len(parts) > 1 and not allowed(PurePosixPath(*parts[1:])):
+                    continue
+                if legacy and len(parts) > 1 and (
+                    parts[1].lower() == "addons" or parts[-1].lower().endswith((".py", ".pyc", ".pyo", ".so"))
+                ):
                     continue
                 dest = target.joinpath(*parts)
                 if member.isdir():
@@ -242,7 +246,8 @@ def _unpack(archive, target):
             data = json.loads(state.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 raise ValueError
-            state.write_text(json.dumps(crypto.clean_settings(data), ensure_ascii=False), encoding="utf-8")
+            clean = crypto.clean_legacy_settings if legacy else crypto.clean_settings
+            state.write_text(json.dumps(clean(data), ensure_ascii=False), encoding="utf-8")
         db = target / "data/kitdev.sqlite3"
         if db.exists():
             with closing(sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True)) as conn:
@@ -257,7 +262,7 @@ def _unpack(archive, target):
 def _unpack_checked(path, target):
     try:
         with crypto.plaintext(path, crypto.TAR, max_payload=MAX_PAYLOAD) as plain:
-            return _unpack(plain, target)
+            return _unpack(plain, target, legacy=not crypto.encrypted(path))
     except crypto.CryptoError as exc:
         raise BackupError(exc.code) from None
     except OSError:
