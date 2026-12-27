@@ -67,6 +67,15 @@ case "$1" in
   list-panes)
     [ "$2" = -s ] && [ "$3" = -t ] && [ "$4" = '=kitdev' ] && [ "$5" = -F ] || exit 3
     [ "$6" = $'#{session_id}\t#{pane_id}\t#{pane_current_path}' ] || exit 3
+    if [ -n "${TEST_TMUX_UNVERIFIED:-}" ]; then
+      printf '$12\t%%34\t%s\n' "$TEST_TMUX_UNVERIFIED"
+      exit 0
+    fi
+    if [ -n "${TEST_TMUX_DELAY_ONCE:-}" ] && [ ! -f "$TEST_TMUX_DELAY_ONCE" ]; then
+      : > "$TEST_TMUX_DELAY_ONCE"
+      printf '$12\t%%34\t\n'
+      exit 0
+    fi
     while IFS= read -r path; do printf '$12\t%%34\t%s\n' "$path"; done < "$TEST_TMUX_SESSION" ;;
   send-keys)
     [ "$2" = -t ] && [ "$3" = '%34' ] && [ "$4" = C-c ] || { echo "can't find pane: $3" >&2; exit 1; } ;;
@@ -145,6 +154,27 @@ esac
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(self.session.read_text().strip(), str(self.repo))
         self.assertEqual(self.tmux_log.read_text().count("new-session -d -s kitdev -c "), 2)
+
+    def test_background_waits_for_new_pane_working_directory(self):
+        (self.repo / ".env").write_text("SESSION_STRING=" + "A" * 220 + "\n")
+        marker = self.root / "tmux-delayed-path"
+        self.env["TEST_TMUX_DELAY_ONCE"] = str(marker)
+        result = self.invoke("bg")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertTrue(marker.exists())
+        calls = self.tmux_log.read_text().splitlines()
+        self.assertGreaterEqual(sum(c.startswith("list-panes ") for c in calls), 2)
+        self.assertFalse(any(c.startswith(("send-keys ", "kill-session ")) for c in calls))
+        self.assertEqual(self.invoke("status").returncode, 0)
+
+    def test_background_does_not_report_unverified_pane_as_started(self):
+        (self.repo / ".env").write_text("SESSION_STRING=" + "A" * 220 + "\n")
+        self.env["TEST_TMUX_UNVERIFIED"] = str(self.root / "another")
+        result = self.invoke("bg")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Could not start the tmux session", result.stdout)
+        calls = self.tmux_log.read_text().splitlines()
+        self.assertFalse(any(c.startswith(("send-keys ", "kill-session ", "attach ")) for c in calls))
 
     def test_unsigned_launcher_is_refused(self):
         git(self.repo, "commit", "--allow-empty", "-m", "unsigned")

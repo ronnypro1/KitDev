@@ -1180,6 +1180,18 @@ start_background() {
   # Multiple command arguments run directly, without interpolating paths into a shell.
   tmux new-session -d -s kitdev -c "$root" "$root/venv/bin/python" -m kitdev ||
     { warn "$(m cli_launch_fail)"; return 1; }
+  # tmux may return before the new pane has published its working directory.
+  # Do not report a successful launch until the normal ownership check passes.
+  # This is a bounded, read-only wait; never attach to or kill an unverified pane.
+  local attempt
+  for ((attempt=0; attempt<20; attempt++)); do
+    if tmux_owned >/dev/null 2>&1; then break; fi
+    sleep 0.1
+  done
+  if ((attempt == 20)); then
+    warn "$(m cli_launch_fail)"
+    return 1
+  fi
   ok "$(m bg_ok)"
   info "$(m bg_i1)"
   info "$(m bg_i3)"
