@@ -56,3 +56,16 @@ Cuando se usa el nuevo gestor PM2 del instalador, este copia el instalador desde
 Un instalador anterior que no comprueba firmas no se vuelve seguro retroactivamente. La primera adquisición del instalador y su clave pública debe realizarse por un canal autenticado y revisado; no confíes en un verificador descargado del mismo candidato que necesitas autenticar. No uses `git pull` sin verificación para actualizar producción. Mientras una rama no tenga etiqueta válida para su punta actual, los instaladores nuevos bloquearán su instalación.
 
 La firma autentica el árbol versionado de Git, no garantiza ausencia de vulnerabilidades en el código autorizado ni firma las dependencias de pip, datos locales o el sistema operativo. Un proceso ejecutado manualmente desde un checkout modificado puede eludir el instalador; la comprobación en el aviso de despliegue no es una barrera frente a un equipo comprometido. Docker, Windows y flujos manuales requieren una verificación previa confiable. La protección contra retroceso en actualizaciones es el fast-forward local; una instalación nueva no tiene historial local contra versiones antiguas. La rotación/revocación de clave y el bloqueo de dependencias son tareas separadas.
+
+## GitHub Releases
+
+Las versiones con nombre semántico (por ejemplo, `v0.1.0`) muestran las novedades en la sección Releases de GitHub. Son un catálogo de publicaciones: no cambian el protocolo de actualización de KitDev.
+
+Publica una Release solo después de comprobar pruebas, confirmar que el commit estable es el esperado y verificar su etiqueta oficial `kitdev-release-main-<SHA completo>`. Desde una copia confiable, verifica con `python -m kitdev.core.release_signatures main SHA_COMPLETO_REVISADO --fetch`. Después crea una etiqueta semántica nueva para ese mismo SHA (sin forzar ni reemplazar una etiqueta existente):
+
+```bash
+git tag -a v0.1.0 SHA_COMPLETO_REVISADO -m "KitDev v0.1.0"
+git push origin refs/tags/v0.1.0
+```
+
+En **Releases > Draft a new release**, selecciona la etiqueta existente, añade las novedades de [CHANGELOG.md](../CHANGELOG.md) y revisa antes de publicar. También se puede hacer con GitHub CLI usando `gh release create v0.1.0 --verify-tag --title "KitDev v0.1.0"` y las notas revisadas. No adjuntes archivos de sesión, datos, claves o una carpeta de trabajo. GitHub crea los archivos de código fuente desde el tag. La Release de un repositorio privado sigue siendo privada; no cambies la visibilidad antes de terminar la auditoría.

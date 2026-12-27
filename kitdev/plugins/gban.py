@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import datetime
 
 from pyrogram import filters
-from pyrogram.enums import ChatMemberStatus, ChatType
+from pyrogram.enums import ChatMemberStatus, ChatType, ParseMode
 from pyrogram.errors import RPCError
 from pyrogram.handlers import ChatMemberUpdatedHandler, MessageHandler
 
@@ -20,7 +20,7 @@ from kitdev.core.i18n import t
 from kitdev.core.logs import send_log
 
 MAX_REASON = 200
-MAX_SHOWN = 25
+PAGE_SIZE = 10
 GROUP_NUM = 5  # grupo de manejadores propio: así no estorba a los demás plugins
 RECENT = 20  # segundos sin volver a actuar sobre la misma persona en el mismo chat
 
@@ -155,22 +155,67 @@ async def ungban_cmd(client, message):
     await message.edit_text(t("gban.removed", user=mention, count=undone))
 
 
-@cmd("gbans", "Muestra la lista de baneos globales")
+def _list_page(rows, page, prefix):
+    """Native compact table and equivalent classic HTML, without cutting tags."""
+    total = len(rows)
+    pages = (total + PAGE_SIZE - 1) // PAGE_SIZE
+    page_rows = rows[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]
+    title = t("gban.list_header", count=total)
+    headings = [html.escape(t(f"gban.col_{key}")) for key in ("user", "date", "reason")]
+    header = "".join(f'<td align="left"><b>{label}</b></td>' for label in headings)
+    cells = []
+    lines = [title, ""]
+    for user_id, name, reason, created in page_rows:
+        day = datetime.fromtimestamp(created).strftime("%Y-%m-%d")
+        # Bound names independently of the reason; escape all stored text.
+        label = " ".join(str(name or user_id).split())
+        if len(label) > 64:
+            label = label[:63] + "…"
+        mention = _mention(int(user_id), label)
+        uid = f"<code>{int(user_id)}</code>"
+        reason = html.escape(str(reason or "")[:MAX_REASON])
+        cells.append(
+            f'<tr><td align="left" valign="middle">{mention}<br>{uid}</td>'
+            f'<td align="left" valign="middle">{day}</td>'
+            f'<td align="left" valign="middle">{reason or "—"}</td></tr>'
+        )
+        lines.append(f"• {mention} ({uid}) · {day}" + (f"\n   {reason}" if reason else ""))
+    footer = ""
+    if pages > 1:
+        footer = t("gban.page", page=page, pages=pages)
+        if page < pages:
+            footer += " · " + t("gban.next_page", command=html.escape(f"{prefix}gbans {page + 1}"))
+        elif page > 1:
+            footer += " · " + t("gban.next_page", command=html.escape(f"{prefix}gbans 1"))
+        lines += ["", footer]
+    rich = f'<p>{title}</p><table bordered compact><tr>{header}</tr>{"".join(cells)}</table>'
+    if footer:
+        rich += f"<p>{footer}</p>"
+    return rich, "\n".join(lines)
+
+
+@cmd("gbans", "Muestra la lista de baneos globales: gbans [página]")
 async def gbans_cmd(client, message):
     rows = gban.all_rows()
     if not rows:
         await message.edit_text(t("gban.empty"))
         return
-    lines = [t("gban.list_header", count=len(rows)), ""]
-    for user_id, name, reason, created in rows[:MAX_SHOWN]:
-        day = datetime.fromtimestamp(created).strftime("%Y-%m-%d")
-        line = f"• {_mention(user_id, name)} (<code>{user_id}</code>) · {day}"
-        if reason:
-            line += f"\n   {html.escape(reason)}"
-        lines.append(line)
-    if len(rows) > MAX_SHOWN:
-        lines.append(t("gban.more", count=len(rows) - MAX_SHOWN))
-    await message.edit_text("\n".join(lines)[:4000])
+    pages = (len(rows) + PAGE_SIZE - 1) // PAGE_SIZE
+    args = message.command[1:]
+    try:
+        page = int(args[0]) if args else 1
+    except ValueError:
+        page = 0
+    if len(args) > 1 or not 1 <= page <= pages:
+        await message.edit_text(t("gban.invalid_page", pages=pages))
+        return
+    rich, plain = _list_page(rows, page, _prefix(message))
+    try:
+        if await inline.send_rich_html(client, message, rich):
+            return
+    except Exception:
+        pass  # if the assistant is unavailable, keep the same list in ordinary HTML
+    await message.edit_text(plain, parse_mode=ParseMode.HTML)
 
 
 @cmd("gbansync", "Revisa ahora todos tus grupos y vuelve a banear a quien lo haya perdido")

@@ -308,7 +308,7 @@ def _ago(timestamp):
 def screen(note=None):
     """(texto, teclado) del panel."""
     if remote():
-        back = InlineKeyboardMarkup([[InlineKeyboardButton(t("back"), callback_data="set:home")]])
+        back = InlineKeyboardMarkup([[InlineKeyboardButton(t("back"), callback_data="set:home", style=enums.ButtonStyle.PRIMARY)]])
         return t("ab.remote"), back
     on = enabled()
     info = last_info()
@@ -331,9 +331,9 @@ def screen(note=None):
             ],
             [
                 InlineKeyboardButton(t("ab.btn_interval", interval=interval), callback_data="set:bk:cycle", style=style.PRIMARY),
-                InlineKeyboardButton(t("ab.btn_now"), callback_data="set:bk:now", style=style.PRIMARY),
+                InlineKeyboardButton(t("ab.btn_now"), callback_data="set:bk:now", style=style.SUCCESS),
             ],
-            [InlineKeyboardButton(t("back"), callback_data="set:home")],
+            [InlineKeyboardButton(t("back"), callback_data="set:home", style=enums.ButtonStyle.PRIMARY)],
         ]
     )
     return text, markup

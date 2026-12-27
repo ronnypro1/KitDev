@@ -33,7 +33,7 @@ _pending = {}  # id -> pending fullsudo grant
 _risk_pending = {}  # actor -> (target, command, nonce, expiry)
 
 
-def _btn(text, data, style=PLAIN):
+def _btn(text, data, style=BLUE):
     return InlineKeyboardButton(text, callback_data=data, style=style)
 
 

@@ -129,23 +129,23 @@ RED, GREEN, BLUE, PLAIN = (
 )
 _RE_BACK = re.compile(r"^(menu:home|set:home|tz:home)$")
 _RE_RED = re.compile(r":(off|clear|reset|reset_all|delmedia|del|stop|cancel|no)(:|$)")
-_RE_GREEN = re.compile(r":(on|add|yes|go|save|now)(:|$)")
+_SENSITIVE_BUTTONS = {"menu:broadcast", "set:sudo", "set:db", "set:bk"}
 
 
 def _style(text, data):
-    """Color del botón según lo que hace: verde = activar/añadir/confirmar, rojo = desactivar/borrar/cancelar,
-    sin color = volver, azul = el resto (entrar a una sección, cambiar un valor)."""
-    if _RE_BACK.match(data) or text in (t("back"), t("return")):
-        return PLAIN
-    if _RE_RED.search(data) or text == t("cancel"):
+    """Verde para las secciones y acciones normales; azul para navegación/vistas;
+    rojo para la selección actual, controles sensibles y acciones destructivas."""
+    if _RE_RED.search(data) or text == t("cancel") or data in _SENSITIVE_BUTTONS:
         return RED
-    if _RE_GREEN.search(data) or (data.startswith("lang:") and text.startswith("✅")):
-        return GREEN
-    return BLUE
+    if _RE_BACK.match(data) or text in (t("back"), t("return"), t("preview")) or data == "menu:stats":
+        return BLUE
+    if (data.startswith("lang:") or data.startswith("tz:set:")) and text.startswith("✅"):
+        return RED
+    return GREEN
 
 
 def _btn(text, data, style=None):
-    return InlineKeyboardButton(text, callback_data=data, style=style or _style(text, data))
+    return InlineKeyboardButton(text, callback_data=data, style=_style(text, data) if style is None else style)
 
 
 def _menu():
@@ -815,13 +815,13 @@ def _autodel_menu():
     current = autodelete.seconds()
 
     def option(label, data, selected, color):
-        return _btn(("✅ " if selected else "") + label, data, style=GREEN if selected else color)
+        return _btn(("✅ " if selected else "") + label, data, style=RED if selected else color)
 
     return InlineKeyboardMarkup(
         [
             [
                 option(t("autodel.off_btn"), "set:autodel:off", current == 0, RED),
-                *[option(t("autodel.sec_btn", seconds=n), f"set:autodel:{n}", current == n, BLUE) for n in autodelete.OPTIONS],
+                *[option(t("autodel.sec_btn", seconds=n), f"set:autodel:{n}", current == n, GREEN) for n in autodelete.OPTIONS],
             ],
             [_btn(t("back"), "set:home")],
         ]

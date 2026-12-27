@@ -112,7 +112,7 @@ def _home():
         lines += ["", t("help.errors_line", count=len(loader.FAILED))]
     last = []
     if _bot_username:
-        last.append(InlineKeyboardButton(t("menu.settings"), url=f"https://t.me/{_bot_username}?start={SETTINGS_PAYLOAD}"))
+        last.append(InlineKeyboardButton(t("menu.settings"), url=f"https://t.me/{_bot_username}?start={SETTINGS_PAYLOAD}", style=GREEN))
     last.append(_button(t("help.close_btn"), "help:close", RED))
     rows = [
         [_button("📦 Plugins", "help:list:plugin:0", GREEN), _button("🧩 Addons", "help:list:addon:0", GREEN)],
@@ -138,12 +138,12 @@ def _list(kind, page):
         rows.append(
             [
                 _button(t("help.prev"), f"help:list:{kind}:{page - 1}", BLUE),
-                _button(t("help.back"), "help:home", RED),
+                _button(t("help.back"), "help:home", BLUE),
                 _button(t("help.next"), f"help:list:{kind}:{page + 1}", BLUE),
             ]
         )
     else:
-        rows.append([_button(t("help.back"), "help:home", RED)])
+        rows.append([_button(t("help.back"), "help:home", BLUE)])
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -152,7 +152,7 @@ def _detail(kind, name, sent=False):
     if not info or info["kind"] != kind:
         return (
             t("help.gone_addon" if kind == "addon" else "help.gone"),
-            InlineKeyboardMarkup([[_button(t("help.back"), f"help:list:{kind}:0", RED)]]),
+            InlineKeyboardMarkup([[_button(t("help.back"), f"help:list:{kind}:0", BLUE)]]),
         )
     limit = _limit()
     commands = sorted(info["commands"].items())
@@ -197,12 +197,12 @@ def _detail(kind, name, sent=False):
     if credit:
         lines += ["", credit]
     if sent:
-        rows = [[_button(t("help.back"), f"help:unsend:{kind}:{name}", RED)]]
+        rows = [[_button(t("help.back"), f"help:unsend:{kind}:{name}", BLUE)]]
     else:
         page = _names(kind).index(name) // PER_PAGE
         rows = [
             [_button(t("help.send_addon_btn" if kind == "addon" else "help.send_btn"), f"help:send:{kind}:{name}", GREEN)],
-            [_button(t("help.back"), f"help:list:{kind}:{page}", RED)],
+            [_button(t("help.back"), f"help:list:{kind}:{page}", BLUE)],
         ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -829,7 +829,11 @@ async def send_rich_html(client, message, html_text):
         if not results.results:
             return False
         await client.send_inline_bot_result(message.chat.id, results.query_id, results.results[0].id)
-        await message.delete()
+        try:
+            await message.delete()
+        except Exception:
+            # Delivery succeeded; do not send a duplicate fallback if cleanup fails.
+            log.debug("No se pudo borrar el comando del mensaje rico")
         return True
     except Exception as e:
         log.warning("No pude enviar el mensaje rico: %s", e)
