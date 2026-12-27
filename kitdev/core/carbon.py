@@ -41,15 +41,15 @@ _TYPE = re.compile(r"^(\w+)(\([^)]*\))?(!)?:\s*(.*)$")
 _NOT_DRAWABLE = re.compile("[\U0001f000-\U0001faff\u200d\ufe0f\u2600-\u27bf]")  # emojis: la fuente no los trae
 
 
-def _font(bold=False):
+def _font(bold=False, size=FONT_SIZE):
     candidates = [FONTS_DIR / FONT_FILES[1 if bold else 0]]
     candidates += [Path(p) for p in SYSTEM_FONTS]
     for path in candidates:
         try:
-            return ImageFont.truetype(str(path), FONT_SIZE)
+            return ImageFont.truetype(str(path), size)
         except OSError:
             continue
-    return ImageFont.load_default(FONT_SIZE)  # no es monoespaciada, pero siempre existe
+    return ImageFont.load_default(size)  # no es monoespaciada, pero siempre existe
 
 
 def _clean(text):
@@ -162,6 +162,45 @@ def render_commits(commits, title, more_text="", total=None):
             draw.text((x, y), text, font=f, fill=color)
             x += f.getlength(text)
         y += LINE
+    out = io.BytesIO()
+    image.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+def render_summary(changes, title, verified, branch, version):
+    """Readable Carbon-style signed release overview without raw Git subjects."""
+    font = _font(size=30)
+    bold = _font(bold=True, size=34)
+    small = _font(size=24)
+    pad, inner, bar_h, line_h = 34, 42, 62, 46
+    text_width = WIDTH - 2 * (pad + inner)
+    rows = []
+    for change in changes[:6]:
+        change = _clean(change)
+        for index, (start, end) in enumerate(_wrap_spans(change, font, text_width - 42)):
+            rows.append(("+ " if index == 0 else "  ", change[start:end]))
+    window_h = bar_h + inner + 58 + len(rows) * line_h + 28 + 70 + inner
+    image = _gradient((WIDTH, window_h + 2 * pad))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle([pad, pad, WIDTH - pad, pad + window_h], radius=21, fill=WINDOW)
+    draw.rounded_rectangle([pad, pad, WIDTH - pad, pad + bar_h + 19], radius=21, fill=BAR)
+    draw.rectangle([pad, pad + bar_h, WIDTH - pad, pad + bar_h + 19], fill=WINDOW)
+    for i, color in enumerate(DOTS):
+        x = pad + 33 + i * 28
+        draw.ellipse([x - 8, pad + bar_h//2 - 8, x + 8, pad + bar_h//2 + 8], fill=color)
+    draw.text((WIDTH//2, pad + bar_h//2), "KitDev / Update", font=small, fill=GREY, anchor="mm")
+    x, y = pad + inner, pad + bar_h + inner
+    draw.text((x, y), _clean(title), font=bold, fill=WHITE)
+    y += 58
+    for prefix, content in rows:
+        draw.text((x, y), prefix, font=font, fill=GREEN)
+        draw.text((x + 42, y), content, font=font, fill=WHITE)
+        y += line_h
+    y += 8
+    draw.line((x, y, WIDTH - x, y), fill=BAR, width=2)
+    y += 22
+    draw.text((x, y), _clean(verified), font=small, fill=GREEN)
+    draw.text((x, y + 34), _clean(branch + "  /  " + version), font=small, fill=GREY)
     out = io.BytesIO()
     image.save(out, "PNG", optimize=True)
     return out.getvalue()

@@ -15,6 +15,7 @@ import logging
 import os
 import platform
 import random
+import re
 import sys
 import time
 from pathlib import Path
@@ -366,40 +367,94 @@ async def announce(client):
 # ---------- botones ----------
 
 
+# Stable, user-facing categories from conventional commit metadata, not raw subjects.
+_SUMMARY_SCOPES = {
+    "updater": "updates", "update": "updates", "release": "updates",
+    "backup": "backup", "restore": "backup",
+    "db": "database", "database": "database", "storage": "database",
+    "security": "security", "auth": "security",
+    "moderation": "moderation", "sanctions": "moderation",
+    "diagnostics": "diagnostics", "ui": "interface", "buttons": "interface",
+    "addons": "addons", "addon": "addons", "assistant": "assistant",
+    "ci": "tests", "tests": "tests",
+}
+_SUMMARY_TYPES = {
+    "docs": "documentation", "feat": "features", "fix": "fixes",
+    "perf": "performance", "test": "tests", "ci": "tests",
+    "refactor": "maintenance", "chore": "maintenance", "build": "maintenance",
+}
+_GUIDE_URL = "https://darkangelbots.dev/kitdev/docs/index.html"
+_REPO_URL = "https://github.com/ronnypro1/KitDev"
+_GITHUB_ICON = "5933540612694347912"
+
+
+def _summary_lines(info):
+    categories = []
+    for commit in info.get("commits", []):
+        subject = commit.get("subject", "").strip()
+        if subject.lower().startswith("merge "):
+            continue
+        match = re.match(r"^([a-z]+)(?:\(([^)]+)\))?!?:", subject.lower())
+        if match:
+            kind, scope = match.groups()
+            # Documentation changes must not claim to change runtime behavior.
+            category = ("documentation" if kind == "docs" else
+                        _SUMMARY_SCOPES.get(scope) or _SUMMARY_TYPES.get(kind, "general"))
+        else:
+            category = "general"
+        if category not in categories:
+            categories.append(category)
+    if not categories:
+        categories.append("general")
+    return [t("upd.summary_" + category) for category in categories[:6]]
+
+
 def _caption(info):
-    text = t("upd.caption", count=_count_text(info["behind"]), branch=html.escape(info["upstream"]))
-    text += "\n\n" + t("upd.verified_target", commit=html.escape(info["target"]))
+    changes = "\n".join("• " + html.escape(line) for line in _summary_lines(info))
+    branch = t("upd.branch_dev" if info["branch"] == "dev" else "upd.branch_main")
+    text = (t("upd.notice_title") + "\n\n"
+            + "<blockquote expandable><b>" + t("upd.summary_title") + "</b>\n"
+            + changes + "</blockquote>\n\n"
+            + t("upd.official_author") + "\n"
+            + t("upd.official_signature") + "\n"
+            + t("upd.short_version", commit=html.escape(info["target"][:7])) + "\n"
+            + t("upd.branch_label", branch=html.escape(branch)))
     if info["requirements"]:
         text += "\n\n" + t("upd.warn_requirements")
-    if info["ahead"]:
-        text += "\n\n" + t("upd.warn_diverged")
     return text
 
 
+def _notice_markup(target, level=2):
+    # Optional custom emoji; keep enriched colors on the first fallback.
+    update = {"text": "⬆️ " + t("upd.run_btn"), "callback_data": "upd:run:" + target}
+    changes = {"text": ("" if level == 2 else "📱 ") + t("upd.changes_btn"),
+               "url": _REPO_URL + "/commit/" + target}
+    guide = {"text": "📖 " + t("upd.guide_btn"), "url": _GUIDE_URL}
+    if level >= 1:
+        update["style"], changes["style"], guide["style"] = "success", "primary", "primary"
+    if level == 2:
+        changes["icon_custom_emoji_id"] = _GITHUB_ICON
+    return {"inline_keyboard": [[update], [changes, guide]]}
+
+
 def _run_keyboard(target):
-    return InlineKeyboardMarkup(
-        [[InlineKeyboardButton(t("upd.run_btn"), callback_data="upd:run:" + target,
-                               style=enums.ButtonStyle.SUCCESS)]]
-    )
-
-
-def _notice_markup(target):
-    return {"inline_keyboard": [[{"text": t("upd.run_btn"), "callback_data": "upd:run:" + target,
-                                  "style": "success"}]]}
+    # MTProto retry and legacy callback paths: ordinary emoji with enriched styles.
+    rows = _notice_markup(target, level=1)["inline_keyboard"]
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(button["text"], callback_data=button.get("callback_data"),
+                              url=button.get("url"),
+                              style=enums.ButtonStyle.SUCCESS if button["style"] == "success"
+                              else enums.ButtonStyle.PRIMARY) for button in row]
+        for row in rows
+    ])
 
 
 async def _render_update(info):
-    # Only the signed log subjects and display names; never raw diffs, URLs or credentials.
-    commits = [
-        {**commit, "subject": redact(commit["subject"])[:240],
-         "author": redact(commit["author"])[:60]}
-        for commit in info["commits"][:carbon.MAX_SHOWN]
-    ]
-    shown = len(commits)
+    branch = t("upd.branch_dev" if info["branch"] == "dev" else "upd.branch_main")
     return await asyncio.to_thread(
-        carbon.render_commits, commits,
-        t("upd.image_title", count=_count_text(info["behind"]), branch=info["upstream"]),
-        t("upd.more", n=info["behind"] - shown), info["behind"],
+        carbon.render_summary, _summary_lines(info),
+        t("upd.image_heading"), t("upd.image_verified"),
+        branch, info["target"][:7],
     )
 
 
@@ -449,8 +504,9 @@ async def _notify_update(client, info):
         caption = _caption(info)
         markup = _notice_markup(target)
         _notice_record(branch, record)
-        added = plain = False
-        for _ in range(3):
+        added = False
+        level = 2
+        for _ in range(4):
             try:
                 result = await bot_send_photo(token, chat_id, "kitdev-update.png", png, caption,
                                               reply_markup=markup)
@@ -465,11 +521,10 @@ async def _notify_update(client, info):
                     added = True
                     await add_bot_to_chat(client, chat_id, username)
                     continue
-                if exc.code == 400 and not plain:
-                    # Older Bot API implementations may reject button styles.
-                    plain = True
-                    markup = {"inline_keyboard": [[{"text": t("upd.run_btn"),
-                                                     "callback_data": "upd:run:" + target}]]}
+                if exc.code == 400 and level > 0:
+                    # Retry first without Premium icon, then without styles.
+                    level -= 1
+                    markup = _notice_markup(target, level=level)
                     continue
                 if 400 <= exc.code < 500:
                     _notice_record(branch, previous)
@@ -539,6 +594,7 @@ async def _update(client, callback_query, reviewed_target):
         if info["target"] != reviewed_target:
             await _edit_update(message, t("upd.review_again"), reply_markup=None)
             return
+        await _edit_update(message, t("upd.downloading"), reply_markup=None)
         ok, text = await pull(info)
         if not ok:
             hint = ("\n\n" + t("upd.warn_diverged")) if info["ahead"] else ""
