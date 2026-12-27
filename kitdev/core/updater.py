@@ -28,7 +28,8 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
 from kitdev.core import carbon, consolepic, loader, store, release_signatures, state
-from kitdev.core.assistant import add_bot_to_chat, bot_send_photo, get_assistant
+from kitdev.core.assistant import (add_bot_to_chat, bot_send_photo, bot_send_rich_photo,
+                                   bot_edit_rich_notice, get_assistant)
 from kitdev.core.errors import safe
 from kitdev.core.i18n import current, t
 from kitdev.core.logs import get_log_chat, send_log
@@ -386,6 +387,11 @@ _SUMMARY_TYPES = {
 _GUIDE_URL = "https://darkangelbots.dev/kitdev/docs/index.html"
 _REPO_URL = "https://github.com/ronnypro1/KitDev"
 _GITHUB_ICON = "5933540612694347912"
+_GUIDE_ICON = "5310035610424057860"
+_KITDEV_ICON = "5285197050047135180"
+_SHIELD_ICON = "5197288647275071607"
+_RICH_PHOTO = '<img src="tg://photo?id=carbon"/>'
+
 
 
 def _summary_lines(info):
@@ -422,6 +428,73 @@ def _caption(info):
     if info["requirements"]:
         text += "\n\n" + t("upd.warn_requirements")
     return text
+
+
+
+def _rich_icon(emoji_id, alt, premium):
+    return f'<tg-emoji emoji-id="{emoji_id}">{alt}</tg-emoji>' if premium else alt
+
+
+def _rich_buttons(target, premium=True):
+    def icon(emoji_id, alt):
+        return _rich_icon(emoji_id, alt, premium)
+
+    return (
+        '<tg-button-row><tg-button type="callback_data" style="success" '
+        f'data="upd:rich:{target}">{icon(_KITDEV_ICON, "🐱")} {html.escape(t("upd.run_btn"))}'
+        '</tg-button></tg-button-row>'
+        f'<tg-button-row><tg-button type="url" style="primary" url="{_REPO_URL}/commit/{target}">'
+        f'{icon(_GITHUB_ICON, "📱")} {html.escape(t("upd.changes_btn"))}</tg-button>'
+        f'<tg-button type="url" style="primary" url="{_GUIDE_URL}">'
+        f'{icon(_GUIDE_ICON, "📖")} {html.escape(t("upd.guide_btn"))}</tg-button></tg-button-row>'
+    )
+
+
+def _rich_caption(info, premium=True):
+    title = t("upd.notice_title")
+    title = title.replace("🚀", _rich_icon(_KITDEV_ICON, "🐱", premium) + " 🚀", 1)
+    changes = "<br>".join("• " + html.escape(line) for line in _summary_lines(info))
+    branch = t("upd.branch_dev" if info["branch"] == "dev" else "upd.branch_main")
+    rows = (
+        (t("upd.meta_author"), '<a href="https://t.me/ronnypro1">@ronnypro1</a>'),
+        (t("upd.meta_signature"), _rich_icon(_SHIELD_ICON, "✅", premium) + " " + t("upd.meta_valid")),
+        (t("upd.meta_version"), f'<code>{html.escape(info["target"][:7])}</code>'),
+        (t("upd.meta_branch"), html.escape(branch)),
+    )
+    table = '<table bordered compact>' + "".join(
+        f'<tr><td><b>{html.escape(label)}</b></td><td>{value}</td></tr>' for label, value in rows
+    ) + '</table>'
+    text = (_RICH_PHOTO + f'<p>{title}</p>'
+            + f'<blockquote expandable><b>{t("upd.summary_title")}</b><br>{changes}</blockquote>'
+            + table)
+    if info["requirements"]:
+        text += f'<p>{html.escape(t("upd.warn_requirements"))}</p>'
+    return text + _rich_buttons(info["target"], premium)
+
+
+def _rich_photo_id(message):
+    for block in (message.get("rich_message") or {}).get("blocks", []):
+        if block.get("type") == "photo":
+            photos = block.get("photo") or []
+            if photos:
+                return photos[-1].get("file_id")
+    return None
+
+
+
+def _rich_emoji_count(message):
+    expected = {_GITHUB_ICON, _GUIDE_ICON, _KITDEV_ICON, _SHIELD_ICON}
+    found = set()
+    stack = [message.get("rich_message") or {}]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if node.get("type") == "custom_emoji":
+                found.add(str(node.get("custom_emoji_id")))
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return len(expected & found), len(expected)
 
 
 def _notice_markup(target, level=2):
@@ -496,24 +569,36 @@ async def _notify_update(client, info):
         record = {"target": target, "chat": str(chat_id)}
         notices = state.load().get("release_notices")
         previous = notices.get(branch) if isinstance(notices, dict) else None
-        if previous == record or _busy:
+        if (isinstance(previous, dict) and all(previous.get(k) == v for k, v in record.items())) or _busy:
             return False
         png = await _render_update(info)
         if _busy:
             return False
         caption = _caption(info)
-        markup = _notice_markup(target)
         _notice_record(branch, record)
         added = False
-        level = 2
-        for _ in range(4):
+        # Rich message with embedded native buttons and table first. Degrade
+        # only on a definite rejection; never repeat an uncertain delivery.
+        mode = 0
+        for _ in range(6):
             try:
-                result = await bot_send_photo(token, chat_id, "kitdev-update.png", png, caption,
-                                              reply_markup=markup)
-                if result.get("ok") and result.get("result", {}).get("message_id"):
-                    log.info("Aviso de nueva versión enviado: %s / %s", branch, target[:12])
+                if mode < 2:
+                    result = await bot_send_rich_photo(token, chat_id, png,
+                                                       _rich_caption(info, premium=mode == 0))
+                else:
+                    result = await bot_send_photo(token, chat_id, "kitdev-update.png", png, caption,
+                                                  reply_markup=_notice_markup(target, level=4-mode))
+                message = result.get("result", {})
+                if result.get("ok") and message.get("message_id"):
+                    if mode < 2:
+                        _notice_record(branch, {**record, "rich_id": message["message_id"],
+                                                "photo_id": _rich_photo_id(message)})
+                    if mode == 0:
+                        verified, expected = _rich_emoji_count(message)
+                        log.info("Emojis Premium del aviso aceptados: %s/%s", verified, expected)
+                    log.info("Aviso de nueva versión enviado: %s / %s (%s)", branch, target[:12],
+                             "rico premium" if mode == 0 else "rico" if mode == 1 else "foto")
                     return True
-                # A malformed/uncertain response may already have sent the message.
                 log.warning("No se confirmó el aviso de nueva versión")
                 return False
             except HTTPError as exc:
@@ -521,10 +606,8 @@ async def _notify_update(client, info):
                     added = True
                     await add_bot_to_chat(client, chat_id, username)
                     continue
-                if exc.code == 400 and level > 0:
-                    # Retry first without Premium icon, then without styles.
-                    level -= 1
-                    markup = _notice_markup(target, level=level)
+                if exc.code in (400, 404) and mode < 4:
+                    mode = 2 if exc.code == 404 and mode < 2 else mode + 1
                     continue
                 if 400 <= exc.code < 500:
                     _notice_record(branch, previous)
@@ -533,6 +616,7 @@ async def _notify_update(client, info):
             except Exception as exc:
                 log.warning("No se confirmó el aviso de versión (%s)", type(exc).__name__)
                 return False
+        _notice_record(branch, previous)
         return False
 
 
@@ -569,15 +653,40 @@ async def _show(client, callback_query):
                                              reply_markup=_run_keyboard(info["target"]))
 
 
-async def _edit_update(message, text, **kwargs):
+async def _edit_update(message, text, *, rich_target=None, **kwargs):
     """A Telegram edit failure must not prevent restarting an installed release."""
     try:
-        await message.edit_caption(text, **kwargs)
+        if rich_target:
+            token, _ = await get_assistant(_ctx["userbot"])
+            if not token:
+                raise RuntimeError("Assistant unavailable")
+            photo_id = None
+            notices = state.load().get("release_notices") or {}
+            for record in notices.values():
+                if (isinstance(record, dict) and record.get("target") == rich_target
+                        and record.get("chat") == str(message.chat.id)
+                        and record.get("rich_id") == message.id):
+                    photo_id = record.get("photo_id")
+                    break
+            body = (_RICH_PHOTO if photo_id else "") + text
+            if kwargs.get("reply_markup"):
+                body += _rich_buttons(rich_target, premium=False)
+            try:
+                await bot_edit_rich_notice(token, message.chat.id, message.id, body, photo_id)
+            except HTTPError as exc:
+                if exc.code != 400 or not photo_id:
+                    raise
+                # A definite rejection of the embedded photo must not prevent
+                # status feedback. Retry without media, not as a new message.
+                await bot_edit_rich_notice(token, message.chat.id, message.id,
+                                           body.removeprefix(_RICH_PHOTO))
+        else:
+            await message.edit_caption(text, **kwargs)
     except Exception as exc:
         log.warning("No se pudo editar el aviso de actualización (%s)", type(exc).__name__)
 
 
-async def _update(client, callback_query, reviewed_target):
+async def _update(client, callback_query, reviewed_target, *, rich=False):
     global _busy
     if _busy:
         await callback_query.answer(t("upd.busy"), show_alert=True)
@@ -586,30 +695,38 @@ async def _update(client, callback_query, reviewed_target):
     try:
         await callback_query.answer(t("upd.working"))
         message = callback_query.message
-        await _edit_update(message, t("upd.working"), reply_markup=None)
+        if message is None:
+            return
+
+        async def edit(text, **kwargs):
+            if rich:
+                kwargs["rich_target"] = reviewed_target
+            await _edit_update(message, text, **kwargs)
+
+        await edit(t("upd.working"), reply_markup=None)
         info = await check()
         if not info:
-            await _edit_update(message, t("upd.retry_check"), reply_markup=_run_keyboard(reviewed_target))
+            await edit(t("upd.retry_check"), reply_markup=_run_keyboard(reviewed_target))
             return
         if info["target"] != reviewed_target:
-            await _edit_update(message, t("upd.review_again"), reply_markup=None)
+            await edit(t("upd.review_again"), reply_markup=None)
             return
-        await _edit_update(message, t("upd.downloading"), reply_markup=None)
+        await edit(t("upd.downloading"), reply_markup=None)
         ok, text = await pull(info)
         if not ok:
             hint = ("\n\n" + t("upd.warn_diverged")) if info["ahead"] else ""
-            await _edit_update(message, t("upd.failed", error=html.escape(redact(text)[-600:])) + hint,
+            await edit(t("upd.failed", error=html.escape(redact(text)[-600:])) + hint,
                                reply_markup=_run_keyboard(reviewed_target))
             await send_log(_ctx["userbot"], t("upd.rejected_log", commit=html.escape(reviewed_target)), html_text=True)
             return
         if info["requirements"]:
-            await _edit_update(message, t("upd.installing"), reply_markup=None)
+            await edit(t("upd.installing"), reply_markup=None)
             ok, text = await install_requirements()
             if not ok:
-                await _edit_update(message, t("upd.pip_failed", error=html.escape(redact(text)[-600:])), reply_markup=None)
+                await edit(t("upd.pip_failed", error=html.escape(redact(text)[-600:])), reply_markup=None)
                 return
         _, out, _ = await _git("rev-parse", "--short", "HEAD")
-        await _edit_update(message, t("upd.done", commit=out.strip() or info["target"][:7]), reply_markup=None)
+        await edit(t("upd.done", commit=out.strip() or info["target"][:7]), reply_markup=None)
         try:
             await asyncio.wait_for(send_log(_ctx["userbot"], t("upd.applied_log", commit=html.escape(info["target"])),
                                             html_text=True), timeout=10)
@@ -633,6 +750,8 @@ async def _on_update(client, callback_query):
         await _show(client, callback_query)
     elif action.startswith("run:") and release_signatures.SHA_PATTERN.fullmatch(action[4:]):
         await _update(client, callback_query, action[4:])
+    elif action.startswith("rich:") and release_signatures.SHA_PATTERN.fullmatch(action[5:]):
+        await _update(client, callback_query, action[5:], rich=True)
     else:
         await callback_query.answer(t("upd.review_again"), show_alert=True)
 

@@ -299,6 +299,43 @@ async def bot_send_photo(token, chat_id, filename, data, caption=None, reply_mar
     )
 
 
+def _rich_photo_payload(body, media):
+    return {"html": body, "skip_entity_detection": True,
+            "media": [{"id": "carbon", "media": {"type": "photo", "media": media}}]}
+
+
+def _send_rich_photo_request(token, chat_id, data, body):
+    """One multipart request: rich HTML, native buttons and an embedded PNG."""
+    boundary = secrets.token_hex(16)
+
+    def field(name, value):
+        return f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+
+    payload = field("chat_id", chat_id)
+    payload += field("rich_message", json.dumps(_rich_photo_payload(body, "attach://carbon")))
+    payload += (f'--{boundary}\r\nContent-Disposition: form-data; name="carbon"; '
+                'filename="kitdev-update.png"\r\nContent-Type: image/png\r\n\r\n').encode()
+    payload += data + f"\r\n--{boundary}--\r\n".encode()
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendRichMessage", data=payload,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+
+async def bot_send_rich_photo(token, chat_id, data, body):
+    return await asyncio.to_thread(_send_rich_photo_request, token, chat_id, data, body)
+
+
+async def bot_edit_rich_notice(token, chat_id, message_id, body, photo_id=None):
+    """Edit the same rich message, reusing Telegram's existing photo file_id."""
+    rich = (_rich_photo_payload(body, photo_id) if photo_id else
+            {"html": body, "skip_entity_detection": True})
+    return await _api(token, "editMessageText", chat_id=chat_id, message_id=message_id,
+                      rich_message=json.dumps(rich))
+
+
 async def bot_send_animation(token, chat_id, filename, data, caption=None, reply_markup=None):
     """GIF o MP4 sin sonido (Telegram lo muestra como animación en bucle)."""
     mime = "video/mp4" if filename.lower().endswith(".mp4") else "image/gif"
