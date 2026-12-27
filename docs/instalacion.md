@@ -373,7 +373,7 @@ Si usas PM2 gestionado por KitDev, usa `bash install-linux.sh pm2 stop` antes y 
 
 En Linux y Termux, detén KitDev y selecciona **Actualizar KitDev** en el instalador confiable, o utiliza el botón de actualización como propietario. Se verifica automáticamente la firma del commit exacto antes de aplicar el código, sin pedir una confirmación de firma ni una clave privada al usuario. Si falta la etiqueta de una versión ya instalada, KitDev intenta recuperarla sin modificar el código. Evita `git pull` directo en una instalación de producción. Luego reinicia según el método que uses. `.restart` también aplica los cambios que hagas en el `.env`.
 
-Kurigram está fijado en una versión exacta (`2.2.26`). Si instalas otra, KitDev lo avisa al arrancar y te dice cómo volver a la versión probada.
+Kurigram está fijado en una versión exacta (`2.2.28`). Si instalas otra, KitDev lo avisa al arrancar y te dice cómo volver a la versión probada.
 
 Si algo falla, revisa la [solución de problemas](solucion-de-problemas.md).
 

@@ -20,7 +20,7 @@
 
 <p align="center">
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python"></a>
-  <a href="https://github.com/kurigram-org/kurigram"><img src="https://img.shields.io/badge/Kurigram-2.2.26-0088cc" alt="Kurigram"></a>
+  <a href="https://github.com/kurigram-org/kurigram"><img src="https://img.shields.io/badge/Kurigram-2.2.28-0088cc" alt="Kurigram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="Licencia AGPL v3"></a>
   <img src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20Termux%20%7C%20Docker-lightgrey" alt="Plataformas">
   <a href="https://t.me/kitDev_userbot"><img src="https://img.shields.io/badge/Telegram-canal-26A5E4?logo=telegram&logoColor=white" alt="Canal de Telegram"></a>

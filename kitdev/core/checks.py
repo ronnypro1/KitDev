@@ -14,7 +14,7 @@ API_HASH_RE = re.compile(r"[0-9a-fA-F]{32}")
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]+=*")
 TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
 
-TESTED_KURIGRAM = "2.2.26"
+TESTED_KURIGRAM = "2.2.28"
 
 KNOWN = ("API_ID", "API_HASH", "SESSION_STRING", "PREFIX", "BOT_TOKEN", "LOG_CHAT_ID")
 
