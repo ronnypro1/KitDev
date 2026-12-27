@@ -93,7 +93,7 @@ class RenderCacheTests(unittest.TestCase):
 
 
 class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
-    async def test_slow_git_does_not_delay_report_and_button_is_added_later(self):
+    async def test_deploy_report_finishes_independently_of_update_check(self):
         await self._run_pipeline()
 
     async def test_unconfirmed_deployment_notice_does_not_complete(self):
@@ -108,7 +108,6 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
     async def _run_pipeline(self, failed=None, recover=False):
         from kitdev import core
         count = 25
-        ready = asyncio.Event()
         media_started = asyncio.Event()
         report_sent = asyncio.Event()
         events = []
@@ -126,9 +125,7 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
             count = 26
             return "complete"
 
-        async def check():
-            await ready.wait()
-            return {"verified": True}
+        check = AsyncMock(side_effect=AssertionError("deployment must not check remote Git"))
 
         async def send(client, caption, **kwargs):
             fake_banner.startup_finish.assert_not_called()
@@ -163,7 +160,7 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
             task = asyncio.create_task(env["announce"](client))
             try:
                 await asyncio.wait_for(report_sent.wait(), 2)
-                self.assertFalse(task.done())
+                await asyncio.wait_for(task, 2)
                 sends = [v for kind, v in events if kind == "send"]
                 self.assertEqual(sends[0]["animation"][0][0], "26.mp4")
                 self.assertIsNone(sends[0]["reply_markup"])
@@ -174,13 +171,9 @@ class DeployPipelineTests(unittest.IsolatedAsyncioTestCase):
                 fake_banner.startup_finish.assert_called_once_with(failed is None)
                 fake_banner.show_ready.assert_awaited_once()
                 bot_api.assert_not_awaited()
-                ready.set()
-                await asyncio.wait_for(task, 2)
-                if failed == "notice":
-                    bot_api.assert_not_awaited()
-                else:
-                    self.assertEqual(bot_api.await_args.args[1], "editMessageReplyMarkup")
-                    self.assertEqual(bot_api.await_args.kwargs["message_id"], 42)
+                check.assert_not_awaited()
+                bot_api.assert_not_awaited()
+                self.assertEqual(len(sends), 2)
             finally:
                 if not task.done():
                     task.cancel()

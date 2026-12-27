@@ -3,21 +3,22 @@
 """Mensaje de despliegue y actualizaciones desde git.
 
 Al terminar de arrancar, el asistente envía al grupo de logs el mensaje «KitDev se ha desplegado».
-Si el repositorio remoto tiene commits nuevos, el mensaje lleva el botón «Actualización disponible»:
-muestra una imagen estilo Carbon con los commits y un botón para actualizar (verificación de firma + fast-forward + reinicio).
-Si no hay git, no hay conexión o el repositorio es privado, simplemente no aparece el botón.
+Un monitor independiente revisa las versiones firmadas periódicamente y envía una foto Carbon al
+grupo de logs con un botón exclusivo del propietario (firma + fast-forward + reinicio).
+Un repositorio privado necesita acceso Git de lectura; uno público no necesita token.
 """
 
 import asyncio
 import html
 import io
-import json
 import logging
 import os
 import platform
+import random
 import sys
 import time
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pyrogram
 from pyrogram import enums, filters
@@ -25,11 +26,12 @@ from pyrogram.handlers import CallbackQueryHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from kitdev import __version__
-from kitdev.core import carbon, consolepic, loader, store, release_signatures
-from kitdev.core.assistant import bot_api, get_assistant
+from kitdev.core import carbon, consolepic, loader, store, release_signatures, state
+from kitdev.core.assistant import add_bot_to_chat, bot_send_photo, get_assistant
 from kitdev.core.errors import safe
 from kitdev.core.i18n import current, t
-from kitdev.core.logs import send_log
+from kitdev.core.logs import get_log_chat, send_log
+from kitdev.core.secrets import redact
 
 log = logging.getLogger("kitdev")
 
@@ -37,12 +39,16 @@ REPO_DIR = Path(__file__).resolve().parents[2]
 GIT_TIMEOUT = 25  # segundos para buscar cambios
 PULL_TIMEOUT = 120
 PIP_TIMEOUT = 300
+UPDATE_INTERVAL = 600  # segundos entre consultas, más una pequeña dispersión aleatoria
+UPDATE_START_DELAY = 15
 MAX_COMMITS = 30  # commits que se leen del remoto
 FIELD, RECORD = "\x1f", "\x1e"
 
 _ctx = {}
 _busy = False
 _tasks = set()
+_check_lock = asyncio.Lock()
+_notice_lock = asyncio.Lock()
 
 
 # ---------- git ----------
@@ -91,7 +97,13 @@ def _ago(timestamp):
 
 
 async def check():
-    """Datos de la actualización pendiente, o None (al día, sin git, sin conexión o repositorio privado)."""
+    """Serialize fetch/FETCH_HEAD access from the monitor and legacy buttons."""
+    async with _check_lock:
+        return await _check()
+
+
+async def _check():
+    """Datos de la actualización firmada pendiente, o None si no hay una accesible."""
     if not (REPO_DIR / ".git").exists():
         return None
     code, out, _ = await _git("rev-parse", "--abbrev-ref", "HEAD")
@@ -113,7 +125,7 @@ async def check():
             "permission denied (publickey)", "terminal prompts disabled", "access denied",
             "http 403", "http 401", "error: 403", "error: 401",
         )):
-            log.info("Actualizaciones privadas: GitHub no autorizó el acceso a %s. "
+            log.info("GitHub no autorizó el acceso de lectura a %s. "
                      "Usa kitdev update con tu token de lectura, una credencial Git o KITDEV_GIT_TOKEN opcional.", upstream)
         elif code == 124 or any(hint in diagnostic for hint in (
             "could not resolve", "failed to connect", "timed out", "network is unreachable",
@@ -202,7 +214,8 @@ async def install_requirements():
         sys.executable, "-m", "pip", "install", "-r", "requirements.txt", "--disable-pip-version-check", "-q",
         timeout=PIP_TIMEOUT,
     )
-    return code == 0, (err.strip() or out.strip() or f"pip terminó con el código {code}")
+    # pip may report authenticated package URLs. Keep raw output out of Telegram.
+    return code == 0, f"pip exit code {code}"
 
 
 async def restart_process(client, reason="actualizar"):
@@ -224,10 +237,6 @@ async def _restart_soon(client):
 
 def _count_text(n):
     return t("upd.count_one") if n == 1 else t("upd.count_many", count=n)
-
-
-def _update_markup():
-    return {"inline_keyboard": [[{"text": t("upd.btn"), "callback_data": "upd:show"}]]}
 
 
 async def _local_release_commit():
@@ -298,7 +307,6 @@ async def announce(client):
         release_task = spawn(_local_release_commit())
         me, (token, bot_username) = await asyncio.gather(client.get_me(), get_assistant(client))
         bot_username = (bot_username or "").lstrip("@")
-        update_task = spawn(_check_background()) if token and bot_username else None
         sync_status, release_commit, (animations, photo) = await asyncio.gather(sync_task, release_task, media_task)
         # An initial sync can install a previously missing addon. Never send a
         # cached illustration with a plugin count from before that sync.
@@ -311,8 +319,6 @@ async def announce(client):
             # repeats uncertain BotFather creation.
             token, bot_username = await get_assistant(client)
             bot_username = (bot_username or "").lstrip("@")
-            if token and bot_username and update_task is None:
-                update_task = spawn(_check_background())
         name = _visible(" ".join(filter(None, [me.first_name, me.last_name]))) or "?"
         lines = [t("deploy.user", mention=f'<a href="tg://user?id={me.id}">{html.escape(name)}</a>')]
         if bot_username:
@@ -328,11 +334,8 @@ async def announce(client):
         banner.startup_step(92, "Resultados de verificación listos · enviando despliegue",
                             warning=not release_commit or bool(blocked) or sync_status not in ("complete", "disabled"))
         log.info("Aviso preparado: %s plugins · addons %s · enviando a Telegram...", final_args[-1], sync_status)
-        # A verified update that finished early can be attached immediately. A slow
-        # fetch never delays the deployment; its button is added later.
-        ready_update = update_task.result() if update_task and update_task.done() else None
-        markup = _update_markup() if ready_update else None
-        delivery = await send_log(client, caption, html_text=True, reply_markup=markup,
+        # Release notices are independent of this deployment report.
+        delivery = await send_log(client, caption, html_text=True, reply_markup=None,
                                   photo=photo, animation=animations, reuse_media=True)
         if delivery:
             log.info("Aviso de despliegue enviado (%.1f s)", time.monotonic() - started)
@@ -351,15 +354,6 @@ async def announce(client):
         banner.startup_finish(bool(delivery and report_delivery))
         await banner.show_ready()
 
-        if update_task and not ready_update:
-            update = await update_task
-            if update and delivery and delivery.bot_message_id:
-                try:
-                    await bot_api(token, "editMessageReplyMarkup", chat_id=delivery.chat_id,
-                                  message_id=delivery.bot_message_id,
-                                  reply_markup=json.dumps(_update_markup()))
-                except Exception as exc:
-                    log.warning("No se pudo añadir el botón de actualización (%s)", type(exc).__name__)
     finally:
         banner.startup_abort("Despliegue interrumpido")
         for task in tasks:
@@ -382,26 +376,150 @@ def _caption(info):
     return text
 
 
+def _run_keyboard(target):
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton(t("upd.run_btn"), callback_data="upd:run:" + target,
+                               style=enums.ButtonStyle.SUCCESS)]]
+    )
+
+
+def _notice_markup(target):
+    return {"inline_keyboard": [[{"text": t("upd.run_btn"), "callback_data": "upd:run:" + target,
+                                  "style": "success"}]]}
+
+
+async def _render_update(info):
+    # Only the signed log subjects and display names; never raw diffs, URLs or credentials.
+    commits = [
+        {**commit, "subject": redact(commit["subject"])[:240],
+         "author": redact(commit["author"])[:60]}
+        for commit in info["commits"][:carbon.MAX_SHOWN]
+    ]
+    shown = len(commits)
+    return await asyncio.to_thread(
+        carbon.render_commits, commits,
+        t("upd.image_title", count=_count_text(info["behind"]), branch=info["upstream"]),
+        t("upd.more", n=info["behind"] - shown), info["behind"],
+    )
+
+
+def _notice_record(branch, record):
+    """Update only the notice metadata; the two supported branches bound its size."""
+    data = state.load()
+    notices = data.get("release_notices")
+    if not isinstance(notices, dict):
+        notices = {}
+    if record is None:
+        notices.pop(branch, None)
+    else:
+        notices[branch] = record
+    data["release_notices"] = {key: value for key, value in notices.items()
+                               if key in release_signatures.BRANCHES}
+    state.save(data)
+
+
+async def _notify_update(client, info):
+    """Send at most one automatic Carbon notice per target/branch/log chat.
+
+    Record before starting the upload: cancellation or an uncertain transport
+    result must not cause a duplicate. A definite HTTP rejection permits retry.
+    The owner can still use the CLI if delivery was uncertain.
+    """
+    if not info or _busy:
+        return False
+    branch, target = info["branch"], info["target"]
+    if branch not in release_signatures.BRANCHES or not release_signatures.SHA_PATTERN.fullmatch(target):
+        return False
+    # This function is reached only via check(), which verifies the exact tag.
+    if info.get("release_tag") != release_signatures.tag_name(branch, target):
+        return False
+    async with _notice_lock:
+        token, username = await get_assistant(client)
+        if not token or not username:
+            return False
+        chat_id = await get_log_chat(client)
+        record = {"target": target, "chat": str(chat_id)}
+        notices = state.load().get("release_notices")
+        previous = notices.get(branch) if isinstance(notices, dict) else None
+        if previous == record or _busy:
+            return False
+        png = await _render_update(info)
+        if _busy:
+            return False
+        caption = _caption(info)
+        markup = _notice_markup(target)
+        _notice_record(branch, record)
+        added = plain = False
+        for _ in range(3):
+            try:
+                result = await bot_send_photo(token, chat_id, "kitdev-update.png", png, caption,
+                                              reply_markup=markup)
+                if result.get("ok") and result.get("result", {}).get("message_id"):
+                    log.info("Aviso de nueva versión enviado: %s / %s", branch, target[:12])
+                    return True
+                # A malformed/uncertain response may already have sent the message.
+                log.warning("No se confirmó el aviso de nueva versión")
+                return False
+            except HTTPError as exc:
+                if exc.code == 403 and not added:
+                    added = True
+                    await add_bot_to_chat(client, chat_id, username)
+                    continue
+                if exc.code == 400 and not plain:
+                    # Older Bot API implementations may reject button styles.
+                    plain = True
+                    markup = {"inline_keyboard": [[{"text": t("upd.run_btn"),
+                                                     "callback_data": "upd:run:" + target}]]}
+                    continue
+                if 400 <= exc.code < 500:
+                    _notice_record(branch, previous)
+                log.warning("Aviso de versión rechazado (HTTP %s)", exc.code)
+                return False
+            except Exception as exc:
+                log.warning("No se confirmó el aviso de versión (%s)", type(exc).__name__)
+                return False
+        return False
+
+
+async def watch_updates(client):
+    """One cancellable background task; never install without an owner click."""
+    # Finish the initial log-group setup before sending the separate notice.
+    deployment = getattr(client, "_deploy_task", None)
+    if deployment is not None:
+        await asyncio.shield(deployment)
+    await asyncio.sleep(UPDATE_START_DELAY)
+    while True:
+        try:
+            if not _busy:
+                info = await _check_background()
+                if info:
+                    await _notify_update(client, info)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("No se pudo enviar el aviso de nueva versión (%s)", type(exc).__name__)
+        await asyncio.sleep(UPDATE_INTERVAL + random.uniform(0, 60))
+
+
 async def _show(client, callback_query):
+    # Keep existing deployment buttons functional for older installations.
     await callback_query.answer(t("upd.checking"))
     info = await check()
     if not info:
         await callback_query.message.reply_text(t("upd.none"))
         return
-    shown = min(len(info["commits"]), carbon.MAX_SHOWN)
-    png = await asyncio.to_thread(
-        carbon.render_commits,
-        info["commits"],
-        t("upd.image_title", count=_count_text(info["behind"]), branch=info["upstream"]),
-        t("upd.more", n=info["behind"] - shown),
-        info["behind"],
-    )
-    photo = io.BytesIO(png)
+    photo = io.BytesIO(await _render_update(info))
     photo.name = "kitdev-update.png"
-    keyboard = InlineKeyboardMarkup(
-        [[InlineKeyboardButton(t("upd.run_btn"), callback_data="upd:run:" + info["target"], style=enums.ButtonStyle.SUCCESS)]]
-    )
-    await callback_query.message.reply_photo(photo, caption=_caption(info), reply_markup=keyboard)
+    await callback_query.message.reply_photo(photo, caption=_caption(info),
+                                             reply_markup=_run_keyboard(info["target"]))
+
+
+async def _edit_update(message, text, **kwargs):
+    """A Telegram edit failure must not prevent restarting an installed release."""
+    try:
+        await message.edit_caption(text, **kwargs)
+    except Exception as exc:
+        log.warning("No se pudo editar el aviso de actualización (%s)", type(exc).__name__)
 
 
 async def _update(client, callback_query, reviewed_target):
@@ -413,32 +531,38 @@ async def _update(client, callback_query, reviewed_target):
     try:
         await callback_query.answer(t("upd.working"))
         message = callback_query.message
-        await message.edit_caption(t("upd.working"))  # sin reply_markup: quita el botón mientras trabaja
+        await _edit_update(message, t("upd.working"), reply_markup=None)
         info = await check()
         if not info:
-            await message.edit_caption(t("upd.none"))
+            await _edit_update(message, t("upd.retry_check"), reply_markup=_run_keyboard(reviewed_target))
             return
         if info["target"] != reviewed_target:
-            await message.edit_caption(t("upd.review_again"))
+            await _edit_update(message, t("upd.review_again"), reply_markup=None)
             return
         ok, text = await pull(info)
         if not ok:
             hint = ("\n\n" + t("upd.warn_diverged")) if info["ahead"] else ""
-            await message.edit_caption(t("upd.failed", error=html.escape(text[-800:])) + hint)
+            await _edit_update(message, t("upd.failed", error=html.escape(redact(text)[-600:])) + hint,
+                               reply_markup=_run_keyboard(reviewed_target))
             await send_log(_ctx["userbot"], t("upd.rejected_log", commit=html.escape(reviewed_target)), html_text=True)
             return
         if info["requirements"]:
-            await message.edit_caption(t("upd.installing"))
+            await _edit_update(message, t("upd.installing"), reply_markup=None)
             ok, text = await install_requirements()
             if not ok:
-                await message.edit_caption(t("upd.pip_failed", error=html.escape(text[-800:])))
+                await _edit_update(message, t("upd.pip_failed", error=html.escape(redact(text)[-600:])), reply_markup=None)
                 return
         _, out, _ = await _git("rev-parse", "--short", "HEAD")
-        await message.edit_caption(t("upd.done", commit=out.strip() or info["target"][:7]))
-        await send_log(_ctx["userbot"], t("upd.applied_log", commit=html.escape(info["target"])), html_text=True)
-        task = asyncio.create_task(_restart_soon(_ctx["userbot"]))
-        _tasks.add(task)
-        task.add_done_callback(_tasks.discard)
+        await _edit_update(message, t("upd.done", commit=out.strip() or info["target"][:7]), reply_markup=None)
+        try:
+            await asyncio.wait_for(send_log(_ctx["userbot"], t("upd.applied_log", commit=html.escape(info["target"])),
+                                            html_text=True), timeout=10)
+        except Exception as exc:
+            log.warning("No se pudo confirmar el aviso final (%s)", type(exc).__name__)
+        finally:
+            task = asyncio.create_task(_restart_soon(_ctx["userbot"]))
+            _tasks.add(task)
+            task.add_done_callback(_tasks.discard)
     finally:
         _busy = False
 

@@ -112,6 +112,8 @@ Todo el detalle está en la [página de documentación](https://darkangelbots.de
 
 Los instaladores actualizados de Linux y Termux y el botón de actualización verifican una etiqueta Git Ed25519 del commit exacto, utilizando una clave pública propia de KitDev distinta de la de addons. No se acepta una versión sin firma válida. El botón de actualización es exclusivo del propietario. Consulta [Firmas de versiones](docs/firmas-versiones.md) para el procedimiento, sus límites y la primera migración de confianza.
 
+KitDev busca versiones firmadas en segundo plano aproximadamente cada diez minutos, sin reiniciar ni detener tu sesión. Si encuentra una actualización de tu rama, envía al grupo de logs una imagen Carbon con los commits y el botón verde **Actualizar ahora**, una sola vez por versión. Solo el propietario puede pulsarlo; la firma y el commit se comprueban otra vez antes de instalar. Si origin es privado, el aviso requiere una credencial Git de lectura o el valor opcional `KITDEV_GIT_TOKEN`; si origin es público, no es necesario. También puedes seguir usando `kitdev update` desde la terminal.
+
 ## Comandos
 
 | Comando | Descripción |

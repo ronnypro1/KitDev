@@ -349,8 +349,9 @@ class InstallerPrivacyTests(unittest.TestCase):
             log = Mock()
             git = AsyncMock(side_effect=[(0, "main", ""), (0, "origin/main", ""),
                                          (128, "", "fatal: could not read Username for https://secret@github.com")])
-            env = ast_module("kitdev/core/updater.py", {"check"},
-                             dict(REPO_DIR=repo, log=log, _git=git, release_signatures=release_signatures))
+            env = ast_module("kitdev/core/updater.py", {"check", "_check"},
+                             dict(REPO_DIR=repo, log=log, _git=git, release_signatures=release_signatures,
+                                  _check_lock=asyncio.Lock()))
             self.assertIsNone(asyncio.run(env["check"]()))
             self.assertIn("no autorizó", str(log.info.call_args))
             self.assertNotIn("secret@", str(log.info.call_args))

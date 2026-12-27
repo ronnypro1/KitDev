@@ -108,9 +108,10 @@ class KitClient(Client):
         banner.startup_step(82, "KitDev escuchando · preparando despliegue")
         log.info("KitDev escuchando mensajes; completando despliegue...")
         # Ya escucha: el aviso de despliegue no debe retrasar la recepción de mensajes.
-        from kitdev.core.updater import announce
+        from kitdev.core.updater import announce, watch_updates
 
         self._deploy_task = asyncio.create_task(safe_call("mensaje de despliegue", announce(self)))
+        self._update_notice_task = asyncio.create_task(watch_updates(self))
         return self
 
     async def stop(self, *args, **kwargs):
@@ -122,6 +123,10 @@ class KitClient(Client):
                 await task
             except asyncio.CancelledError:
                 pass
+        updates = getattr(self, "_update_notice_task", None)
+        if updates is not None and not updates.done():
+            updates.cancel()
+            await asyncio.gather(updates, return_exceptions=True)
         recovery = getattr(self, "_assistant_retry_task", None)
         if recovery is not None and not recovery.done():
             recovery.cancel()
