@@ -6,19 +6,17 @@ Así los demás plugins saben que no los escribiste tú: ni deben quitarte el AF
 solo porque "le escribiste primero".
 """
 
-import time
+from kitdev.core.cache import TTLCache
 
 WINDOW = 5  # segundos tras un envío automático en un chat en los que un saliente ahí no cuenta como tuyo
 
-_ids = set()
-_at = {}
+_ids = TTLCache(4096, 300)
+_at = TTLCache(4096, WINDOW)
 
 
 def mark(chat_id, message_id):
     """Anota un mensaje concreto que KitDev acaba de enviar."""
     _ids.add((chat_id, message_id))
-    if len(_ids) > 500:
-        _ids.clear()
 
 
 def window(chat_id):
@@ -26,9 +24,9 @@ def window(chat_id):
 
     Sirve para el instante en que el mensaje ya salió pero todavía no se conoce su id.
     """
-    _at[chat_id] = time.time()
+    _at.add(chat_id)
 
 
 def is_auto(chat_id, message_id):
     """¿Este mensaje saliente lo envió KitDev solo?"""
-    return (chat_id, message_id) in _ids or time.time() - _at.get(chat_id, 0) < WINDOW
+    return (chat_id, message_id) in _ids or chat_id in _at

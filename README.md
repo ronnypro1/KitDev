@@ -119,6 +119,7 @@ Los instaladores actualizados de Linux y Termux y el botón de actualización ve
 | `.help` | Menú de ayuda con foto y botones |
 | `.ping` | Latencia |
 | `.alive` | Estado, uptime y versiones |
+| `.diagnostico` | CPU, RAM, latencia, tareas y cachés (solo propietario, Mensajes guardados) |
 | `.snip`, `$nombre` | Guarda y envía [snips](docs/snips.md) |
 | `.ban`, `.mute`, `.warn`, `.purge`... | [Administración de grupos](docs/administracion.md) |
 | `.install`, `.addons` | [Addons](docs/addons.md) |

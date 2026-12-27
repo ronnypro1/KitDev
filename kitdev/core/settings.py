@@ -53,7 +53,7 @@ DEFAULTS = {
 
 
 def get(key):
-    return state.load().get(NAMESPACE, {}).get(key, DEFAULTS[key])
+    return state.get_value(NAMESPACE, key, DEFAULTS[key])
 
 
 def put(key, value):

@@ -21,6 +21,7 @@ from pyrogram import enums, filters
 
 from kitdev.core import emoji, settings, state, store, sudo
 from kitdev.core.assistant import get_assistant, upload_media
+from kitdev.core.cache import TTLCache
 from kitdev.core.errors import report, safe
 from kitdev.core.i18n import t
 from kitdev.core.logs import get_log_chat, send_log
@@ -103,20 +104,25 @@ async def approve(user_id, name=None, username=None):
     await store.update("pmp", {"user_id": user_id}, set=fields)
 
 
-_touched = {}
+
+_touched = TTLCache(4096, 600)
 
 
 async def touch(user):
     """Anota que una persona aceptada te escribió (reinicia su caducidad) y refresca su nombre y @usuario."""
     now = time.time()
-    if now - _touched.get(user.id, 0) < 600:
+    if user.id in _touched:
         return
-    _touched[user.id] = now
+    _touched.add(user.id)
     name = " ".join(filter(None, [user.first_name, user.last_name])).strip()
     fields = {"seen_at": int(now), "username": user.username}
     if name:
         fields["name"] = name
-    await store.update("pmp", {"user_id": user.id, "status": "approved"}, set=fields)
+    try:
+        await store.update("pmp", {"user_id": user.id, "status": "approved"}, set=fields)
+    except BaseException:
+        _touched.discard(user.id)
+        raise
 
 
 async def purge_expired():

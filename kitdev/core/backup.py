@@ -1,5 +1,7 @@
 """Private, encrypted backups of local data and staged restoration."""
 from contextlib import closing
+import asyncio
+import threading
 import json
 import logging
 import os
@@ -87,8 +89,48 @@ def _add(tar, source, arcname):
         return entry.size
 
 
+_creation_lock = threading.Lock()
+
+
 def create_backup():
     """Only the encrypted .kitbak leaves this function. All intermediate files are private."""
+    with _creation_lock:
+        return _create_backup()
+
+
+async def create_async():
+    # The worker owns cleanup after cancellation even if the event loop shuts down.
+    guard = threading.Lock()
+    handoff = {"cancelled": False, "result": None}
+
+    def work():
+        with guard:
+            if handoff["cancelled"]:
+                return None
+        result = create_backup()
+        with guard:
+            if handoff["cancelled"]:
+                result[0].unlink(missing_ok=True)
+            else:
+                handoff["result"] = result
+        return result
+
+    job = asyncio.get_running_loop().run_in_executor(None, work)
+    try:
+        return await asyncio.shield(job)
+    except asyncio.CancelledError:
+        with guard:
+            handoff["cancelled"] = True
+            result = handoff["result"]
+            if result is not None:
+                result[0].unlink(missing_ok=True)
+                handoff["result"] = None
+        # Retrieve possible worker exceptions instead of leaking an unhandled Future.
+        job.add_done_callback(lambda future: future.exception() if not future.cancelled() else None)
+        raise
+
+
+def _create_backup():
     plain = output = None
     count = total = 0
     marker = False

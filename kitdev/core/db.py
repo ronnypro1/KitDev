@@ -6,7 +6,7 @@ NAMESPACE = "db"
 
 
 def get_key(key, default=None):
-    return state.load().get(NAMESPACE, {}).get(key, default)
+    return state.get_value(NAMESPACE, key, default)
 
 
 def set_key(key, value):
