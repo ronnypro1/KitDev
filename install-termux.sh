@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
+# KITDEV_TERMUX_CLI_V1
 # install-termux.sh · Instalador guiado de KitDev para Termux (Android)
 #
 # Uso (un solo comando):
 #   wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bash install-termux
+#
+# Comando corto: kitdev [install|start|bg|stop|restart|status|logs|update|branch|backup-key|help]
+# Instalación existente: bash ~/KitDev/install-termux.sh launcher
 #
 # Variables opcionales (se pueden poner antes de `bash`):
 #   KITDEV_DIR     carpeta de instalación          (por defecto ~/KitDev)
@@ -37,7 +41,7 @@ load_messages() {
   done <<'MSGS'
 subtitle|Instalador para Termux · Userbot de Telegram modular con Kurigram|Installer for Termux · Modular Telegram userbot built on Kurigram|Instalador para Termux · Userbot de Telegram modular com Kurigram
 cancelled|Instalación cancelada.|Installation cancelled.|Instalação cancelada.
-reopen|Puedes volver a abrir el menú con: bash {1}|You can reopen the menu with: bash {1}|Você pode reabrir o menu com: bash {1}
+reopen|Puedes volver a abrir el menú con: kitdev (o bash {1})|You can reopen the menu with: kitdev (or bash {1})|Você pode reabrir o menu com: kitdev (ou bash {1})
 no_keyboard|No puedo leer el teclado. Ejecuta el instalador desde la terminal de Termux: bash install-termux|I can't read the keyboard. Run the installer from the Termux terminal: bash install-termux|Não consigo ler o teclado. Execute o instalador no terminal do Termux: bash install-termux
 hidden|(no se muestra)|(hidden)|(não é exibido)
 yes_hint|[S/n]|[Y/n]|[S/n]
@@ -189,7 +193,7 @@ deps_fail|No se pudieron instalar las dependencias. Detalle en {1}|The dependenc
 s_conf|Tu configuración|Your configuration|Sua configuração
 s_done|Listo|Done|Pronto
 files_in|  Archivos en: {1}|  Files in: {1}|  Arquivos em: {1}
-back_menu|  Para volver a este menú: bash {1}/install-termux.sh|  To come back to this menu: bash {1}/install-termux.sh|  Para voltar a este menu: bash {1}/install-termux.sh
+back_menu|  Para volver: kitdev (o bash {1}/install-termux.sh)|  To return: kitdev (or bash {1}/install-termux.sh)|  Para voltar: kitdev (ou bash {1}/install-termux.sh)
 mm_title|Menú principal|Main menu|Menu principal
 mm_1|Instalación completa (recomendada)|Full installation (recommended)|Instalação completa (recomendada)
 mm_2|Generar la sesión (SESSION_STRING)|Generate the session (SESSION_STRING)|Gerar a sessão (SESSION_STRING)
@@ -202,6 +206,31 @@ mm_8|Instalar la API de citas local (addon quote)|Install the local quote API (q
 quote_missing|No encuentro install-quote-api.sh en tu KitDev. Actualiza KitDev (opción 4) y vuelve a intentarlo.|I can't find install-quote-api.sh in your KitDev. Update KitDev (option 4) and try again.|Não encontro o install-quote-api.sh no seu KitDev. Atualize o KitDev (opção 4) e tente de novo.
 quote_done|API de citas local lista. Reinicia KitDev (opción 5 o 6) para que el addon quote la use.|Local quote API ready. Restart KitDev (option 5 or 6) so the quote addon uses it.|API de citações local pronta. Reinicie o KitDev (opção 5 ou 6) para o addon quote usá-la.
 quote_fail|La instalación de la API de citas no terminó. KitDev sigue usando la API pública; puedes reintentar desde esta opción.|The quote API installation did not finish. KitDev keeps using the public API; you can retry from this option.|A instalação da API de citações não terminou. O KitDev continua usando a API pública; você pode tentar de novo por esta opção.
+cli_launcher_ok|Comando corto instalado: {1}|Short command installed: {1}|Comando curto instalado: {1}
+cli_launcher_fail|No se pudo instalar el comando corto. Conserva el instalador anterior.|Could not install the short command. Keep the previous installer.|Não foi possível instalar o comando curto. Mantenha o instalador anterior.
+cli_launcher_foreign|Ya existe un comando kitdev ajeno a esta instalación; no se sobrescribió.|A kitdev command belonging to another installation already exists; not overwritten.|Já existe um comando kitdev de outra instalação; não foi substituído.
+cli_launcher_old|La versión firmada instalada todavía no incluye este comando.|The installed signed version does not include this command yet.|A versão assinada instalada ainda não inclui este comando.
+cli_stopped|KitDev detenido.|KitDev stopped.|KitDev parado.
+cli_no_session|No hay una sesión tmux de KitDev.|There is no KitDev tmux session.|Não há uma sessão tmux do KitDev.
+cli_foreign_session|La sesión tmux kitdev no pertenece a esta carpeta o tiene varios paneles; no se modificó.|The kitdev tmux session does not belong to this folder or has multiple panes; nothing changed.|A sessão tmux kitdev não pertence a esta pasta ou tem vários painéis; nada foi alterado.
+cli_guard|Detén KitDev antes de continuar (kitdev stop o Ctrl+C si está en primer plano).|Stop KitDev before continuing (kitdev stop or Ctrl+C in foreground).|Pare o KitDev antes de continuar (kitdev stop ou Ctrl+C em primeiro plano).
+cli_lock_busy|Hay un proceso activo o no se pudo comprobar el bloqueo local. No se modificó nada.|A process is active or its local lock could not be checked. Nothing changed.|Há um processo ativo ou não foi possível verificar o bloqueio local. Nada foi alterado.
+cli_stop_wait|KitDev no se detuvo todavía. Revisa kitdev logs; no se forzó el cierre.|KitDev has not stopped yet. Check kitdev logs; no forced shutdown.|KitDev ainda não parou. Verifique kitdev logs; não houve encerramento forçado.
+cli_running|Sesión tmux de KitDev activa.|KitDev tmux session active.|Sessão tmux do KitDev ativa.
+cli_launch_fail|No se pudo iniciar la sesión tmux; revisa el error.|Could not start the tmux session; inspect the error.|Não foi possível iniciar a sessão tmux; verifique o erro.
+cli_status_off|Estado: detenido (sin sesión ni bloqueo activo).|Status: stopped (no session or active lock).|Estado: parado (sem sessão ou bloqueio ativo).
+cli_help|Uso: kitdev [comando]|Usage: kitdev [command]|Uso: kitdev [comando]
+cli_unknown|Comando desconocido: {1}|Unknown command: {1}|Comando desconhecido: {1}
+cli_menu_run|Detener o reiniciar KitDev|Stop or restart KitDev|Parar ou reiniciar KitDev
+cli_menu_state|Consultar estado o abrir logs|View status or open logs|Ver estado ou abrir logs
+cli_menu_launcher|Instalar comando corto kitdev|Install kitdev short command|Instalar comando curto kitdev
+cli_help_menu|  menu / install       menú / instalación guiada|  menu / install       menu / guided installation|  menu / install       menu / instalação guiada
+cli_help_start|  start / bg           primer plano / segundo plano (tmux)|  start / bg           foreground / background (tmux)|  start / bg           primeiro plano / segundo plano (tmux)
+cli_help_run|  stop / restart       detener / reiniciar tmux|  stop / restart       stop / restart tmux|  stop / restart       parar / reiniciar tmux
+cli_help_state|  status / logs        estado / ver sesión (Ctrl+B, D para salir)|  status / logs        status / view session (Ctrl+B, D to detach)|  status / logs        estado / ver sessão (Ctrl+B, D para sair)
+cli_help_update|  update / branch      actualizar / cambiar main-dev|  update / branch      update / switch main-dev|  update / branch      atualizar / mudar main-dev
+cli_help_config|  session / config / env / quote / backup-key|  session / config / env / quote / backup-key|  session / config / env / quote / backup-key
+cli_help_launcher|  launcher / help      instalar comando corto / ayuda|  launcher / help      install short command / help|  launcher / help      instalar comando curto / ajuda
 mm_9|Cambiar rama (main / dev)|Switch branch (main / dev)|Trocar ramo (main / dev)
 branch_current|Rama actual: {1}|Current branch: {1}|Ramo atual: {1}
 branch_title|Cambiar rama (actual: {1})|Switch branch (current: {1})|Trocar ramo (atual: {1})
@@ -1058,6 +1087,7 @@ configure_all() {
 
 start_foreground() {
   need_installed || return 1
+  guard_stopped || return 1
   release_current || return 1
   check_crypto_before_start || return 1
   local session
@@ -1066,17 +1096,65 @@ start_foreground() {
   echo
   info "$(m fg_info)"
   int_stay
-  (cd "$DIR" && "$DIR/venv/bin/python" -m kitdev)
+  local rc=0
+  (cd "$DIR" && "$DIR/venv/bin/python" -m kitdev) || rc=$?
   int_exit
   echo
   info "$(m stopped)"
+  return "$rc"
+}
+
+# Match the exact session and installation. Never attach to or kill a foreign session.
+tmux_exists() {
+  command -v tmux >/dev/null 2>&1 && tmux has-session -t '=kitdev' 2>/dev/null
+}
+
+tmux_owned() {
+  local root pane
+  root=$(cd "$DIR" && pwd -P) || return 1
+  pane=$(tmux list-panes -s -t '=kitdev' -F '#{pane_current_path}' 2>/dev/null) || return 1
+  [ "$pane" = "$root" ] || { warn "$(m cli_foreign_session)"; return 1; }
+}
+
+# Probe the existing kernel lock without removing or replacing its inode.
+runtime_idle() {
+  local py
+  py=$(command -v python3 || command -v python) || return 1
+  "$py" -I - "$DIR/.kitdev-runtime.lock" <<'KITDEV_LOCK_PY'
+import fcntl, os, stat, sys
+try:
+    fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+except FileNotFoundError:
+    sys.exit(0)
+except OSError:
+    sys.exit(1)
+try:
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        sys.exit(1)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    sys.exit(1)
+finally:
+    os.close(fd)
+KITDEV_LOCK_PY
+}
+
+guard_stopped() {
+  if tmux_exists; then warn "$(m cli_guard)"; return 1; fi
+  runtime_idle || { warn "$(m cli_lock_busy)"; return 1; }
 }
 
 start_background() {
   need_installed || return 1
+  if tmux_exists; then
+    tmux_owned || return 1
+    info "$(m cli_running)"
+    return 0
+  fi
+  guard_stopped || return 1
   release_current || return 1
   check_crypto_before_start || return 1
-  local session
+  local session root
   session=$(env_get SESSION_STRING)
   valid_session "$session" || { warn "$(m no_session)"; return 1; }
   if ! command -v tmux >/dev/null 2>&1; then
@@ -1086,24 +1164,74 @@ start_background() {
   if command -v termux-wake-lock >/dev/null 2>&1; then
     termux-wake-lock && ok "$(m wakelock)"
   fi
-  if tmux has-session -t kitdev 2>/dev/null; then
-    if confirm "$(m tmux_has)" n; then
-      tmux kill-session -t kitdev
-    else
-      info "$(m tmux_keep)"
-      return 0
-    fi
-  fi
-  tmux new-session -d -s kitdev "cd '$DIR' && '$DIR/venv/bin/python' -m kitdev; echo; echo '$(m tmux_end)'; read -r _"
+  root=$(cd "$DIR" && pwd -P) || return 1
+  # Multiple command arguments run directly, without interpolating paths into a shell.
+  tmux new-session -d -s kitdev -c "$root" "$root/venv/bin/python" -m kitdev ||
+    { warn "$(m cli_launch_fail)"; return 1; }
   ok "$(m bg_ok)"
   info "$(m bg_i1)"
-  info "$(m bg_i2)"
   info "$(m bg_i3)"
-  if confirm "$(m bg_view)" n; then tmux attach -t kitdev; fi
+  if [ "${1:-}" != direct ] && confirm "$(m bg_view)" n; then attach_background; fi
+  return 0
+}
+
+attach_background() {
+  tmux_exists || { info "$(m cli_no_session)"; return 1; }
+  tmux_owned || return 1
+  tmux attach -t '=kitdev'
+}
+
+stop_background() {
+  need_installed || return 1
+  if ! tmux_exists; then
+    runtime_idle || { warn "$(m cli_lock_busy)"; return 1; }
+    info "$(m cli_no_session)"
+    return 0
+  fi
+  tmux_owned || return 1
+  # Give the userbot an opportunity to cleanly close. Older menus leave a shell
+  # behind; remove that exact session only after the runtime lock is idle.
+  tmux send-keys -t '=kitdev' C-c || return 1
+  local i
+  for ((i=0; i<20; i++)); do
+    if runtime_idle; then
+      if tmux_exists; then
+        tmux_owned || return 1
+        tmux kill-session -t '=kitdev' || return 1
+      fi
+      ok "$(m cli_stopped)"
+      return 0
+    fi
+    sleep 0.5
+  done
+  warn "$(m cli_stop_wait)"
+  return 1
+}
+
+restart_background() {
+  need_installed || return 1
+  release_current || return 1
+  check_crypto_before_start || return 1
+  valid_session "$(env_get SESSION_STRING)" || { warn "$(m no_session)"; return 1; }
+  stop_background && start_background direct
+}
+
+status_cmd() {
+  need_installed || return 1
+  info "$(m branch_current "$(current_branch)")"
+  info "$(git -C "$DIR" log -1 --format='%h · %cs' 2>/dev/null)"
+  if tmux_exists; then
+    tmux_owned || return 1
+    ok "$(m cli_running)"
+    return 0
+  fi
+  runtime_idle || { warn "$(m cli_lock_busy)"; return 1; }
+  info "$(m cli_status_off)"
 }
 
 update_kitdev() {
   need_installed || return 1
+  guard_stopped || return 1
   local old new branch
   branch=$(current_branch)
   case "$branch" in main|dev) ;; *) warn "$(m branch_invalid)"; return 1 ;; esac
@@ -1123,6 +1251,7 @@ update_kitdev() {
   if [ "$old" = "$new" ]; then
     ok "$(m upd_latest)"
     install_python_deps || { fail "$(m deps_fail "$LOG")"; return 1; }
+    refresh_launcher
     return 0
   fi
   printf '%s%s%s\n' "$C_BOLD" "$(m upd_changes)" "$C_RESET"
@@ -1134,6 +1263,7 @@ update_kitdev() {
   run "$(m upd_search)" git --no-replace-objects -c core.hooksPath=/dev/null -C "$DIR" merge --ff-only --no-overwrite-ignore "$new" || return 1
   [ "$(git --no-replace-objects -C "$DIR" rev-parse HEAD)" = "$new" ] || return 1
   install_python_deps || { fail "$(m deps_fail "$LOG")"; return 1; }
+  refresh_launcher
   ok "$(m upd_done)"
 }
 
@@ -1157,10 +1287,8 @@ switch_branch() {
     warn "$(m branch_detached)"
     return 1
   fi
-  if command -v tmux >/dev/null 2>&1 && tmux has-session -t '=kitdev' 2>/dev/null; then
-    warn "$(m branch_running)"
-    return 1
-  fi
+  if tmux_exists; then warn "$(m branch_running)"; return 1; fi
+  guard_stopped || return 1
   dirty=$(git -C "$DIR" status --porcelain --untracked-files=normal) || return 1
   if [ -n "$dirty" ]; then
     warn "$(m branch_dirty)"
@@ -1219,6 +1347,7 @@ switch_branch() {
     warn "$(m branch_deps_failed "$target")"
     return 1
   fi
+  refresh_launcher
   ok "$(m branch_done "$target")"
 }
 
@@ -1255,6 +1384,54 @@ finish_menu() {
   esac
 }
 
+# The short command is the verified installer itself, outside the checkout.
+# Never dispatch to an unverified mutable file or overwrite a foreign command.
+install_launcher() (
+  need_installed || return 1
+  local root prefix bin target me sha marker tmp source
+  sha=$(git --no-replace-objects -C "$DIR" rev-parse --verify HEAD) || return 1
+  release_current || return 1
+  [ "$(git --no-replace-objects -C "$DIR" rev-parse --verify HEAD)" = "$sha" ] || return 1
+  root=$(cd "$DIR" && pwd -P) || return 1
+  prefix=${PREFIX:-/data/data/com.termux/files/usr}
+  bin="$prefix/bin"
+  target="$bin/kitdev"
+  me=$(command -v bash) || return 1
+  [[ "$me" = /* && "$me" != *[[:space:]]* && -d "$bin" ]] || { warn "$(m cli_launcher_fail)"; return 1; }
+  # A custom installation is bound permanently to this launcher.
+  printf -v marker '# KITDEV_TERMUX_ROOT=%q' "$root"
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    if [ -L "$target" ] || [ ! -f "$target" ] ||
+       ! grep -Fxq "$marker" "$target" ||
+       ! grep -Fxq '# KITDEV_TERMUX_MANAGED_V1' "$target"; then
+      warn "$(m cli_launcher_foreign)"
+      return 1
+    fi
+  fi
+  source=$(git --no-replace-objects -C "$DIR" show "$sha:install-termux.sh") ||
+    { warn "$(m cli_launcher_old)"; return 1; }
+  grep -Fxq '# KITDEV_TERMUX_CLI_V1' <<<"$source" || { warn "$(m cli_launcher_old)"; return 1; }
+  umask 077
+  tmp=$(mktemp "$bin/.kitdev-launcher.XXXXXX") || return 1
+  trap 'rm -f -- "$tmp"' EXIT
+  {
+    printf '#!%s\n# KITDEV_TERMUX_MANAGED_V1\n%s\n' "$me" "$marker"
+    printf 'export KITDEV_DIR=%q\n' "$root"
+    printf '%s\n' "$source"
+  } >"$tmp" && bash -n "$tmp" && chmod 700 "$tmp" && mv -f -- "$tmp" "$target" ||
+    { warn "$(m cli_launcher_fail)"; return 1; }
+  ok "$(m cli_launcher_ok "$target")"
+)
+
+refresh_launcher() {
+  # Switching back to a pre-CLI signed release retains the last trusted launcher.
+  if git --no-replace-objects -C "$DIR" show HEAD:install-termux.sh 2>/dev/null |
+     grep -Fxq '# KITDEV_TERMUX_CLI_V1'; then
+    install_launcher || warn "$(m cli_launcher_fail)"
+  fi
+  return 0
+}
+
 # ---------- instalación completa ----------
 
 ready_pulse() {
@@ -1281,6 +1458,7 @@ full_install() {
   ok "$(m sys_ok "$(uname -m)${TERMUX_VERSION:+, Termux $TERMUX_VERSION}")"
   info "$(m dir_info "$DIR")"
   if [ -d "$DIR/.git" ]; then
+    guard_stopped || return 1
     menu "$(m exists_title "$DIR")" \
       "$(m exists_keep)" "$(m exists_upd)" "$(m exists_cancel)"
     case $CHOICE in
@@ -1314,6 +1492,7 @@ full_install() {
   configure_all
 
   step 7 $total "$(m s_done)"
+  refresh_launcher
   echo
   ready_pulse
   info "$(m files_in "$DIR")"
@@ -1337,6 +1516,9 @@ main_menu() {
     printf '  %s7)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_7)"
     printf '  %s8)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_8)"
     printf '  %s9)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_9)"
+    printf '  %s10)%s %s\n' "$C_CYAN" "$C_RESET" "$(m cli_menu_run)"
+    printf '  %s11)%s %s\n' "$C_CYAN" "$C_RESET" "$(m cli_menu_state)"
+    printf '  %s12)%s %s\n' "$C_CYAN" "$C_RESET" "$(m cli_menu_launcher)"
     printf '  %s0)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_0)"
     ask "$(m choose_plain)" ""
     choice=$REPLY
@@ -1350,6 +1532,9 @@ main_menu() {
       7) edit_env ;;
       8) need_installed && install_quote_api ;;
       9) branch_menu ;;
+      10) menu "$(m cli_menu_run)" "stop" "restart"; case "$CHOICE" in 1) stop_background ;; 2) restart_background ;; esac ;;
+      11) menu "$(m cli_menu_state)" "status" "logs"; case "$CHOICE" in 1) status_cmd ;; 2) attach_background ;; esac ;;
+      12) install_launcher ;;
       0) echo; info "$(m bye)"; return 0 ;;
       *) warn "$(m main_warn)" ;;
     esac
@@ -1358,26 +1543,46 @@ main_menu() {
 
 # ---------- arranque ----------
 
-case "${1:-}" in
-  -h | --help)
-    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
-    exit 0
-    ;;
-esac
+usage() {
+  local k
+  for k in cli_help cli_help_menu cli_help_start cli_help_run cli_help_state cli_help_update cli_help_config cli_help_launcher; do
+    printf '%s\n' "$(m "$k")"
+  done
+}
 
-: >"$LOG" 2>/dev/null || LOG="/tmp/kitdev-install.log"
-pick_language
-banner
+quiet_language() {
+  case "${KITDEV_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-es}}}}" in
+    en*) L=en ;; pt*) L=pt ;; *) L=es ;;
+  esac
+}
+
+cmd="${1:-menu}"
+case "$cmd" in -h|--help|help) quiet_language; usage; exit 0 ;; esac
+: >"$LOG" 2>/dev/null || LOG="${TMPDIR:-/tmp}/kitdev-install.log"
+quiet_language
 if ! is_termux && [ -z "${KITDEV_ANY_OS:-}" ]; then
   fail "$(m not_termux)"
   info "$(m not_termux_i)"
   exit 1
 fi
-if ! command -v wget >/dev/null 2>&1 && ! command -v curl >/dev/null 2>&1; then
-  warn "$(m no_wget)"
-fi
-if [ "${1:-}" = backup-key ]; then
-  need_installed && configure_backup_key
-else
-  main_menu
-fi
+case "$cmd" in
+  menu)
+    if [ ! -t 0 ]; then fail "$(m no_keyboard)"; exit 1; fi
+    pick_language; banner; main_menu ;;
+  install) full_install ;;
+  launcher) install_launcher ;;
+  start) start_foreground ;;
+  bg) start_background direct ;;
+  stop) stop_background ;;
+  restart) restart_background ;;
+  status) status_cmd ;;
+  logs|attach) attach_background ;;
+  update) update_kitdev ;;
+  branch) branch_menu "${2:-}" ;;
+  session) need_installed && generate_session ;;
+  config) need_installed && configure_all ;;
+  backup-key) need_installed && configure_backup_key ;;
+  env) edit_env ;;
+  quote) need_installed && install_quote_api ;;
+  *) warn "$(m cli_unknown "$cmd")"; usage; exit 2 ;;
+esac

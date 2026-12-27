@@ -279,7 +279,25 @@ El instalador te guía paso a paso, con la misma barra de progreso de la consola
 4. Te pregunta el prefijo, si activas los addons, si quieres tu propio bot y grupo de logs y qué [base de datos](base-de-datos.md) usar (SQLite, MongoDB o PostgreSQL con una URI; instala `pymongo` o `pg8000` y pasa tus datos si hace falta).
 5. Te deja iniciar KitDev o dejarlo en segundo plano con `tmux` y `termux-wake-lock`.
 
-Cuando termina, `bash ~/KitDev/install-termux.sh` vuelve a abrir el menú: ahí puedes **generar la sesión**, **configurar el `.env`**, **actualizar** KitDev, iniciarlo, editar el `.env` con `nano` o **instalar la API de citas local** del addon `quote` (opción 8). Con KitDev detenido, la opción 9 permite cambiar entre `main` (estable) y `dev` (pruebas), conservando los datos y la configuración. Lo puedes ejecutar las veces que quieras: no borra nada y, si pulsas Enter, conserva lo que ya tengas en el `.env`.
+Cuando termina, `kitdev` (o `bash ~/KitDev/install-termux.sh`) vuelve a abrir el menú: ahí puedes **generar la sesión**, **configurar el `.env`**, **actualizar** KitDev, iniciarlo, editar el `.env` con `nano` o **instalar la API de citas local** del addon `quote` (opción 8). Con KitDev detenido, la opción 9 permite cambiar entre `main` (estable) y `dev` (pruebas), conservando los datos y la configuración. Lo puedes ejecutar las veces que quieras: no borra nada y, si pulsas Enter, conserva lo que ya tengas en el `.env`.
+
+**Comandos de Termux** (tras una actualización desde el instalador antiguo, ejecuta una vez `bash ~/KitDev/install-termux.sh launcher`; verifica la firma y crea el comando en `$PREFIX/bin` sin sobrescribir un comando ajeno):
+
+| Comando | Acción |
+| --- | --- |
+| `kitdev` | Menú |
+| `kitdev start` | Primer plano (Ctrl+C para detener) |
+| `kitdev bg` | Segundo plano con tmux |
+| `kitdev stop` | Detener la sesión tmux propia |
+| `kitdev restart` | Reiniciar en tmux |
+| `kitdev status` | Estado local y rama |
+| `kitdev logs` | Abrir sesión tmux (Ctrl+B, D para salir sin detener) |
+| `kitdev update` | Actualizar después de detener KitDev |
+| `kitdev branch main` / `kitdev branch dev` | Cambiar rama con KitDev detenido |
+| `kitdev backup-key` | Configurar la clave de backup |
+
+La secuencia en segundo plano es `kitdev stop`, `kitdev update`, `kitdev bg`.
+Si falla la actualización, no inicies hasta resolver el error. PM2 no forma parte de este instalador Android.
 
 - Si el repositorio es privado, el instalador te pide un token de GitHub de solo lectura al descargar y al actualizar. No se guarda en ningún archivo.
 - Lo primero que pregunta es el **idioma** del instalador: español, inglés o portugués (propone el de tu teléfono). Para fijarlo sin preguntar: `KITDEV_LANG=en bash install-termux` (`es`, `en` o `pt`).
