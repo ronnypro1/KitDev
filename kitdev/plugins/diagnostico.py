@@ -44,8 +44,30 @@ async def diagnostico(client, message):
                 ("PM Permit cache" if en else "Caché PM Permit", str(d["pmp"])),
                 ("Pending profiles" if en else "Perfiles pendientes", str(d["contacts"])),
             ]
-            # Keep the report in Saved Messages, without routing it through an inline bot.
-            body = "\n".join(f"<b>{html.escape(k)}:</b> {html.escape(v)}" for k, v in rows)
-            await message.edit_text(f"<b>{title}</b>\n\n{body}", parse_mode=enums.ParseMode.HTML)
+            await _send_report(client, message, title, rows)
         finally:
             _last = time.monotonic()
+
+
+async def _send_report(client, message, title, rows):
+    """Try a private rich table; fall back to classic Telegram HTML."""
+    # The decorator restricts this command to the owner in Saved Messages.
+    # The assistant's rich inline handler also verifies the owner's identity.
+    escaped_title = html.escape(title)
+    escaped_rows = [(html.escape(k), html.escape(v)) for k, v in rows]
+    cells = "".join(
+        f'<tr><td align="left" valign="middle"><b>{k}</b></td>'
+        f'<td align="left" valign="middle">{v}</td></tr>'
+        for k, v in escaped_rows
+    )
+    rich = f"<p><b>{escaped_title}</b></p><table bordered compact>{cells}</table>"
+    try:
+        from kitdev.core import inline
+
+        if await inline.send_rich_html(client, message, rich):
+            return
+    except Exception:
+        # An unavailable assistant must not prevent the diagnostic itself.
+        pass
+    body = "\n".join(f"<b>{k}:</b> {v}" for k, v in escaped_rows)
+    await message.edit_text(f"<b>{escaped_title}</b>\n\n{body}", parse_mode=enums.ParseMode.HTML)
