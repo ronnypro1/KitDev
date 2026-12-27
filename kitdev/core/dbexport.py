@@ -193,7 +193,10 @@ def validate(data):
 
 def read(path):
     """Authenticate and validate the export. Never touches the live database."""
-    return validate(_load(path))
+    result = validate(_load(path))
+    if not crypto.encrypted(path):
+        result.settings = crypto.clean_legacy_settings(result.settings)
+    return result
 
 
 async def apply(export):

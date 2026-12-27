@@ -232,9 +232,12 @@ async def _fetch(target):
                 if not _mine(message):
                     continue
                 named_encrypted = (message.document.file_name or "").lower().endswith(".kitbak")
-                if encrypted_seen and not named_encrypted:
+                if not named_encrypted:
+                    # Legacy archives require explicit manual confirmation, even if they
+                    # are the only available backup. Do not start with an empty database.
+                    failed = True
                     continue
-                encrypted_seen |= named_encrypted
+                encrypted_seen = True
                 if named_encrypted and crypto.status() != "ready":
                     raise backup.BackupError(crypto.status())
                 if (message.document.file_size or 0) > backup.MAX_DOWNLOAD:
@@ -248,15 +251,13 @@ async def _fetch(target):
                 try:
                     actual_encrypted = crypto.encrypted(path)
                     encrypted_seen |= actual_encrypted
-                    if named_encrypted and not actual_encrypted:
+                    if not actual_encrypted:
                         raise backup.BackupError("format")
                     backup.inspect(path)
                 except (backup.BackupError, crypto.CryptoError, OSError):
                     failed = True
                     target.unlink(missing_ok=True)
                     continue
-                if not actual_encrypted:
-                    log.warning("Restaurando copia antigua sin cifrar. Configura la clave antes de crear copias nuevas.")
                 return Path(path), message
         if failed:
             raise backup.BackupError("auth" if encrypted_seen else "bad_data")

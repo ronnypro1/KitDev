@@ -8,6 +8,7 @@ from kitdev.core import addon_channels, addons, custom_addons, loader
 from kitdev.core.decorators import cmd
 from kitdev.core.devmode import dev_only
 from kitdev.core.i18n import current, t
+from kitdev.core.secrets import redact
 
 
 def _line(name, kind, data):
@@ -16,7 +17,7 @@ def _line(name, kind, data):
     if kind == "updated":
         return t("addons.line_updated", name=name)
     why, extra = data
-    reason = t(f"addons.r_{why}", extra=html.escape(str(extra or "")), prefix=cmdprefix.current())
+    reason = t(f"addons.r_{why}", extra=html.escape(redact(extra or "")), prefix=cmdprefix.current())
     return t("addons.line_skip", name=html.escape(name), reason=reason)
 
 
@@ -29,7 +30,7 @@ async def _sync(client, message):
     try:
         results = await addons.run(client, quiet=False)
     except addons.SyncError as e:
-        await message.edit_text(t("addons.sync_error", channel=ADDONS_CHANNEL, error=html.escape(str(e))))
+        await message.edit_text(t("addons.sync_error", channel=ADDONS_CHANNEL, error=html.escape(redact(e))))
         return
     if not results:
         await message.edit_text(t("addons.sync_none"))
@@ -133,7 +134,7 @@ async def _channel(client, message, args):
         lines = addons.summary(results)
         await message.edit_text(html.escape("\n".join(lines)[:3500]) if lines else t("addons.sync_none"))
     except (ValueError, addons.SyncError) as e:
-        await message.edit_text(html.escape(str(e)[:300]))
+        await message.edit_text(html.escape(redact(e)[:300]))
     except Exception:
         await message.edit_text(_lang("No se pudo acceder al canal. Comprueba que tu cuenta sea miembro y que el ID sea correcto.", "Could not access the channel. Check your membership and the channel ID."))
 

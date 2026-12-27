@@ -108,7 +108,7 @@ async def restore_cmd(client, message):
         task.add_done_callback(_tasks.discard)
         return t("backup.restoring", files=files)
 
-    if skip_confirm:
+    if skip_confirm and not legacy:
         await message.edit_text(await restore())
         return
     # Si nadie responde, el archivo descargado no se queda en la carpeta temporal
@@ -125,7 +125,7 @@ async def restore_cmd(client, message):
     )
     if not asked:
         crypto.cleanup_download(directory)
-        await message.edit_text(t("backup.need_yes", prefix=_prefix(message), cmd=message.command[0]))
+        await message.edit_text(t("backup.legacy_need_confirm" if legacy else "backup.need_yes", prefix=_prefix(message), cmd=message.command[0]))
 
 
 async def _backup_remote(client, message):
@@ -207,7 +207,7 @@ async def _restore_remote(client, message):
         task.add_done_callback(_tasks.discard)
         return t("backup.r_done_restart", rows=export.rows)
 
-    if skip_confirm:
+    if skip_confirm and not legacy:
         await message.edit_text(t("backup.r_restoring", rows=export.rows))
         await message.edit_text(await restore())
         return
@@ -222,7 +222,7 @@ async def _restore_remote(client, message):
         working_text=t("backup.r_restoring", rows=export.rows),
     )
     if not asked:
-        await message.edit_text(t("backup.need_yes", prefix=_prefix(message), cmd=message.command[0]))
+        await message.edit_text(t("backup.legacy_need_confirm" if legacy else "backup.need_yes", prefix=_prefix(message), cmd=message.command[0]))
 
 
 _tasks = set()

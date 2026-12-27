@@ -5,7 +5,9 @@
 El texto se guarda aquí y solo se muestra, en una ventana emergente, a la persona indicada (y a ti).
 """
 
-import hashlib
+import asyncio
+import logging
+import secrets
 import re
 import time
 
@@ -27,27 +29,62 @@ def parse(query):
     return (target.lower() if target.startswith("@") else target), text
 
 
-async def _purge():
-    await store.delete("whispers", {"created_at": ("<", int(time.time()) - TTL)})
+async def purge():
+    await store.delete("whispers", {"created_at": ("<=", int(time.time()) - TTL)})
     extra = await store.find("whispers", order=[("created_at", "desc")], offset=MAX_ROWS, fields=["token"])
     if extra:
         await store.delete("whispers", {"token": ("in", [row["token"] for row in extra])})
 
 
 async def create(target, text):
-    """Guarda el mensaje y devuelve su código. Mismo destino y texto = mismo código."""
-    token = hashlib.sha1(f"{target}\n{text}".encode()).hexdigest()[:12]
-    await store.insert(
-        "whispers", {"token": token, "target": target, "text": text, "created_at": int(time.time())}, ignore=True
-    )
-    await _purge()
-    return token
+    """Store only an immutable Telegram user ID, with an unpredictable callback token."""
+    if not isinstance(target, str) or not re.fullmatch(r"[1-9][0-9]{0,18}", target) or int(target) >= 2**63:
+        raise ValueError("Invalid recipient ID")
+    if not text or len(text) > MAX_TEXT:
+        raise ValueError("Invalid whisper length")
+    for _ in range(3):
+        token = secrets.token_urlsafe(18)
+        if await store.insert(
+            "whispers", {"token": token, "target": target, "text": text, "created_at": int(time.time())}, ignore=True
+        ):
+            await purge()
+            return token
+    raise RuntimeError("Could not allocate a whisper token")
+
+
+async def resolve(client, target):
+    """Resolve usernames at creation, never again when a recipient reads."""
+    try:
+        if target.startswith("@"):
+            user = await client.get_users(target)
+            if not user or getattr(user, "is_deleted", False) or (getattr(user, "username", None) or "").lower() != target[1:].lower():
+                return None
+            target = str(user.id)
+        if re.fullmatch(r"[1-9][0-9]{0,18}", target) and int(target) < 2**63:
+            return target
+    except Exception:
+        # Do not report the query or its contents.
+        pass
+    return None
+
+
+async def purge_loop():
+    """Delete expired live records even when no new whispers are created."""
+    while True:
+        try:
+            await purge()
+        except Exception as exc:
+            logging.getLogger("kitdev").warning("Whisper cleanup failed: %s", type(exc).__name__)
+        await asyncio.sleep(900)
 
 
 async def get(token):
     """(destino, texto, leído_en) o None si no existe o ya venció."""
     row = await store.first("whispers", {"token": token})
-    if not row or row["created_at"] < time.time() - TTL:
+    if not row:
+        return None
+    if row["created_at"] <= time.time() - TTL:
+        await delete(token)
         return None
     return row["target"], row["text"], row["read_at"]
 
@@ -64,6 +101,5 @@ async def mark_read(token):
 
 def allowed(target, user):
     """¿Es `user` la persona a la que va dirigido el mensaje?"""
-    if target.startswith("@"):
-        return bool(user.username) and "@" + user.username.lower() == target
-    return str(user.id) == target
+    # Legacy usernames cannot establish identity; only the owner may read/delete them.
+    return bool(user and re.fullmatch(r"[1-9][0-9]{0,18}", target) and str(user.id) == target)

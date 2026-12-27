@@ -7,7 +7,7 @@ Para mudarte a otro VPS o a Termux sin perder tus datos, usa estos dos comandos.
 | Comando | Qué hace |
 | --- | --- |
 | `backup` | Crea un archivo con tus datos y te lo envía a **Mensajes guardados** |
-| `restore [-y]` | Respondiendo a ese archivo, lo restaura y reinicia el userbot. Antes pide confirmación con botones; con `-y` la omite |
+| `restore [-y]` | Respondiendo a ese archivo, lo restaura y reinicia el userbot. Antes pide confirmación con botones; con `-y` la omite solo para archivos cifrados |
 
 ## Clave de cifrado (obligatoria para nuevas copias)
 
@@ -21,7 +21,7 @@ En Termux: `bash install-termux.sh backup-key`. También puedes ejecutar `./venv
 
 Guarda `BACKUP_ENCRYPTION_KEY` del `.env` en un gestor de contraseñas o almacén de secretos **fuera de Telegram**, con una copia independiente del VPS. En servicios con disco efímero configura la misma variable como secreto persistente del proveedor. Sin la clave original no se puede descifrar una copia. No generes otra al migrar: importa la misma. No se envían nuevas copias sin clave válida; el panel informa del estado.
 
-Las copias antiguas `.tar.gz` y `.json.gz` se pueden restaurar previa validación, pero **no están cifradas retroactivamente**. Prueba primero una nueva copia cifrada y su recuperación; después elimina manualmente las antiguas que ya no necesites (sin olvidar otras descargas o copias).
+Las copias antiguas `.tar.gz` y `.json.gz` requieren restauración manual y confirmación con botones, incluso con `-y`; se excluyen addons, credenciales del asistente y autorizaciones de canales personalizados. Se pueden recuperar los demás datos previa validación, pero **no están cifradas retroactivamente**. Prueba primero una nueva copia cifrada y su recuperación; después elimina manualmente las antiguas que ya no necesites (sin olvidar otras descargas o copias).
 
 ## Qué incluye
 
@@ -46,7 +46,7 @@ Los datos permitidos de la carpeta `data/`: ajustes e idioma, base de datos (usu
 Si usas [MongoDB o PostgreSQL](base-de-datos.md), `backup` y `restore` también funcionan, pero con la base de datos en vez de la carpeta `data/`:
 
 - `backup` exporta todas las tablas de KitDev y tus ajustes a un archivo cifrado `.kitbak` y te lo envía a **Mensajes guardados**. No incluye la carpeta `data/` (addons y media, que siguen siendo locales) ni el `.env`. Lleva tus ajustes, incluido el token del bot asistente: no lo compartas.
-- `restore [-y]`, respondiendo a ese archivo, **reemplaza esas tablas y tus ajustes** en la base y reinicia el userbot. Antes pide confirmación con botones (con `-y` la omite) y te envía a **Mensajes guardados** una copia de lo que había; si no puede guardarla, no restaura nada.
+- `restore [-y]`, respondiendo a ese archivo, **reemplaza esas tablas y tus ajustes** en la base y reinicia el userbot. Antes pide confirmación con botones (con `-y` la omite solo para archivos cifrados) y te envía a **Mensajes guardados** una copia de lo que había; si no puede guardarla, no restaura nada.
 - Las tablas que el archivo no traiga no se tocan. El archivo puede pesar hasta 256 MB descomprimido.
 - Con PostgreSQL la restauración es todo o nada: si falla, no cambia nada. MongoDB no garantiza una transacción global: si falla se intenta revertir de inmediato. Si también falla la reversión, detén KitDev y utiliza la copia cifrada previa.
 - Sirve también para cambiar de motor: una copia hecha con PostgreSQL se restaura en MongoDB y al revés (probado con un MongoDB simulado).
@@ -63,7 +63,7 @@ Además de `.backup`, KitDev puede enviar solo una copia de `data/` al **grupo d
 
 ### Restaurar solas al arrancar
 
-Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada reinicio de [Heroku](heroku.md)) y tienes `LOG_CHAT_ID` en el `.env`, KitDev busca en ese grupo la última copia automática válida y la restaura **antes de cargar nada**. Si no hay ninguna, empieza de cero. Si encuentra copias pero no puede validarlas o descifrarlas, o no puede consultar el grupo, detiene el arranque para evitar una base vacía accidental.
+Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada reinicio de [Heroku](heroku.md)) y tienes `LOG_CHAT_ID` en el `.env`, KitDev busca en ese grupo la última copia automática válida y la restaura **antes de cargar nada**. Si no hay ninguna, empieza de cero. Solo se aceptan copias `.kitbak` autenticadas automáticamente; si solo hay copias antiguas, se detiene el arranque y debes restaurar manualmente. Si encuentra copias pero no puede validarlas o descifrarlas, o no puede consultar el grupo, detiene el arranque para evitar una base vacía accidental.
 
 - Con `AUTO_RESTORE=false` en el `.env` nunca lo hace.
 - No actúa si ya hay datos, ni si hay una restauración pendiente.
@@ -73,7 +73,7 @@ Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada rei
 ## Seguridad
 
 - `restore` acepta copias cifradas `.kitbak` y copias antiguas `.tar.gz` con rutas dentro de `data/` y los revisa antes de aplicarlos (sin rutas fuera de `data/`, enlaces ni archivos de tamaño desmedido).
-- La confirmación usa el [bot asistente](asistente.md). Si no está disponible, `.restore` te lo dice y puedes usar `.restore -y`. Si cancelas, o no respondes en 5 minutos, no se restaura nada y se borra el archivo descargado.
+- La confirmación usa el [bot asistente](asistente.md). Si no está disponible, `.restore` te lo dice y puedes usar `.restore -y` únicamente con copias cifradas. Para una antigua debes recuperar el asistente primero. Si cancelas, o no respondes en 5 minutos, no se restaura nada y se borra el archivo descargado.
 - Tus datos anteriores no se borran: quedan en `data.old-<fecha>` (se conservan los dos últimos).
 - El backup se aplica al reiniciar, no con el userbot corriendo, para no tocar la base mientras está abierta.
 - Con una base remota, `restore` acepta copias cifradas `.kitbak` y antiguas `.json.gz` con el formato de KitDev y revisa las tablas, las columnas y los valores antes de tocar la base; nada del archivo se ejecuta como SQL.

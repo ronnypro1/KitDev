@@ -39,6 +39,15 @@ def clean_settings(value):
     return value
 
 
+def clean_legacy_settings(value):
+    """Unauthenticated archives cannot grant new custom-channel or assistant trust."""
+    cleaned = clean_settings(value)
+    if isinstance(cleaned, dict):
+        blocked = {"bot_token", "bot_username", "addon_custom_channels", "addons_custom_sources"}
+        return {k: v for k, v in cleaned.items() if k.casefold() not in blocked}
+    return cleaned
+
+
 class CryptoError(Exception):
     def __init__(self, code):
         super().__init__(code)
