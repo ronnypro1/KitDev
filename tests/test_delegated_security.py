@@ -75,8 +75,9 @@ class PermissionTests(unittest.TestCase):
         token = "123456789:" + "a"*35
         pat = "github_pat_" + "a"*40
         digest = "a"*64
-        with patch.dict(os.environ, {"DEV_KEY":"private-key-123"}):
-            result = redact(f"{uri} {token} {pat} private-key-123 {digest}")
+        fake_dev_key = "private-" + "key-123"  # Deliberately synthetic test fixture.
+        with patch.dict(os.environ, {"DEV_KEY": fake_dev_key}):
+            result = redact(f"{uri} {token} {pat} {fake_dev_key} {digest}")
             self.assertEqual(result, f"*** *** *** *** {digest}")
             handler = logging.StreamHandler(io.StringIO())
             handler.setFormatter(RedactingFormatter("%(message)s"))

@@ -1,0 +1,3 @@
+# Reviewed synthetic DEV_KEY fixture in the historical redaction regression.
+# Exact historical fingerprint, not a file or rule-wide suppression.
+162164f0ccc9aebb71113c23d4cd34639d5740e7:tests/test_delegated_security.py:generic-api-key:78
