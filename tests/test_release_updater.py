@@ -89,7 +89,7 @@ class ReleaseUpdaterTests(unittest.IsolatedAsyncioTestCase):
     async def test_apply_exact_reviewed_sha(self):
         from unittest.mock import patch
         target = "a"*40
-        git = AsyncMock(side_effect=[(0,"dev",""),(0,"dev",""),(0,"",""),
+        git = AsyncMock(side_effect=[(0,"dev",""),(0,"dev",""),(128,"",""),(0,"",""),
                                      (0,"",""),(0,target,"")])
         env = isolated("pull", _git=git, REPO_DIR=ROOT, log=Mock(), PULL_TIMEOUT=10)
         with patch.object(release_signatures, "check_clean"), patch.object(
@@ -97,6 +97,6 @@ class ReleaseUpdaterTests(unittest.IsolatedAsyncioTestCase):
         ) as verify:
             self.assertEqual((True,target), await env["pull"]({"target": target, "branch":"dev"}))
         verify.assert_called_once_with(ROOT,"dev",target,fetch=True)
-        self.assertEqual(git.await_args_list[3].args[-1],target)
-        self.assertIn("--ff-only",git.await_args_list[3].args)
-        self.assertNotIn("pull",git.await_args_list[3].args)
+        self.assertEqual(git.await_args_list[4].args[-1],target)
+        self.assertIn("--ff-only",git.await_args_list[4].args)
+        self.assertNotIn("pull",git.await_args_list[4].args)

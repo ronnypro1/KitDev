@@ -5,13 +5,14 @@
 #   wget -O install-quote-api https://darkangelbots.dev/kitdev/install-quote-api.sh && bash install-quote-api
 #
 # Con esto el addon quote deja de depender de la API pública: la tuya corre en tu máquina y se arranca sola.
-# Volver a ejecutarlo actualiza quote-api y la reinicia.
+# Volver a ejecutarlo instala la revisión de quote-api fijada y la reinicia.
 #
 # Variables opcionales (se pueden poner antes de `bash`):
 #   QUOTE_DIR        carpeta de quote-api              (por defecto ~/quote-api)
 #   QUOTE_PORT       puerto de la API                  (por defecto 3000)
 #   QUOTE_BOT_TOKEN  token de un bot independiente (opcional; nunca el asistente KitDev)
 #   QUOTE_REPO       repositorio a clonar              (por defecto https://github.com/LyoSU/quote-api.git)
+#   QUOTE_COMMIT     SHA completo revisado (obligatorio para un repositorio alternativo)
 #   QUOTE_NO_SERVICE cualquier valor: no crea servicio ni sesión de tmux (la arrancas tú)
 #   KITDEV_DIR       carpeta de KitDev, para enlazarla (por defecto ~/KitDev)
 #   KITDEV_LANG      es, en o pt: idioma del instalador (si no, lo pregunta; propone el del sistema)
@@ -21,7 +22,15 @@
 
 QUOTE_DIR="${QUOTE_DIR:-$HOME/quote-api}"
 QUOTE_PORT="${QUOTE_PORT:-3000}"
-QUOTE_REPO="${QUOTE_REPO:-https://github.com/LyoSU/quote-api.git}"
+OFFICIAL_QUOTE_REPO="https://github.com/LyoSU/quote-api.git"
+QUOTE_REPO="${QUOTE_REPO:-$OFFICIAL_QUOTE_REPO}"
+# Upstream source as inspected on 2026-12-27. Update intentionally, never follow a mutable branch.
+QUOTE_PIN="92c9e7820ca3121a18f5efbc5633b9c1060e2c78"
+if [ "$QUOTE_REPO" = "$OFFICIAL_QUOTE_REPO" ]; then
+  QUOTE_COMMIT="${QUOTE_COMMIT:-$QUOTE_PIN}"
+else
+  QUOTE_COMMIT="${QUOTE_COMMIT:-}"
+fi
 KITDEV_DIR="${KITDEV_DIR:-$HOME/KitDev}"
 umask 077
 LOG=""
@@ -69,7 +78,7 @@ pk_install|Instalando git, el compilador y las librerías de imagen (cairo, pang
 pk_fail|No pude instalar los paquetes necesarios.|I couldn't install the required packages.|Não consegui instalar os pacotes necessários.
 linux_other|No reconozco el gestor de paquetes de esta distribución: instala a mano Node 22 o más, git y las librerías de canvas (cairo, pango, jpeg, giflib, librsvg). Sigo si ya están.|I don't recognize this distribution's package manager: install Node 22 or newer, git and canvas' libraries (cairo, pango, jpeg, giflib, librsvg) by hand. I'll continue if they are already there.|Não reconheço o gerenciador de pacotes desta distribuição: instale à mão o Node 22 ou superior, o git e as bibliotecas do canvas (cairo, pango, jpeg, giflib, librsvg). Continuo se já estiverem.
 node_have|Node {1} ya está instalado|Node {1} is already installed|O Node {1} já está instalado
-node_get|Instalando Node.js 22 (NodeSource)|Installing Node.js 22 (NodeSource)|Instalando o Node.js 22 (NodeSource)
+node_get|Instalando Node.js desde el repositorio configurado del sistema|Installing Node.js from the configured OS repository|Instalando Node.js pelo repositório configurado do sistema
 node_old|Hace falta Node.js {1} o más y tienes {2}.|Node.js {1} or newer is needed and you have {2}.|É preciso o Node.js {1} ou superior e você tem {2}.
 node_missing|No encuentro Node.js.|I can't find Node.js.|Não encontro o Node.js.
 need_cmd|Falta el comando {1}.|The command {1} is missing.|Falta o comando {1}.
@@ -84,6 +93,9 @@ env_write|Escribiendo la configuración en {1}|Writing the configuration to {1}|
 tok_given|BOT_TOKEN recibido (para emojis premium en las citas).|BOT_TOKEN received (for premium emoji in quotes).|BOT_TOKEN recebido (para emojis premium nas citações).
 tok_kitdev|El token del asistente no se puede compartir. Se quitó de quote-api; si fue reutilizado, revócalo en BotFather.|The assistant token cannot be shared. Removed from quote-api; if reused, revoke it in BotFather.|O token do assistente não pode ser compartilhado. Removido da quote-api; se reutilizado, revogue-o no BotFather.
 env_unsafe|No se pudo escribir el archivo privado de configuración.|Could not write the private settings file.|Não foi possível gravar o arquivo privado de configuração.
+repo_pin|Se requiere un SHA completo de quote-api; revisa QUOTE_COMMIT.|A full quote-api SHA is required; check QUOTE_COMMIT.|É necessário um SHA completo da quote-api; verifique QUOTE_COMMIT.
+repo_dirty|Hay cambios ajenos al instalador en quote-api; consérvalos antes de continuar.|quote-api contains local changes unrelated to the installer; preserve them before continuing.|A quote-api contém alterações locais; preserve-as antes de continuar.
+npm_audit_fail|No se pudo comprobar o reparar la auditoría npm de severidad alta; no se ejecutarán dependencias.|High-severity npm audit could not be checked or repaired; dependencies will not run.|Não foi possível verificar ou corrigir a auditoria npm de gravidade alta; dependências não serão executadas.
 repo_mismatch|El origen Git no coincide con QUOTE_REPO; no se ejecutará este código.|Git origin does not match QUOTE_REPO; this code will not run.|A origem Git não corresponde a QUOTE_REPO; este código não será executado.
 svc_conflict|Ya existe una sesión quote-api que no pertenece a esta instalación; no se detendrá.|An existing quote-api session does not belong to this installation; it will not be stopped.|Uma sessão quote-api existente não pertence a esta instalação; ela não será interrompida.
 tok_none|Sin BOT_TOKEN: las citas normales funcionan; los emojis premium no.|Without a BOT_TOKEN: normal quotes work; premium emoji don't.|Sem BOT_TOKEN: as citações normais funcionam; os emojis premium não.
@@ -291,14 +303,8 @@ setup_sudo() {
 }
 
 install_node_debian() {
-  local setup
-  setup=$(mktemp) || return 1
-  if ! curl -fsSL https://deb.nodesource.com/setup_22.x -o "$setup"; then rm -f "$setup"; return 1; fi
-  if [ -n "$SUDO" ]; then $SUDO bash "$setup"; else bash "$setup"; fi
-  local rc=$?
-  rm -f "$setup"
-  [ "$rc" -eq 0 ] || return 1
-  $SUDO apt-get install -y nodejs
+  # No downloaded shell script runs as root. Use the host's authenticated APT sources.
+  $SUDO apt-get install -y nodejs npm
 }
 
 install_deps() {
@@ -343,26 +349,40 @@ install_deps() {
 }
 
 get_repo() {
-  if [ -L "$QUOTE_DIR" ]; then
-    fail "$(m repo_mismatch)"
-    return 1
-  fi
+  local f origin fetched
+  if ! [[ "$QUOTE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then fail "$(m repo_pin)"; return 1; fi
+  if [ -L "$QUOTE_DIR" ]; then fail "$(m repo_mismatch)"; return 1; fi
   if [ -d "$QUOTE_DIR/.git" ]; then
-    local f origin
     origin=$(git -C "$QUOTE_DIR" remote get-url origin) || return 1
-    if [ "$origin" != "$QUOTE_REPO" ]; then
-      fail "$(m repo_mismatch)"
-      return 1
+    if [ "$origin" != "$QUOTE_REPO" ]; then fail "$(m repo_mismatch)"; return 1; fi
+    # The previous installer changes only dependency manifests. Other local
+    # tracked modifications must not be discarded or executed under a pinned SHA.
+    if git -C "$QUOTE_DIR" rev-parse --verify HEAD >/dev/null 2>&1; then
+      for f in package.json package-lock.json; do
+        git -C "$QUOTE_DIR" restore --source=HEAD --staged --worktree -- "$f" || return 1
+      done
+      if ! git -C "$QUOTE_DIR" diff --quiet HEAD --; then fail "$(m repo_dirty)"; return 1; fi
     fi
-    for f in package.json package-lock.json; do # el instalador los modifica (allowScripts): se restauran para que el pull no choque
-      git -C "$QUOTE_DIR" checkout -- "$f" 2>/dev/null || true
-    done
-    run "$(m repo_pull)" git -C "$QUOTE_DIR" pull --ff-only origin HEAD
   elif [ -e "$QUOTE_DIR" ] && [ -n "$(ls -A "$QUOTE_DIR" 2>/dev/null)" ]; then
     fail "$(m repo_busy "$QUOTE_DIR")"
     return 1
   else
-    run "$(m repo_clone)" git clone --depth 1 -- "$QUOTE_REPO" "$QUOTE_DIR"
+    mkdir -p "$QUOTE_DIR" || return 1
+    git -C "$QUOTE_DIR" init -q && git -C "$QUOTE_DIR" remote add origin "$QUOTE_REPO" || return 1
+  fi
+  run "$(m repo_pull)" git --no-replace-objects -C "$QUOTE_DIR" fetch --no-tags --depth 1 origin "$QUOTE_COMMIT" || return 1
+  fetched=$(git --no-replace-objects -C "$QUOTE_DIR" rev-parse --verify FETCH_HEAD) || return 1
+  [ "$fetched" = "$QUOTE_COMMIT" ] || return 1
+  # Quote API's upstream is not signed by KitDev; the SHA is reviewed separately.
+  git --no-replace-objects -c core.hooksPath=/dev/null -C "$QUOTE_DIR" checkout --detach --no-overwrite-ignore "$QUOTE_COMMIT" || return 1
+  [ "$(git --no-replace-objects -C "$QUOTE_DIR" rev-parse HEAD)" = "$QUOTE_COMMIT" ]
+}
+
+audit_npm_lock() {
+  # Repair lock metadata only, without lifecycle scripts or forced major upgrades.
+  if ! npm audit --omit=dev --audit-level=moderate; then
+    npm audit fix --package-lock-only --ignore-scripts --omit=dev --audit-level=high || true
+    npm audit --omit=dev --audit-level=high || { fail "$(m npm_audit_fail)"; return 1; }
   fi
 }
 
@@ -374,11 +394,12 @@ npm_install() {
       export PKG_CONFIG_PATH="${PREFIX:-/data/data/com.termux/files/usr}/lib/pkgconfig"
       export npm_config_build_from_source=true
     fi
-    # npm 12 no ejecuta los scripts de instalación de las dependencias si no se aprueban; en versiones anteriores
-    # el campo allowScripts simplemente se ignora. canvas se compila ahí; sharp, si no hay binario para el sistema.
     npm pkg set allowScripts.canvas=true allowScripts.sharp=true --json || true
-    # shellcheck disable=SC2086
-    npm install --omit=dev $CANVAS_SPEC
+    if [ -n "$CANVAS_SPEC" ]; then
+      npm install --package-lock-only --ignore-scripts --omit=dev --save-exact "$CANVAS_SPEC" || exit 1
+    fi
+    audit_npm_lock || exit 1
+    npm ci --omit=dev
   )
 }
 
@@ -392,7 +413,8 @@ node_loads() {
 sharp_wasm() {
   (
     cd "$QUOTE_DIR" || exit 1
-    npm install --omit=dev --no-save sharp @img/sharp-wasm32 || npm install --omit=dev --no-save --force sharp @img/sharp-wasm32
+    npm install --package-lock-only --ignore-scripts --omit=dev --save-exact sharp@0.35.5 @img/sharp-wasm32@0.35.5 &&
+    audit_npm_lock && npm ci --omit=dev
   )
 }
 
@@ -404,7 +426,8 @@ sharp_build() {
       export PKG_CONFIG_PATH="${PREFIX:-/data/data/com.termux/files/usr}/lib/pkgconfig"
     fi
     export SHARP_FORCE_GLOBAL_LIBVIPS=1
-    npm install --omit=dev --no-save node-addon-api node-gyp && npm explore sharp -- npm run build
+    npm install --package-lock-only --ignore-scripts --omit=dev --save-exact node-addon-api@8.9.2 node-gyp@12.2.0 &&
+    audit_npm_lock && npm ci --omit=dev && npm explore sharp -- npm run build
   )
 }
 
@@ -595,6 +618,7 @@ main() {
   if [ -L "$QUOTE_DIR" ] || { [ -d "$QUOTE_DIR" ] && [ -d "$KITDEV_DIR" ] && [ "$QUOTE_DIR" -ef "$KITDEV_DIR" ]; }; then fail "$(m repo_mismatch)"; return 1; fi
   prepare_token || { fail "$(m env_unsafe)"; return 1; }
 
+  if ! [[ "$QUOTE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then fail "$(m repo_pin)"; return 1; fi
   step 2 $total "$(m s_deps)"
   install_deps || return 1
 
@@ -604,23 +628,16 @@ main() {
 
   step 4 $total "$(m s_npm)"
   info "$(m scripts_allow)"
-  CANVAS_SPEC="" # canvas 2 usa NAN y no compila con los V8 recientes; canvas 3 usa N-API y sirve para cualquier Node
-  if [ "$(node_major)" -ge 24 ]; then
-    CANVAS_SPEC="canvas@^3"
-    info "$(m canvas3_node "$(node -v)")"
-  fi
+  # canvas 3 removes the legacy canvas 2/node-pre-gyp tar dependency.
+  CANVAS_SPEC="canvas@3.2.5"
+  info "$(m canvas3_node "$(node -v)")"
   if ! run "$(m npm_run)" npm_install; then
     fail "$(m npm_fail)"
     [ "$OS" = termux ] && info "$(m npm_fail_termux)"
     return 1
   fi
-  if [ -z "$CANVAS_SPEC" ] && ! node_loads canvas; then
-    CANVAS_SPEC="canvas@^3"
-    info "$(m canvas3_try "$(node -v)")"
-    run "$(m npm_run)" npm_install || true
-  fi
   fix_sharp
-  if ! check_native; then
+  if ! (cd "$QUOTE_DIR" && npm audit --omit=dev --audit-level=high) || ! check_native; then
     fail "$(m npm_fail)"
     info "$(m lts_hint)"
     [ "$OS" = termux ] && info "$(m npm_fail_termux)"

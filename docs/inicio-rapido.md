@@ -6,7 +6,7 @@ Para tener KitDev funcionando en **3 pasos**. Necesitas unos 15 minutos. Si algo
 
 ## Paso 1: Prepara lo necesario
 
-**Python 3.10 o superior y Git.** Comprueba que los tienes:
+**Python 3.11 o superior y Git.** Comprueba que los tienes:
 
 ```bash
 python3 --version
@@ -25,7 +25,7 @@ git clone https://github.com/ronnypro1/KitDev.git
 cd KitDev
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+python tools/install_dependencies.py
 python3 gen_session.py
 ```
 

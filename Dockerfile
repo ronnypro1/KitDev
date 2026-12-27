@@ -15,7 +15,8 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY tools/install_dependencies.py tools/install_dependencies.py
+RUN python tools/install_dependencies.py
 
 COPY . .
 

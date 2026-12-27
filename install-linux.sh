@@ -88,7 +88,7 @@ pk_update_w|No pude actualizar la lista de paquetes; sigo con lo que hay.|I coul
 pk_core|Instalando Python, Git y lo necesario|Installing Python, Git and what is needed|Instalando Python, Git e o necessário
 pk_opt|Instalando compilador, ffmpeg, tmux y nano (opcionales)|Installing compiler, ffmpeg, tmux and nano (optional)|Instalando compilador, ffmpeg, tmux e nano (opcionais)
 pk_opt_w|Algún paquete opcional no está disponible. FFmpeg permite stickers de video; tmux y PM2 son alternativas para segundo plano.|An optional package is unavailable. FFmpeg enables video stickers; tmux and PM2 are alternatives for background execution.|Algum pacote opcional não está disponível. FFmpeg permite stickers de vídeo; tmux e PM2 são alternativas para segundo plano.
-py_old|KitDev necesita Python 3.10 o superior (tienes {1}).|KitDev needs Python 3.10 or newer (you have {1}).|O KitDev precisa do Python 3.10 ou superior (você tem {1}).
+py_old|KitDev necesita Python 3.11 o superior (tienes {1}).|KitDev needs Python 3.11 or newer (you have {1}).|O KitDev precisa do Python 3.11 ou superior (você tem {1}).
 cloning|Descargando KitDev (rama {1})|Downloading KitDev (branch {1})|Baixando o KitDev (ramo {1})
 venv_has|El entorno virtual ya existe|The virtual environment already exists|O ambiente virtual já existe
 venv_make|Creando el entorno virtual|Creating the virtual environment|Criando o ambiente virtual
@@ -244,7 +244,7 @@ sudo_ask|SUDO necesita autenticación. ¿Quieres introducir la contraseña de ad
 sudo_passwordless|Permisos SUDO disponibles sin pedir contraseña.|SUDO permissions available without a password prompt.|Permissões SUDO disponíveis sem pedir senha.
 sudo_fail|No tengo permisos de administrador (sudo).|I don't have administrator rights (sudo).|Não tenho permissões de administrador (sudo).
 sudo_manual|Instala a mano lo que falta y vuelve a ejecutar el instalador:|Install what is missing by hand and run the installer again:|Instale à mão o que falta e execute o instalador de novo:
-pm_unknown|No reconozco el gestor de paquetes de tu distribución. Instala a mano: Python 3.10 o superior (con venv), Git y, si quieres, tmux, nano y ffmpeg.|I don't recognize your distribution's package manager. Install by hand: Python 3.10 or newer (with venv), Git and, if you want, tmux, nano and ffmpeg.|Não reconheço o gerenciador de pacotes da sua distribuição. Instale à mão: Python 3.10 ou superior (com venv), Git e, se quiser, tmux, nano e ffmpeg.
+pm_unknown|No reconozco el gestor de paquetes de tu distribución. Instala a mano: Python 3.11 o superior (con venv), Git y, si quieres, tmux, nano y ffmpeg.|I don't recognize your distribution's package manager. Install by hand: Python 3.11 or newer (with venv), Git and, if you want, tmux, nano and ffmpeg.|Não reconheço o gerenciador de pacotes da sua distribuição. Instale à mão: Python 3.11 ou superior (com venv), Git e, se quiser, tmux, nano e ffmpeg.
 py_old_i|  Instala una versión más nueva (por ejemplo con pyenv, o el repositorio deadsnakes en Ubuntu) y vuelve a ejecutar el instalador.|  Install a newer version (for example with pyenv, or the deadsnakes repository on Ubuntu) and run the installer again.|  Instale uma versão mais nova (por exemplo com o pyenv, ou o repositório deadsnakes no Ubuntu) e execute o instalador de novo.
 pk_opt_ask|¿Instalar los paquetes opcionales que faltan: {1}?|Install the missing optional packages: {1}?|Instalar os pacotes opcionais que faltam: {1}?
 venv_fail|No pude crear el entorno virtual. En Debian y Ubuntu instala el paquete python3-venv; en Fedora, python3; en Arch, python.|I couldn't create the virtual environment. On Debian and Ubuntu install the python3-venv package; on Fedora, python3; on Arch, python.|Não consegui criar o ambiente virtual. No Debian e no Ubuntu instale o pacote python3-venv; no Fedora, python3; no Arch, python.
@@ -1043,12 +1043,12 @@ pm_optional_packages() {
   done
 }
 
-# Python 3.10 o superior: el más nuevo que haya
+# Python 3.11 o superior: el más nuevo que haya
 find_python() {
   local c
   PYBIN=""
-  for c in python3.13 python3.12 python3.11 python3.10 python3 python; do
-    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+  for c in python3.14 python3.13 python3.12 python3.11 python3 python; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
       PYBIN=$(command -v "$c")
       return 0
     fi
@@ -1173,6 +1173,10 @@ clone_repo() {
 
 make_venv() {
   if [ -x "$DIR/venv/bin/python" ]; then
+    if ! "$DIR/venv/bin/python" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+      fail "$(m py_old "$("$DIR/venv/bin/python" -V 2>&1)")"
+      return 1
+    fi
     ok "$(m venv_has)"
     return 0
   fi
@@ -1182,6 +1186,10 @@ make_venv() {
 
 install_python_deps() {
   local py="$DIR/venv/bin/python" required
+  if [ -f "$DIR/tools/install_dependencies.py" ]; then
+    run "$(m deps_run)" "$py" "$DIR/tools/install_dependencies.py" || return 1
+    return 0
+  fi
   if run "$(m deps_run)" "$py" -m pip install -r "$DIR/requirements.txt"; then
     return 0
   fi
@@ -1306,8 +1314,12 @@ configure_database() {
     info "$(m mongo_i2)"
     ask_valid "DATABASE_URL" valid_mongo_url "$(m mongo_err)" "" secret
     env_set DATABASE_URL "$REPLY"
-    run "$(m mongo_run)" "$DIR/venv/bin/python" -m pip install pymongo \
+    if [ -f "$DIR/tools/install_dependencies.py" ]; then
+      install_python_deps || return 1
+    else
+      run "$(m mongo_run)" "$DIR/venv/bin/python" -m pip install pymongo \
       || warn "$(m mongo_w "$DIR")"
+    fi
     offer_migration MongoDB
   elif [ "$CHOICE" = 3 ]; then
     info "$(m pg_i1)"
@@ -1316,8 +1328,12 @@ configure_database() {
     info "$(m pg_i4)"
     ask_valid "DATABASE_URL" valid_postgres_url "$(m pg_err)" "" secret
     env_set DATABASE_URL "$REPLY"
-    run "$(m pg_run)" "$DIR/venv/bin/python" -m pip install pg8000 \
+    if [ -f "$DIR/tools/install_dependencies.py" ]; then
+      install_python_deps || return 1
+    else
+      run "$(m pg_run)" "$DIR/venv/bin/python" -m pip install pg8000 \
       || warn "$(m pg_w "$DIR")"
+    fi
     offer_migration PostgreSQL
   elif [ -n "$current" ]; then
     env_set DATABASE_URL ""
@@ -1851,6 +1867,19 @@ status_cmd() {
   pm2_status
 }
 
+# Read only the minimum Python version from the already authenticated Git object.
+# Legacy releases have no marker. Never replace or delete an existing venv here.
+require_target_python() {
+  local target=$1 minimum py="$DIR/venv/bin/python"
+  if ! minimum=$(git --no-replace-objects -C "$DIR" show "$target:PYTHON_MIN_VERSION" 2>/dev/null); then
+    return 0
+  fi
+  if ! [[ "$minimum" =~ ^3\.[0-9]+$ ]] || ! "$py" -c 'import sys; sys.exit(sys.version_info[:2] < tuple(map(int, sys.argv[1].split("."))))' "$minimum"; then
+    warn "$(m py_old "$("$py" -V 2>&1)")"
+    return 1
+  fi
+}
+
 update_kitdev() {
   need_installed || return 1
   guard_stopped || return 1
@@ -1866,6 +1895,7 @@ update_kitdev() {
     return 1
   fi
   release_protect_paths "$new" || return 1
+  require_target_python "$new" || return 1
   if ! git --no-replace-objects -C "$DIR" merge-base --is-ancestor "$old" "$new"; then
     warn "$(m upd_conflict)"
     return 1
@@ -1923,6 +1953,7 @@ switch_branch() {
     fail "$(m release_blocked)"
     return 1
   fi
+  require_target_python "$signed_sha" || return 1
   # No permitir que la rama entrante tenga archivos versionados sobre datos/configuración.
   protected=$(git -C "$DIR" ls-tree -r --name-only HEAD -- .env data venv &&
               git -C "$DIR" ls-tree -r --name-only "$signed_sha" -- .env data venv) || return 1

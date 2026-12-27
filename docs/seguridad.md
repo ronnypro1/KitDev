@@ -59,3 +59,48 @@ Si encuentras un fallo de seguridad en KitDev:
 ## Permisos delegados y secretos
 
 Los permisos SUDO se comprueban también al confirmar acciones. El propietario conserva el control exclusivo de credenciales, copias, restauración, modo dev, migración, instalación de addons y ajustes de privacidad. El asistente separa los pasos pendientes por usuario. Los logs y reportes ocultan tokens, sesiones, claves configuradas y URI de base de datos. La carpeta de datos y los archivos SQLite, WAL, SHM y estado tienen permisos restrictivos. El modo básico limita la captura de contactos; los errores de los controladores no publican los datos de las filas. Los archivos de estado se escriben de forma atómica con permisos privados; las migraciones conservan el archivo .env con permisos 0600 en sistemas POSIX.
+
+## Dependencias y cadena de suministro
+
+KitDev utiliza Python 3.11+ (preferiblemente 3.12) y fija sus 17 distribuciones
+de ejecución, directas y transitivas, con SHA-256 de los artefactos publicados
+en PyPI en `requirements.txt`. El instalador `python tools/install_dependencies.py`
+verifica los hashes y ejecuta `pip check`. Si no se pueden compilar las
+aceleraciones opcionales, omite únicamente TgCrypto y uvloop, sin cambiar las
+versiones ni los hashes de las dependencias obligatorias. Docker usa el mismo
+instalador. No instales dependencias críticas sin sus restricciones.
+
+En Termux, si el módulo cryptography procede del intérprete base de su
+repositorio de paquetes autenticado y supera la prueba funcional, puede
+utilizarse cryptography >= 51.0.1 (y sus dependencias CFFI del sistema)
+en vez de compilar una distribución PyPI. Es una excepción explícita a la
+reproducibilidad por hashes PyPI; los hashes del gestor de paquetes y sus
+actualizaciones de seguridad siguen siendo responsabilidad de Termux.
+Los builds desde sdist también dependen del entorno de compilación de la
+plataforma; no se garantiza reproducibilidad bit a bit.
+
+GitHub Actions ejecuta `pip-audit` semanalmente y en cada cambio de rama,
+con herramientas de auditoría fijadas en `requirements-audit.txt`. Las
+actualizaciones de Dependabot se dirigen a dev y deben revisarse y probarse
+antes de firmar un lanzamiento. No se fusionan automáticamente.
+
+**Excepción documentada, revisión 2026-12-27:** [CVE-2026-137940 /
+GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+afecta operaciones de división/módulo de Pillow ImageMath. A esta fecha
+Pillow 13.0.0 es la última versión estable y no hay parche publicado.
+El código incluido en KitDev no usa ImageMath y la entrada de stickers
+se limita a formatos PNG, JPEG, WEBP y GIF; no admite TIFF o FlashPix.
+El control de CI exceptúa exclusivamente ese identificador conocido;
+cualquier otro aviso nuevo sigue siendo un fallo. Los addons externos
+pueden tener otros usos y no están cubiertos por esa mitigación. Revisa
+y retira la excepción al publicar una versión corregida.
+
+Para revisar todos los avisos, incluida la excepción:
+```sh
+python3.12 -m venv /tmp/kitdev-audit
+/tmp/kitdev-audit/bin/python -m pip install --require-hashes -r requirements-audit.txt
+/tmp/kitdev-audit/bin/python -m pip_audit --require-hashes --disable-pip -r requirements.txt
+```
+
+Una firma de KitDev no certifica los paquetes externos. El instalador de
+citas fija el SHA oficial de quote-api y comprueba npm audit antes de ejecutar dependencias; el análisis inicial del lock de esa revisión detectó cuatro avisos (uno alto). Se intenta reparar el lock sin scripts y se impide continuar ante avisos altos/críticos o si no se puede consultar npm. La prueba de resolución con canvas 3.2.5 eliminó los avisos de severidad alta/crítica; quedó un aviso bajo de Koa. No se ha ejecutado todavía una instalación de quote-api en Android real. El lock generado puede variar según plataforma y fecha; FFmpeg y los paquetes del sistema requieren su propia revisión.

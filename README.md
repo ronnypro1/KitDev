@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/kurigram-org/kurigram"><img src="https://img.shields.io/badge/Kurigram-2.2.26-0088cc" alt="Kurigram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="Licencia AGPL v3"></a>
   <img src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20Termux%20%7C%20Docker-lightgrey" alt="Plataformas">
@@ -62,14 +62,14 @@
 
 ## Inicio rápido
 
-Necesitas Python 3.10 o superior, Git y tu `API_ID` y `API_HASH` de [my.telegram.org](https://my.telegram.org).
+Necesitas Python 3.11 o superior, Git y tu `API_ID` y `API_HASH` de [my.telegram.org](https://my.telegram.org).
 
 ```bash
 git clone https://github.com/ronnypro1/KitDev.git
 cd KitDev
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+python tools/install_dependencies.py
 python3 gen_session.py
 cp .env.example .env
 nano .env
