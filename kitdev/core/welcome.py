@@ -40,6 +40,7 @@ from kitdev.core import (
 )
 from kitdev.core.assistant import bot_api, bot_send, get_assistant, set_avatar
 from kitdev.core.decorators import HELP
+from kitdev.core.duration import format_duration
 from kitdev.core.errors import explain_user, report, retry_flood, safe
 from kitdev.core.i18n import t
 from kitdev.core.logs import get_log_chat, send_log
@@ -385,10 +386,7 @@ def _reset_wait():
 
 
 def _uptime():
-    seconds = int(time.time() - _ctx["started"])
-    days, rest = divmod(seconds, 86400)
-    hours, rest = divmod(rest, 3600)
-    return f"{days}d {hours}h {rest // 60}m"
+    return format_duration(time.time() - _ctx["started"])
 
 
 def _rich(text, markup):

@@ -11,6 +11,7 @@ from pyrogram import __version__ as KURIGRAM_VERSION
 from kitdev import __version__
 from kitdev.core import settings, store, tz
 from kitdev.core.decorators import cmd
+from kitdev.core.duration import format_duration as fmt
 from kitdev.core.emoji import EMOJIS, e, is_premium
 from kitdev.core.i18n import t
 
@@ -18,12 +19,6 @@ START = time.time()
 EMOJI_TAG = re.compile(r"\{e:([A-Za-z0-9_]+)\}")
 CUSTOM_EMOJI = re.compile(r'<emoji id="\d+">(.*?)</emoji>', re.S)
 
-
-def fmt(seconds):
-    d, r = divmod(int(seconds), 86400)
-    h, r = divmod(r, 3600)
-    m, s = divmod(r, 60)
-    return f"{d}d {h}h {m}m {s}s"
 
 
 async def render(client, template):
