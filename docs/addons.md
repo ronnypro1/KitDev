@@ -4,6 +4,12 @@
 
 Un addon es un plugin extra que se instala sin tocar el código. Los addons oficiales viven en `kitdev/addons/` (el dev los sube al canal desde ahí; esa carpeta no se carga sola). Se guardan en `data/addons/` (no se suben a Git) y aparecen en `.help` → 🧩 Addons.
 
+## Desarrollar y distribuir tus propios addons
+
+No necesitas modificar el repositorio oficial. Puedes mantener tu addon en tu propio repositorio o fork y probarlo en una instalación independiente. Los addons externos no se convierten en oficiales por publicarlos ni por enviar un PR. El uso del canal y las claves de firma oficiales está reservado al mantenedor.
+
+Los usuarios pueden revisar e instalar el archivo con `.install` y la confirmación del propietario descrita abajo. Si propones integrar una mejora al núcleo, sigue [CONTRIBUTING.md](../CONTRIBUTING.md). Respeta la licencia aplicable al código utilizado y no presentes tus addons externos como oficiales. El código se ejecuta con los permisos de la cuenta; el análisis estático no lo aísla.
+
 ## Formas de instalarlos
 
 **1. Respondiendo a su archivo con `.install`**

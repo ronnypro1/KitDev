@@ -64,12 +64,31 @@ python3 --version
 3. Crea una aplicación (el nombre es libre).
 4. Copia el `api_id` y el `api_hash`.
 
-### 3. Clonar el repositorio
+### 3. Descargar y verificar la versión oficial
+
+Si estás en Linux o Termux, se recomienda el instalador oficial confiable. Para una instalación manual, descarga Git sin materializar el código:
 
 ```bash
-git clone https://github.com/ronnypro1/KitDev.git
+git clone --no-checkout https://github.com/ronnypro1/KitDev.git
 cd KitDev
+git rev-parse origin/main
 ```
+
+Copia el SHA completo mostrado. Obtén previamente, de forma independiente y confiable, el verificador `kitdev/core/release_signatures.py` con su clave pública oficial fijada (por ejemplo, de una copia de KitDev ya autenticada). **No ejecutes un verificador del candidato que estás intentando autenticar.** Si no dispones de una raíz de confianza, detente y consulta [Firmas de versiones](firmas-versiones.md#migración-y-límites).
+
+Reemplaza la ruta y `SHA_COMPLETO` por los valores reales; desde el clon sin checkout ejecuta el verificador confiable:
+
+```bash
+python3 /ruta/a/copia-confiable/kitdev/core/release_signatures.py main SHA_COMPLETO --repo . --fetch
+```
+
+En Windows usa `python` en lugar de `python3` y la ruta correspondiente. Solo después de ver `Verified:` para ese SHA, materializa **ese mismo commit** en la rama local `main` (solo para el clon nuevo sin checkout):
+
+```bash
+git switch -C main SHA_COMPLETO
+```
+
+No continúes ante un error de firma ni sustituyas una etiqueta, y no actualices esta instalación manual con un `git pull` sin verificación. Para desarrollo en un fork independiente, usa el [flujo de contribución](../CONTRIBUTING.md) y un entorno aislado.
 
 ### 4. Crear y activar el entorno virtual
 

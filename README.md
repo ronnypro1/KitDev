@@ -24,6 +24,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="Licencia AGPL v3"></a>
   <img src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20Termux%20%7C%20Docker-lightgrey" alt="Plataformas">
   <a href="https://t.me/kitDev_userbot"><img src="https://img.shields.io/badge/Telegram-canal-26A5E4?logo=telegram&logoColor=white" alt="Canal de Telegram"></a>
+  <a href="https://github.com/ronnypro1/KitDev/releases/latest"><img src="https://img.shields.io/github/v/release/ronnypro1/KitDev?label=Release" alt="Última release"></a>
+  <a href="https://github.com/ronnypro1/KitDev/actions/workflows/database-tests.yml"><img src="https://github.com/ronnypro1/KitDev/actions/workflows/database-tests.yml/badge.svg?branch=main" alt="Pruebas y dependencias"></a>
+  <a href="https://github.com/ronnypro1/KitDev/actions/workflows/secret-scan.yml"><img src="https://github.com/ronnypro1/KitDev/actions/workflows/secret-scan.yml/badge.svg?branch=main" alt="Escaneo de secretos"></a>
   <img src="https://img.shields.io/github/stars/ronnypro1/KitDev?logo=github" alt="Estrellas">
   <img src="https://img.shields.io/github/last-commit/ronnypro1/KitDev" alt="Último commit">
 </p>
@@ -38,6 +41,8 @@
 > [!WARNING]
 > Un userbot controla tu cuenta personal de Telegram. Telegram puede limitar o banear cuentas que hagan spam o abusen de la API. Úsalo bajo tu propia responsabilidad.
 
+**Versión estable publicada:** [KitDev v0.1.1 — Seguridad y mantenimiento](https://github.com/ronnypro1/KitDev/releases/tag/v0.1.1) · [Historial de versiones](CHANGELOG.md).
+
 ## Características
 
 - Bot asistente que se crea solo con BotFather, con menú `/start` y ajustes
@@ -48,7 +53,7 @@
 - Backup y restauración para mudarte de VPS o Termux sin perder datos, y copias automáticas al grupo de logs
 - SQLite por defecto, MongoDB (local o Atlas) o PostgreSQL (local, Supabase o Neon) con una sola variable, y una herramienta para migrar tus datos
 - Español e inglés, con menú `.help` con foto y botones
-- Sin Redis ni servicios externos: guarda tus datos en local
+- Sin Redis; SQLite local por defecto, con servicios y bases remotas opcionales
 - Funciona en Linux, Windows, Termux y Docker
 - Solo responde a tu cuenta, salvo a quien tú des [sudo o fullsudo](docs/sudo.md) con `.addsudo` y `.fullsudo`
 
@@ -66,30 +71,27 @@ Ejemplo ilustrativo del inicio en Termux, sin identificadores de una instalació
 
 ## Inicio rápido
 
-Necesitas Python 3.11 o superior, Git y tu `API_ID` y `API_HASH` de [my.telegram.org](https://my.telegram.org).
+Usa la rama **main** para una instalación estable. Necesitas Python 3.11 o superior, Git, OpenSSH y tu `API_ID` y `API_HASH` de [my.telegram.org](https://my.telegram.org).
+
+> [!IMPORTANT]
+> Utiliza los instaladores oficiales obtenidos desde un canal de confianza. Comprueban la firma Ed25519 del commit exacto antes de instalar o actualizar. La primera descarga del instalador y su clave pública debe ser confiable: consulta [firmas de versiones y sus límites](docs/firmas-versiones.md).
+
+### Linux
 
 ```bash
-git clone https://github.com/ronnypro1/KitDev.git
-cd KitDev
-python3 -m venv venv
-source venv/bin/activate
-python tools/install_dependencies.py
-python3 gen_session.py
-cp .env.example .env
-nano .env
-python3 -m kitdev
+curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && bash install-linux
 ```
 
-`gen_session.py` envía tu `SESSION_STRING` a tus **Mensajes guardados**. Cópiala al `.env`, junto con `API_ID` y `API_HASH`, y arranca.
-
-> [!CAUTION]
-> La `SESSION_STRING` da acceso total a tu cuenta. No la compartas, no la subas a GitHub y genérala solo en tu propio dispositivo, nunca en webs o bots de terceros.
-
-¿Usas Termux (Android)? Un solo comando lo instala todo con un menú guiado y genera tu sesión:
+### Termux (Android)
 
 ```bash
 wget -O install-termux https://darkangelbots.dev/kitdev/install-termux.sh && bash install-termux
 ```
+
+Los instaladores tienen un menú guiado para configurar tu cuenta, generar una sesión e instalar dependencias.
+
+> [!CAUTION]
+> La `SESSION_STRING` da acceso a tu cuenta. No la compartas, no la subas a GitHub y genérala solo en tu propio dispositivo. No uses webs ni bots de terceros para generar sesiones.
 
 En Termux también tienes el comando corto `kitdev` (menú), `kitdev update`,
 `kitdev start` (primer plano), `kitdev bg` (tmux), `kitdev stop`, `kitdev restart`,
@@ -98,11 +100,7 @@ Si actualizaste desde un instalador anterior, después de actualizar la versión
 firmada ejecuta `bash ~/KitDev/install-termux.sh launcher` una sola vez.
 Detén KitDev antes de actualizar. PM2 sigue siendo exclusivo de Linux en estos instaladores.
 
-¿Usas Linux? Igual: un solo comando, y después el comando corto `kitdev` para iniciarlo, dejarlo en segundo plano, detenerlo y actualizarlo:
-
-```bash
-curl -fsSLo install-linux https://darkangelbots.dev/kitdev/install-linux.sh && bash install-linux
-```
+En Linux también puedes usar el menú y el comando corto `kitdev` para iniciar, detener y actualizar la instalación.
 
 ### Cambiar entre la versión estable y la de desarrollo
 
@@ -111,15 +109,22 @@ En los instaladores actualizados, el menú muestra la rama actual. Detén KitDev
 - Termux: opción **9 — Cambiar rama (main / dev)**.
 - Linux: opción **10 — Cambiar rama (main / dev)** o `kitdev branch dev` / `kitdev branch main`.
 
-`main` es la versión estable; `dev` es para pruebas. El selector no descarta cambios locales, mantiene `.env` y `data/`, solicita acceso de lectura si el repositorio es privado e instala las dependencias de la rama elegida. Si las dependencias fallan, usa **Actualizar KitDev** antes de iniciarlo. No se reinicia el userbot automáticamente.
+`main` es la rama estable recomendada. `dev` es para desarrollo y testers: puede contener cambios aún no publicados como release. Ambas pertenecen al repositorio oficial y no se modifican directamente por usuarios externos. El selector no descarta cambios locales, mantiene `.env` y `data/`, solicita acceso de lectura si el repositorio es privado e instala las dependencias de la rama elegida. Si las dependencias fallan, usa **Actualizar KitDev** antes de iniciarlo. No se reinicia el userbot automáticamente.
 
-¿Usas Windows? Mira la [guía de instalación](https://darkangelbots.dev/kitdev/docs/instalacion.html) y cómo [dejarlo siempre encendido](https://darkangelbots.dev/kitdev/docs/segundo-plano.html). ¿Prefieres Docker? Sigue la [guía de Docker](https://darkangelbots.dev/kitdev/docs/docker.html). ¿Quieres probar Heroku? Mira la [guía de Heroku](https://darkangelbots.dev/kitdev/docs/heroku.html) (ojo: ya no es gratis y su disco se borra al reiniciar).
+**Windows, Docker, Heroku e instalación manual:** sigue las [guías de instalación](docs/instalacion.md), [Docker](docs/docker.md) y [Heroku](docs/heroku.md). Estos flujos no proporcionan por sí solos la misma barrera de arranque que los instaladores oficiales de Linux y Termux: verifica primero el commit con un verificador confiable, conforme a [Firmas de versiones](docs/firmas-versiones.md). Para mantenerlo activo, consulta [Segundo plano](docs/segundo-plano.md).
 
 ## Documentación
 
 Todo el detalle está en la [página de documentación](https://darkangelbots.dev/kitdev/kitdev) y en las [guías](https://darkangelbots.dev/kitdev/docs/index.html): configuración del `.env`, bot asistente, PM Permit, administración, sudo y fullsudo, addons, Docker, Heroku, backup, solución de problemas y más. Las guías en Markdown también están en [`docs/`](docs/).
 
-## Versiones oficiales firmadas
+## Seguridad y versiones oficiales firmadas
+
+- Releases y addons oficiales autenticados con claves Ed25519 independientes.
+- Dependencias de Python fijadas por versión y hash, con auditoría de dependencias y pruebas de integración.
+- Escaneo de secretos en el código y el historial Git, exclusiones de sesiones y datos locales.
+- Control de permisos del propietario y revisión previa del código de addons. Un addon no se ejecuta en un sandbox; utiliza solo fuentes confiables.
+
+Consulta [Seguridad](docs/seguridad.md), [Privacidad y datos](docs/privacidad.md) y la [política para reportar vulnerabilidades](SECURITY.md). Las firmas prueban el origen del código autorizado, no garantizan que esté libre de vulnerabilidades.
 
 Los instaladores actualizados de Linux y Termux y el botón de actualización verifican una etiqueta Git Ed25519 del commit exacto, utilizando una clave pública propia de KitDev distinta de la de addons. No se acepta una versión sin firma válida. El botón de actualización es exclusivo del propietario. Consulta [Firmas de versiones](docs/firmas-versiones.md) para el procedimiento, sus límites y la primera migración de confianza.
 
@@ -140,18 +145,28 @@ KitDev busca versiones firmadas en segundo plano aproximadamente cada diez minut
 
 Los comandos se escriben con tu cuenta en cualquier chat y el mensaje se edita con la respuesta. Lista completa: [comandos](https://darkangelbots.dev/kitdev/kitdev#comandos).
 
+## Plugins y addons
+
+- **Plugins del núcleo:** forman parte del código versionado de KitDev. Desarróllalos en tu propio clon o fork y propón su integración mediante un PR a `dev`.
+- **Addons independientes:** puedes crear los tuyos e instalarlos en tu propia instalación con `.install`, sin modificar las ramas oficiales. La instalación manual requiere revisión y confirmación del propietario.
+- **Addons oficiales:** se distribuyen desde [@addons_kitdevs](https://t.me/addons_kitdevs) y requieren una firma de la clave oficial de addons. Los addons de terceros no tienen esa garantía.
+
+Guías: [Crear plugins](docs/plugins.md) · [Addons](docs/addons.md). El código de terceros se ejecuta con los permisos de tu cuenta.
+
 ## Contribuir
 
-1. Haz un fork o crea una rama: `git checkout -b mi-cambio`
-2. Pon un comentario con la ruta del archivo en la primera línea de cada archivo nuevo (por ejemplo `# kitdev/plugins/hola.py`)
-3. Haz commit y push de tu rama
-4. Abre un Pull Request
+1. Crea un fork de KitDev y una rama de trabajo a partir de `dev` en **tu fork**.
+2. Realiza y prueba cambios en tu copia de desarrollo, sin credenciales ni datos reales.
+3. Abre un Pull Request de tu rama hacia `ronnypro1/KitDev:dev`. No envíes PR directamente a `main`.
+4. El mantenedor revisa el código y los checks. Solo los cambios aprobados se integran; un PR no es una publicación oficial.
 
-Cómo crear un plugin: [Plugins y estructura](docs/plugins.md).
+Los colaboradores autorizados pueden trabajar en ramas temporales del repositorio oficial mediante PR. `main` y `dev` quedan bajo el control del mantenedor. Solo este autoriza las versiones oficiales mediante la firma Ed25519; no necesitas ninguna clave privada oficial para contribuir.
+
+Consulta [CONTRIBUTING.md](CONTRIBUTING.md), el [código de conducta](CODE_OF_CONDUCT.md) y la [política de seguridad](SECURITY.md). Los forks y addons independientes no deben presentarse como publicaciones oficiales.
 
 ## Aviso legal
 
-KitDev y sus autores no se hacen responsables de lo que le ocurra a tu cuenta. Este userbot está pensado para automatizar tareas, no para hacer spam ni abusar de la API. No se ofrece soporte personal: si tienes un problema, abre un issue.
+KitDev y sus autores no se hacen responsables de lo que le ocurra a tu cuenta. Este userbot está pensado para automatizar tareas, no para hacer spam ni abusar de la API. No se ofrece soporte personal: consulta la documentación y abre un issue para fallos o propuestas. Para vulnerabilidades o información sensible, usa los canales privados de [SECURITY.md](SECURITY.md); nunca publiques sesiones, tokens ni datos personales en un issue.
 
 ## Créditos
 
@@ -169,9 +184,9 @@ Hecho por [ronnypro1](https://github.com/ronnypro1).
 
 Copyright (C) 2026 darkangeldev
 
-KitDev es software libre: puedes redistribuirlo y modificarlo bajo los términos de la
-[GNU Affero General Public License v3.0](LICENSE). Si distribuyes una versión modificada,
-o la ofreces como servicio en red, debes publicar su código fuente bajo la misma licencia.
+KitDev es software libre bajo la [GNU Affero General Public License v3.0](LICENSE). Puedes usarlo, estudiarlo, modificarlo y redistribuirlo, incluso comercialmente, cumpliendo sus condiciones. Si distribuyes una obra cubierta, debes cumplir las obligaciones de licencia y código fuente correspondiente; si modificas el programa y tu versión permite interacción remota por red, debes ofrecer su código fuente correspondiente a quienes interactúan con ella, conforme a la sección 13 de la licencia. Una modificación puramente privada no obliga por sí sola a publicar un repositorio.
+
+La licencia no concede permisos de escritura en el repositorio oficial ni acceso a sus claves de firma. Un fork es una versión independiente, no una release oficial. Las licencias de los componentes de terceros se respetan.
 
 ## Contacto
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Sin publicar — Documentación y contribuciones
+
+- Se aclaran las ramas oficiales, el flujo de contribuciones mediante forks y PR a `dev`, y las diferencias entre plugins y addons independientes.
+- Se incorporan guías de colaboración, código de conducta, propietarios de código y plantillas de issues y PR.
+- Se refuerzan las instrucciones de instalación y verificación desde una raíz de confianza. No se cambia la licencia ni se reemplazan etiquetas existentes.
+
 ## v0.1.1 — Seguridad y mantenimiento
 
 ### Seguridad y privacidad

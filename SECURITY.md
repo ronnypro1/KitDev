@@ -2,6 +2,8 @@
 
 ## Español
 
+Se prioriza la versión estable publicada y las versiones oficiales vigentes. Un fork o addon externo tiene su propio responsable de seguridad.
+
 **¿Encontraste una vulnerabilidad en KitDev?** Por favor, **no abras un issue público** con datos sensibles ni con una sesión real.
 
 - Escribe a [contacto@darkangelbots.dev](mailto:contacto@darkangelbots.dev) o a [@darkangeldev](https://t.me/darkangeldev) con una descripción, los pasos para reproducirlo y la versión que usas.
@@ -10,6 +12,8 @@
 Para proteger tu propia instalación (sesión, addons, servidor) y saber qué datos guarda KitDev, mira la guía de [Seguridad](docs/seguridad.md) y la de [Privacidad y datos](docs/privacidad.md).
 
 ## English
+
+Current official stable releases are prioritized. Independent forks and third-party addons have their own security maintainers.
 
 **Found a vulnerability in KitDev?** Please **do not open a public issue** with sensitive data or a real session.
 

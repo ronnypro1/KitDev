@@ -4,7 +4,11 @@
 
 ## Crear un plugin
 
-Crea un archivo en `kitdev/plugins/`, por ejemplo `kitdev/plugins/hola.py`:
+**Trabaja en tu propia instalación de desarrollo o en tu fork.** Los plugins del núcleo forman parte del árbol versionado y firmado. No edites la instalación estable de producción: tus cambios locales no forman parte de una versión oficial y pueden impedir una actualización limpia. Si solo deseas agregar funciones a tu propia instalación, usa un [addon independiente](#addons-con-install), que vive fuera del código versionado.
+
+Si deseas aportar al proyecto, crea una rama desde `dev` en tu fork, prueba tus cambios y abre un PR a la rama oficial `dev`. Sigue [CONTRIBUTING.md](../CONTRIBUTING.md). El mantenedor revisa y, si aprueba, integra y firma la versión oficial; no se requiere ninguna clave privada para desarrollar un plugin.
+
+En tu **copia de desarrollo** revisada, crea un archivo en `kitdev/plugins/`, por ejemplo `kitdev/plugins/hola.py`:
 
 ```python
 # kitdev/plugins/hola.py
@@ -17,7 +21,7 @@ async def hola(client, message):
     await message.edit_text("Hola!")
 ```
 
-Reinicia el userbot con `.restart`. El plugin se carga solo y el comando aparece en el menú de `.help`, con la descripción que le pusiste.
+Reinicia tu instancia de desarrollo con `.restart`. Usa un entorno y una cuenta de pruebas; no anules las verificaciones del instalador oficial para ejecutar código modificado. El plugin se carga solo y el comando aparece en el menú de `.help`, con la descripción que le pusiste.
 
 **Convención:** pon un comentario con la ruta del archivo en la primera línea de cada archivo nuevo, como en el ejemplo (`# kitdev/plugins/hola.py`).
 

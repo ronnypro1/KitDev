@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentación / Documentation
+    url: https://darkangelbots.dev/kitdev/kitdev
+    about: Guías de instalación, configuración y comandos / Installation, setup and commands.
+  - name: Política de seguridad / Security policy
+    url: https://github.com/ronnypro1/KitDev/security/policy
+    about: Reporta vulnerabilidades privadamente; no publiques secretos / Report vulnerabilities privately.
