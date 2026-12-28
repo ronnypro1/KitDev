@@ -470,7 +470,8 @@ run() {
     while kill -0 "$pid" 2>/dev/null; do
       printf '\r%s%s%s %s… %ss\033[K' "$C_CYAN" "${SPIN[i % 10]}" "$C_RESET" "$short_msg" "$((SECONDS - start))"
       i=$((i + 1))
-      sleep 0.1
+      # Package upgrades can temporarily replace sleep. Wait without animation.
+      sleep 0.1 2>/dev/null || break
     done
   fi
   wait "$pid"

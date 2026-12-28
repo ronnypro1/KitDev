@@ -25,7 +25,7 @@ class DependencyLock(unittest.TestCase):
     def test_kurigram_runtime_warning_matches_locked_version(self):
         lock = (ROOT / "requirements.txt").read_text()
         checks = (ROOT / "kitdev/core/checks.py").read_text()
-        pinned = re.search(r"^kurigram\[fast\]==([^\s]+)", lock, re.M)
+        pinned = re.search(r"^kurigram==([^\s]+)", lock, re.M)
         tested = re.search(r'^TESTED_KURIGRAM = "([^"]+)"$', checks, re.M)
         self.assertIsNotNone(pinned)
         self.assertIsNotNone(tested)
