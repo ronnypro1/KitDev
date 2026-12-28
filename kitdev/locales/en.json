@@ -290,6 +290,7 @@
   "upd.branch_main": "Stable",
   "upd.branch_dev": "Development",
   "upd.changes_btn": "View changes",
+  "upd.announcement_btn": "View official announcement",
   "upd.guide_btn": "Official guide",
   "upd.image_heading": "New update",
   "upd.image_verified": "Official signature verified",

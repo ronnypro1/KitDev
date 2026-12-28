@@ -448,14 +448,27 @@ def _rich_icon(emoji_id, alt, premium):
     return f'<tg-emoji emoji-id="{emoji_id}">{alt}</tg-emoji>' if premium else alt
 
 
-def _rich_buttons(target, premium=True):
+def _announcement_url(target, branch):
+    # The Worker resolves only confirmed public posts for signed stable releases.
+    if branch == "main" and release_signatures.SHA_PATTERN.fullmatch(target):
+        return "https://darkangelbots.dev/api/kitdev/announcement/" + target
+    return None
+
+
+def _rich_buttons(target, premium=True, *, branch=None):
     def icon(emoji_id, alt):
         return _rich_icon(emoji_id, alt, premium)
 
+    announcement = _announcement_url(target, branch)
+    announcement_row = (
+        f'<tg-button-row><tg-button type="url" style="danger" url="{announcement}">'
+        f'📢 {html.escape(t("upd.announcement_btn"))}</tg-button></tg-button-row>'
+    ) if announcement else ""
     return (
         '<tg-button-row><tg-button type="callback_data" style="success" '
         f'data="upd:rich:{target}">{icon(_KITDEV_ICON, "🐱")} {html.escape(t("upd.run_btn"))}'
         '</tg-button></tg-button-row>'
+        + announcement_row +
         f'<tg-button-row><tg-button type="url" style="primary" url="{_REPO_URL}/commit/{target}">'
         f'{icon(_GITHUB_ICON, "📱")} {html.escape(t("upd.changes_btn"))}</tg-button>'
         f'<tg-button type="url" style="primary" url="{_GUIDE_URL}">'
@@ -482,7 +495,7 @@ def _rich_caption(info, premium=True):
             + table)
     if info["requirements"]:
         text += f'<p>{html.escape(t("upd.warn_requirements"))}</p>'
-    return text + _rich_buttons(info["target"], premium)
+    return text + _rich_buttons(info["target"], premium, branch=info["branch"])
 
 
 def _rich_photo_id(message):
@@ -510,7 +523,7 @@ def _rich_emoji_count(message):
     return len(expected & found), len(expected)
 
 
-def _notice_markup(target, level=2):
+def _notice_markup(target, level=2, *, branch=None):
     # Optional custom emoji; keep enriched colors on the first fallback.
     update = {"text": "⬆️ " + t("upd.run_btn"), "callback_data": "upd:run:" + target}
     changes = {"text": ("" if level == 2 else "📱 ") + t("upd.changes_btn"),
@@ -520,17 +533,25 @@ def _notice_markup(target, level=2):
         update["style"], changes["style"], guide["style"] = "success", "primary", "primary"
     if level == 2:
         changes["icon_custom_emoji_id"] = _GITHUB_ICON
-    return {"inline_keyboard": [[update], [changes, guide]]}
+    rows = [[update]]
+    announcement = _announcement_url(target, branch)
+    if announcement:
+        button = {"text": "📢 " + t("upd.announcement_btn"), "url": announcement}
+        if level >= 1:
+            button["style"] = "danger"
+        rows.append([button])
+    rows.append([changes, guide])
+    return {"inline_keyboard": rows}
 
 
-def _run_keyboard(target):
+def _run_keyboard(target, *, branch=None):
     # MTProto retry and legacy callback paths: ordinary emoji with enriched styles.
-    rows = _notice_markup(target, level=1)["inline_keyboard"]
+    rows = _notice_markup(target, level=1, branch=branch)["inline_keyboard"]
     return InlineKeyboardMarkup([
         [InlineKeyboardButton(button["text"], callback_data=button.get("callback_data"),
                               url=button.get("url"),
-                              style=enums.ButtonStyle.SUCCESS if button["style"] == "success"
-                              else enums.ButtonStyle.PRIMARY) for button in row]
+                              style={"success": enums.ButtonStyle.SUCCESS, "danger": enums.ButtonStyle.DANGER,
+                                     "primary": enums.ButtonStyle.PRIMARY}[button["style"]]) for button in row]
         for row in rows
     ])
 
@@ -600,7 +621,7 @@ async def _notify_update(client, info):
                                                        _rich_caption(info, premium=mode == 0))
                 else:
                     result = await bot_send_photo(token, chat_id, "kitdev-update.png", png, caption,
-                                                  reply_markup=_notice_markup(target, level=4-mode))
+                                                  reply_markup=_notice_markup(target, level=4-mode, branch=branch))
                 message = result.get("result", {})
                 if result.get("ok") and message.get("message_id"):
                     if mode < 2:
@@ -663,7 +684,7 @@ async def _show(client, callback_query):
     photo = io.BytesIO(await _render_update(info))
     photo.name = "kitdev-update.png"
     await callback_query.message.reply_photo(photo, caption=_caption(info),
-                                             reply_markup=_run_keyboard(info["target"]))
+                                             reply_markup=_run_keyboard(info["target"], branch=info["branch"]))
 
 
 async def _edit_update(message, text, *, rich_target=None, **kwargs):
@@ -674,16 +695,18 @@ async def _edit_update(message, text, *, rich_target=None, **kwargs):
             if not token:
                 raise RuntimeError("Assistant unavailable")
             photo_id = None
+            branch = None
             notices = state.load().get("release_notices") or {}
-            for record in notices.values():
+            for record_branch, record in notices.items():
                 if (isinstance(record, dict) and record.get("target") == rich_target
                         and record.get("chat") == str(message.chat.id)
                         and record.get("rich_id") == message.id):
                     photo_id = record.get("photo_id")
+                    branch = record_branch
                     break
             body = (_RICH_PHOTO if photo_id else "") + text
             if kwargs.get("reply_markup"):
-                body += _rich_buttons(rich_target, premium=False)
+                body += _rich_buttons(rich_target, premium=False, branch=branch)
             try:
                 await bot_edit_rich_notice(token, message.chat.id, message.id, body, photo_id)
             except HTTPError as exc:

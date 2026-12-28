@@ -290,6 +290,7 @@
   "upd.branch_main": "Estable",
   "upd.branch_dev": "Desarrollo",
   "upd.changes_btn": "Ver cambios",
+  "upd.announcement_btn": "Ver anuncio oficial",
   "upd.guide_btn": "Guía oficial",
   "upd.image_heading": "Nueva actualización",
   "upd.image_verified": "Firma oficial verificada",

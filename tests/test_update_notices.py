@@ -51,7 +51,7 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         self.data = copy.deepcopy(data)
 
     def make_env(self):
-        return isolated("_notify_update", "_notice_markup", "_notice_record",
+        return isolated("_notify_update", "_notice_markup", "_notice_record", "_announcement_url",
                         _busy=False, _notice_lock=asyncio.Lock(), state=self.state,
                         bot_send_photo=self.send, bot_send_rich_photo=self.rich_send,
                         _rich_caption=lambda row, premium: "premium" if premium else "plain rich",
@@ -92,7 +92,9 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args[1:4], (-100123, "kitdev-update.png", b"png"))
         self.assertEqual(self.send.await_args.kwargs["reply_markup"]["inline_keyboard"][0][0],
                          {"text": "⬆️ upd.run_btn", "callback_data": "upd:run:" + SHA, "style": "success"})
-        links = self.send.await_args.kwargs["reply_markup"]["inline_keyboard"][1]
+        rows = self.send.await_args.kwargs["reply_markup"]["inline_keyboard"]
+        self.assertEqual(rows[1], [{"text": "📢 upd.announcement_btn", "url": "https://darkangelbots.dev/api/kitdev/announcement/" + SHA, "style": "danger"}])
+        links = rows[2]
         self.assertEqual(links[0]["url"], "https://github.com/ronnypro1/KitDev/commit/" + SHA)
         self.assertEqual(links[0]["style"], "primary")
         self.assertEqual(links[0]["icon_custom_emoji_id"], "5933540612694347912")
@@ -102,6 +104,14 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await self.make_env()["_notify_update"](None, info()))
         self.assertTrue(await self.make_env()["_notify_update"](None, info("b" * 40)))
         self.assertEqual(self.send.await_count, 2)
+
+    async def test_announcement_only_for_stable_and_exact_sha(self):
+        markup = self.env["_notice_markup"]
+        self.assertEqual(len(markup(SHA, branch="dev")["inline_keyboard"]), 2)
+        self.assertEqual(len(markup("a" * 7, branch="main")["inline_keyboard"]), 2)
+        fallback = markup(SHA, level=0, branch="main")["inline_keyboard"][1][0]
+        self.assertNotIn("style", fallback)
+        self.assertTrue(fallback["url"].endswith(SHA))
 
     async def test_missing_signature_or_missing_assistant_never_posts(self):
         row = info()
@@ -131,9 +141,9 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.env["_notify_update"](None, info()))
         self.add.assert_awaited_once()
         self.assertNotIn("style", self.send.await_args.kwargs["reply_markup"]["inline_keyboard"][0][0])
-        self.assertNotIn("icon_custom_emoji_id", self.send.await_args_list[2].kwargs["reply_markup"]["inline_keyboard"][1][0])
+        self.assertNotIn("icon_custom_emoji_id", self.send.await_args_list[2].kwargs["reply_markup"]["inline_keyboard"][2][0])
         self.assertEqual(self.send.await_args_list[2].kwargs["reply_markup"]["inline_keyboard"][0][0]["style"], "success")
-        self.assertEqual(len(self.send.await_args.kwargs["reply_markup"]["inline_keyboard"][1]), 2)
+        self.assertEqual(len(self.send.await_args.kwargs["reply_markup"]["inline_keyboard"][2]), 2)
 
     async def test_new_log_chat_receives_notice(self):
         self.assertTrue(await self.env["_notify_update"](None, info()))
@@ -184,7 +194,7 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_real_rich_html_includes_media_table_and_native_buttons(self):
         strings = json.loads((ROOT / "kitdev/locales/es.json").read_text())
-        env = isolated("_rich_caption", "_rich_buttons", "_rich_icon", "_rich_photo_id", "_rich_emoji_count",
+        env = isolated("_rich_caption", "_rich_buttons", "_rich_icon", "_rich_photo_id", "_rich_emoji_count", "_announcement_url",
                        _summary_lines=lambda row: ["Mejoras"], t=lambda key: strings[key],
                        _RICH_PHOTO='<img src="tg://photo?id=carbon"/>',
                        _KITDEV_ICON="5285197050047135180", _SHIELD_ICON="5197288647275071607",
@@ -195,7 +205,11 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body.count("<tr>"), 4)
         self.assertIn('<blockquote expandable>', body)
         self.assertIn('tg://photo?id=carbon', body)
-        self.assertEqual(body.count("<tg-button-row>"), 2)
+        self.assertEqual(body.count("<tg-button-row>"), 3)
+        self.assertIn('style="danger" url="https://darkangelbots.dev/api/kitdev/announcement/' + SHA, body)
+        dev = env["_rich_caption"]({**info(), "branch": "dev"})
+        self.assertEqual(dev.count("<tg-button-row>"), 2)
+        self.assertNotIn("/api/kitdev/announcement/", dev)
         self.assertIn('data="upd:rich:' + SHA + '"', body)
         self.assertIn('emoji-id="5310035610424057860"', body)
         self.assertIn('emoji-id="5933540612694347912"', body)
@@ -316,7 +330,7 @@ class RichEditTests(unittest.IsolatedAsyncioTestCase):
                        _ctx={"userbot":"owner"}, state=SimpleNamespace(load=lambda:{
                            "release_notices":{"main":{"target":SHA,"chat":"-100123","rich_id":42,"photo_id":"photo-id"}}
                        }), _RICH_PHOTO='<img src="tg://photo?id=carbon"/>',
-                       _rich_buttons=lambda target,premium: "retry " + target,
+                       _rich_buttons=lambda target,premium,**kwargs: "retry " + target,
                        bot_edit_rich_notice=edit, log=Mock())
         await env["_edit_update"](message,"working",rich_target=SHA,reply_markup=None)
         edit.assert_awaited_once_with("token",-100123,42,'<img src="tg://photo?id=carbon"/>working',"photo-id")
