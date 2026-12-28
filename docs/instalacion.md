@@ -194,7 +194,7 @@ python3 -m kitdev
 
 (En Windows: `python -m kitdev`.)
 
-La consola muestra el logo de KitDev, una barra de progreso al cargar los plugins y `KitDev v0.1.0 iniciado como Nombre (@usuario, id ...)`. Para detenerlo usa `Ctrl+C`.
+La consola muestra el logo de KitDev, una barra de progreso al cargar los plugins y `KitDev v0.1.1 iniciado como Nombre (@usuario, id ...)`. Para detenerlo usa `Ctrl+C`.
 
 **En la primera ejecución** KitDev prepara todo solo, y tarda unos segundos más:
 

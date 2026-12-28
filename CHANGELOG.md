@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.1.1 — Seguridad y mantenimiento
+
+### Seguridad y privacidad
+
+- Escaneo automatizado de secretos en el historial Git alcanzable y los archivos versionados mediante Gitleaks, con imagen fijada por digest y reglas específicas para credenciales de Telegram.
+- Exclusiones reforzadas de sesiones, configuraciones privadas y datos locales en Git y Docker.
+- Retirada de capturas de instalación antiguas de los archivos actuales y sustitución por ejemplos de documentación sin datos de cuentas. El historial y las firmas anteriores se conservan.
+- Guías de seguridad y pruebas de regresión de la fase 4 actualizadas.
+
+### Dependencias y compatibilidad
+
+- Kurigram 2.2.28, con dependencias fijadas por hashes.
+- GitHub Actions actualizado a Checkout 7.0.1 y Setup Python 7.1.0, fijados a commits.
+- Pruebas automatizadas en Python 3.11, 3.12 y 3.14; instalación y arranque de la fase 4 probados en Termux ARM64 con Python 3.14.11 y SQLite 3.55.0.
+- Verificación de firma Ed25519 de la versión y de los cuatro addons oficiales; comprobación del asistente, menús, tablas y Quote API local sin respaldo público.
+
+### Publicación
+
+- La etiqueta semántica `v0.1.1` no sustituye las etiquetas firmadas de cada rama y commit.
+- Se conserva `v0.1.0` sin cambios. La publicación de una Release privada no cambia la visibilidad del repositorio.
+- El escaneo de secretos y las pruebas reducen riesgos, pero no sustituyen las actualizaciones continuas ni las recomendaciones de [seguridad](docs/seguridad.md).
+
 ## v0.1.0 — Primera versión estable
 
 Preparada para la primera publicación oficial en GitHub Releases, tras las pruebas y la firma del mantenedor.
