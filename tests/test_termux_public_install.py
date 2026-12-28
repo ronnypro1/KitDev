@@ -1,6 +1,7 @@
 """Regressions from the public Termux installation (no Telegram/PyPI needed)."""
 import asyncio
 import os
+import importlib.util
 from pathlib import Path
 import signal
 import subprocess
@@ -146,6 +147,33 @@ print("EXIT", flush=True)
                                         capture_output=True, text=True, timeout=5)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.splitlines(), ["START", "STOP", "EXIT"])
+
+
+class KurigramRunnerTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("pyrogram"), "Kurigram is not installed")
+    def test_actual_kurigram_loop_runner_calls_custom_lifecycle(self):
+        # Use the real pinned Kurigram loop runner, without a Telegram connection.
+        # Kurigram 2.2.28 Client.run() only accepts keyword options, not a coroutine.
+        code = """
+import asyncio
+import os
+import signal
+from kitdev.core.lifecycle import run
+class Client:
+    def run(self):
+        raise AssertionError("Client.run must not be used for a custom coroutine")
+    async def start(self):
+        print("START", flush=True)
+        asyncio.get_running_loop().call_soon(os.kill, os.getpid(), signal.SIGINT)
+    async def stop(self):
+        print("STOP", flush=True)
+run(Client())
+print("EXIT", flush=True)
+"""
+        result = subprocess.run([sys.executable, "-c", code], cwd=ROOT,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-3:], ["START", "STOP", "EXIT"])
 
 
 class SpinnerTests(unittest.TestCase):

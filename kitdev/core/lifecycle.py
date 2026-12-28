@@ -33,3 +33,10 @@ async def run_client(client):
             # An unrepresentable native handler must never reach signal().
             if handler is not None:
                 signal.signal(number, handler)
+
+
+def run(client):
+    """Use the same event-loop runner as Kurigram 2.2.28's no-argument Client.run."""
+    from pyrogram.utils import loops
+
+    return loops.run(run_client(client))

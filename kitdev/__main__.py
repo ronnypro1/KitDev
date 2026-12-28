@@ -76,9 +76,9 @@ def _main():
 
         load_plugins()
         log.info("Conectando con Telegram...")
-        from kitdev.core.lifecycle import run_client
+        from kitdev.core.lifecycle import run
 
-        app.run(run_client(app))
+        run(app)
     except RPCError as e:
         explain_rpc_error(e)
         raise SystemExit(1)
