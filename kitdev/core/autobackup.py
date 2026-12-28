@@ -4,7 +4,7 @@
 
 - Cada CHECK_EVERY segundos se mira si los datos cambiaron (por tamaño y fecha de los archivos, sin leerlos).
   Si cambiaron y pasó el tiempo mínimo elegido en el panel, se envía una copia al grupo de logs.
-  Otra copia se envía al cerrarse, aunque no haya pasado ese tiempo. Se conservan las últimas KEEP.
+  Otra copia se envía al cerrarse, aunque no haya pasado ese tiempo. Se conservan las últimas KEEP de la misma clave; las copias antiguas no etiquetadas se mantienen.
 - Al arrancar, si no hay datos (por ejemplo en Heroku, donde el disco se borra al reiniciar) y LOG_CHAT_ID
   está fijado, se busca la última copia automática en ese grupo y se restaura antes de cargar nada.
 
@@ -33,7 +33,8 @@ from kitdev.core.logs import get_log_chat
 
 log = logging.getLogger("kitdev")
 
-MARKER = "#kitdev_backup"
+MARKER = "#kitdev_backup"  # legacy: read only, never prune
+SCOPED_MARKER = "#kitdev2_backup"
 CHECK_EVERY = 300  # cada cuánto se mira si cambiaron los datos (segundos)
 START_DELAY = 120  # espera tras arrancar, para no competir con el arranque
 KEEP = 5  # copias automáticas que se conservan en el grupo
@@ -101,21 +102,23 @@ def _write_info(info):
         tmp.unlink(missing_ok=True)
 
 
-def _mine(message):
+def _mine(message, marker=MARKER):
     """¿Es una copia automática enviada por tu cuenta?"""
     sender = message.from_user
-    return bool(message.document and sender and sender.is_self and MARKER in (message.caption or ""))
+    return bool(message.document and sender and sender.is_self and marker in (message.caption or "").split())
 
 
 async def _prune(client, chat_id):
     """Borra las copias automáticas más viejas y deja las últimas KEEP."""
     try:
+        scope = crypto.scope_tag()
         found = [
             m
             async for m in client.search_messages(
-                chat_id, query=MARKER, filter=enums.MessagesFilter.DOCUMENT, limit=KEEP * 4
+                chat_id, query=scope, filter=enums.MessagesFilter.DOCUMENT, limit=KEEP * 4
             )
-            if _mine(m)
+            if _mine(m, SCOPED_MARKER) and _mine(m, scope)
+            and (m.document.file_name or "").lower().endswith(".kitbak")
         ]
         old = sorted(found, key=lambda m: m.id, reverse=True)[KEEP:]
         if old:
@@ -148,7 +151,7 @@ async def send(client, *, force=False, shutdown=False):
             path, files, size = await backup.create_async()
             if not files:
                 return "empty"
-            caption = t("ab.caption", marker=MARKER, version=__version__, files=files, size=size_text(size))
+            caption = t("ab.caption", marker=f"{SCOPED_MARKER} {crypto.scope_tag()}", version=__version__, files=files, size=size_text(size))
             await client.send_document(chat_id, str(path), caption=caption)
         except asyncio.CancelledError:
             raise
@@ -224,43 +227,69 @@ async def _fetch(target):
         except Exception:
             async for _ in client.get_dialogs(limit=100):  # la sesión no guarda caché de chats
                 pass
-        results = client.search_messages(LOG_CHAT_ID, query=MARKER, filter=enums.MessagesFilter.DOCUMENT, limit=20)
-        encrypted_seen = False
+        security = crypto.status()
+        scope = crypto.scope_tag() if security == "ready" else None
         failed = False
-        async with aclosing(results) as found:
-            async for message in found:
-                if not _mine(message):
-                    continue
-                named_encrypted = (message.document.file_name or "").lower().endswith(".kitbak")
-                if not named_encrypted:
-                    # Legacy archives require explicit manual confirmation, even if they
-                    # are the only available backup. Do not start with an empty database.
-                    failed = True
-                    continue
-                encrypted_seen = True
-                if named_encrypted and crypto.status() != "ready":
-                    raise backup.BackupError(crypto.status())
-                if (message.document.file_size or 0) > backup.MAX_DOWNLOAD:
-                    failed = True
-                    continue
-                target.unlink(missing_ok=True)
-                path = await client.download_media(message, file_name=str(target))
-                if not path or Path(path).absolute() != target.absolute():
-                    failed = True
-                    continue
-                try:
-                    actual_encrypted = crypto.encrypted(path)
-                    encrypted_seen |= actual_encrypted
-                    if not actual_encrypted:
-                        raise backup.BackupError("format")
-                    backup.inspect(path)
-                except (backup.BackupError, crypto.CryptoError, OSError):
-                    failed = True
+        encrypted_seen = False
+        foreign = False
+        # Search our key's series directly, then legacy history. Never downgrade
+        # from a damaged scoped backup to old legacy data. A separate global
+        # search detects other scoped backups so a wrong key fails closed.
+        queries = ([scope] if scope else []) + [SCOPED_MARKER, MARKER]
+        visited = set()
+        for query in queries:
+            results = client.search_messages(LOG_CHAT_ID, query=query,
+                                            filter=enums.MessagesFilter.DOCUMENT, limit=20)
+            scoped_failure = False
+            async with aclosing(results) as found:
+                async for message in found:
+                    if not _mine(message, query):
+                        continue
+                    is_scoped = _mine(message, SCOPED_MARKER)
+                    if is_scoped:
+                        if security != "ready":
+                            raise backup.BackupError(security)
+                        if not _mine(message, scope):
+                            foreign = True
+                            continue
+                    elif query != MARKER:
+                        continue
+                    identity = getattr(message, "id", id(message))
+                    if identity in visited:
+                        continue
+                    visited.add(identity)
+                    named_encrypted = (message.document.file_name or "").lower().endswith(".kitbak")
+                    if not named_encrypted:
+                        failed = True
+                        scoped_failure |= is_scoped
+                        continue
+                    encrypted_seen = True
+                    if security != "ready":
+                        raise backup.BackupError(security)
+                    if (message.document.file_size or 0) > backup.MAX_DOWNLOAD:
+                        failed = True
+                        scoped_failure |= is_scoped
+                        continue
                     target.unlink(missing_ok=True)
-                    continue
-                return Path(path), message
-        if failed:
-            raise backup.BackupError("auth" if encrypted_seen else "bad_data")
+                    path = await client.download_media(message, file_name=str(target))
+                    if not path or Path(path).absolute() != target.absolute():
+                        failed = True
+                        scoped_failure |= is_scoped
+                        continue
+                    try:
+                        if not crypto.encrypted(path):
+                            raise backup.BackupError("format")
+                        backup.inspect(path)
+                    except (backup.BackupError, crypto.CryptoError, OSError):
+                        failed = True
+                        scoped_failure |= is_scoped
+                        target.unlink(missing_ok=True)
+                        continue
+                    return Path(path), message
+            if scoped_failure:
+                raise backup.BackupError("auth")
+        if failed or foreign:
+            raise backup.BackupError("auth" if encrypted_seen or foreign else "bad_data")
     finally:
         await client.stop()
     return None
@@ -268,6 +297,8 @@ async def _fetch(target):
 
 def restore_if_empty():
     """Si no hay datos y LOG_CHAT_ID está fijado, restaura la última copia automática. Devuelve True si lo hizo."""
+    if not AUTO_RESTORE and LOG_CHAT_ID and _fresh() and not remote():
+        log.info("Restauración automática desactivada por configuración; no se importan copias anteriores.")
     if remote() or not (AUTO_RESTORE and LOG_CHAT_ID and _fresh()):
         return False
     log.info("No hay datos: buscando la última copia automática en el grupo de logs...")

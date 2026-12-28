@@ -3,6 +3,8 @@ import base64
 import binascii
 from contextlib import contextmanager
 import getpass
+import hashlib
+import sys
 import os
 from pathlib import Path
 import re
@@ -71,6 +73,11 @@ def key():
     # config loads .env once, including external environment secrets on hosted services.
     from kitdev import config  # noqa: F401
     return decode_key(os.environ.get(KEY_NAME, "").strip())
+
+
+def scope_tag():
+    """Public, domain-separated identifier for a high-entropy backup key, not the key itself."""
+    return "#kitdev2_" + hashlib.sha256(b"KitDev backup scope v1\x00" + key()).hexdigest()[:32]
 
 
 def status():
@@ -191,18 +198,22 @@ def save_key(path, value):
     if existing:
         decode_key(existing)
         return False
-    text = path.read_text(encoding="utf-8")
-    # Preserve unrelated configuration verbatim; remove empty/commented key lines
-    # and reject unexpected duplicates instead of silently picking one.
-    lines = text.splitlines(keepends=True)
-    matching = [line for line in lines if re.match(r"^\s*(?:export\s+)?"+KEY_NAME+r"\s*=", line)]
-    if len(matching) > 1:
-        raise CryptoError("env_unsafe")
-    keep = [line for line in lines if not re.match(r"^\s*(?:#\s*)?(?:export\s+)?"+KEY_NAME+r"\s*=", line)]
-    content = "".join(keep)
-    if content and not content.endswith("\n"):
-        content += "\n"
-    content += KEY_NAME + "=" + value + "\n"
+    return _write_env(path, info, {KEY_NAME: value})
+
+
+def _write_env(path, info, values):
+    """Rewrite only named entries and refuse duplicates; atomic private replacement."""
+    content = path.read_text(encoding="utf-8")
+    for name, value in values.items():
+        lines = content.splitlines(keepends=True)
+        pattern = r"^\s*(?:export\s+)?" + name + r"\s*="
+        if sum(bool(re.match(pattern, line)) for line in lines) > 1:
+            raise CryptoError("env_unsafe")
+        content = "".join(line for line in lines if not re.match(
+            r"^\s*(?:#\s*)?(?:export\s+)?" + name + r"\s*=", line))
+        if content and not content.endswith("\n"):
+            content += "\n"
+        content += name + "=" + value + "\n"
     tmp = private_temp(prefix=".kitdev-env-", directory=path.parent)
     try:
         with tmp.open("w", encoding="utf-8") as f:
@@ -255,5 +266,86 @@ def setup():
         return 1
 
 
+def _local_data_present(root):
+    data = root / "data"
+    return (data.is_symlink() or (data.exists() and not data.is_dir())
+            or any(p.is_file() or p.is_symlink() for p in data.rglob("*"))
+            or any(root.glob("restore-pending*")) or any(root.glob("data.old-*")))
+
+
+def set_mode(path, mode, supplied=None):
+    """Explicit fresh/restore choice. Never replace a key over an existing database."""
+    from dotenv import dotenv_values
+    path = Path(path)
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+        raise CryptoError("env_unsafe")
+    config = dotenv_values(path)
+    existing = config.get(KEY_NAME) or os.environ.get(KEY_NAME)
+    populated = (_local_data_present(path.parent) or
+                 bool(config.get("DATABASE_URL") or config.get("MONGO_URI")
+                      or os.environ.get("DATABASE_URL") or os.environ.get("MONGO_URI")))
+    if mode not in {"new", "restore"}:
+        raise CryptoError("mode_invalid")
+    if mode == "new" and populated:
+        raise CryptoError("data_exists")
+    value = new_key() if mode == "new" else (supplied or existing)
+    decode_key(value)
+    if populated and (not existing or decode_key(existing) != decode_key(value)):
+        raise CryptoError("data_exists")
+    # Retain a replaced key locally, not in data/ or a Telegram backup.
+    if existing and existing.rstrip("=") != value.rstrip("="):
+        decode_key(existing)
+        old = private_temp(prefix=".env.backup-key-", directory=path.parent)
+        with old.open("w", encoding="utf-8") as f:
+            f.write(KEY_NAME + "=" + existing + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+    _write_env(path, info, {KEY_NAME: value, "AUTO_RESTORE": "false" if mode == "new" else "true"})
+
+
+def setup_mode(*, installing=False):
+    from dotenv import dotenv_values
+    path = Path(".env")
+    lang = os.environ.get("KITDEV_LANG", "es")
+    messages = {
+        "es": ("Configuración de datos", "Restaurar instalación anterior", "Crear instalación nueva (sin restaurar)", "Cancelar",
+               "Elige 1, 2 o 3: ", "Confirma comenzar de cero sin borrar copias anteriores [s/N]: ",
+               "Clave original (Enter = conservar la configurada): ", "Configuración guardada en .env. Conserva tu clave fuera de Telegram.",
+               "No se cambió la configuración: datos existentes, clave inválida o archivo no seguro."),
+        "en": ("Data setup", "Restore previous installation", "Create new installation (no restore)", "Cancel",
+               "Choose 1, 2 or 3: ", "Confirm starting fresh without deleting previous backups [y/N]: ",
+               "Original key (Enter = keep configured key): ", "Configuration saved in .env. Keep your key outside Telegram.",
+               "Configuration unchanged: existing data, invalid key or unsafe file."),
+        "pt": ("Configuração de dados", "Restaurar instalação anterior", "Criar instalação nova (sem restaurar)", "Cancelar",
+               "Escolha 1, 2 ou 3: ", "Confirma começar do zero sem apagar backups anteriores [s/N]: ",
+               "Chave original (Enter = manter a configurada): ", "Configuração salva no .env. Guarde a chave fora do Telegram.",
+               "Configuração inalterada: dados existentes, chave inválida ou arquivo inseguro."),
+    }
+    msg = messages.get(lang, messages["en"])
+    try:
+        if not sys.stdin.isatty() or path.is_symlink() or not path.is_file():
+            raise CryptoError("env_unsafe")
+        config = dotenv_values(path)
+        if installing and (_local_data_present(path.parent) or config.get("DATABASE_URL") or config.get("MONGO_URI")):
+            return setup()
+        print(f"\n{msg[0]}\n  1) {msg[1]}\n  2) {msg[2]}\n  3) {msg[3]}")
+        choice = input(msg[4]).strip()
+        if choice == "1":
+            set_mode(path, "restore", getpass.getpass(msg[6]).strip())
+        elif choice == "2":
+            if input(msg[5]).strip().lower() not in {"s", "si", "sí", "sim", "y", "yes"}:
+                return 1
+            set_mode(path, "new")
+        else:
+            return 1
+        print(msg[7])
+        return 0
+    except (CryptoError, OSError, EOFError, KeyboardInterrupt):
+        print(msg[8])
+        return 1
+
+
 if __name__ == "__main__":
-    raise SystemExit(setup())
+    raise SystemExit(setup_mode(installing="--install-mode" in sys.argv)
+                     if "--mode" in sys.argv or "--install-mode" in sys.argv else setup())

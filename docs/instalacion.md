@@ -188,7 +188,7 @@ DEV_KEY=
 | `SUDO_PREFIX` | No | Prefijo que usan las personas con [sudo](sudo.md) (por defecto `!`) |
 | `DATABASE_URL` | No | Base de datos: vacía usa SQLite; `mongodb://...` o `mongodb+srv://...` usa MongoDB, local o Atlas; `postgresql://...` usa PostgreSQL, local, Supabase o Neon (mira [Base de datos](base-de-datos.md)) |
 | `DATABASE_NAME` | No | Nombre de la base en MongoDB (por defecto, el de la URI o `kitdev`); en PostgreSQL va en la URI |
-| `AUTO_RESTORE` | No | Con el disco vacío y `LOG_CHAT_ID` fijo, restaura la última [copia automática](backup.md#copias-automáticas) del grupo de logs (por defecto `true`; `false` la desactiva) |
+| `AUTO_RESTORE` | No | Con el disco vacío y `LOG_CHAT_ID` fijo, restaura la última [copia automática](backup.md#copias-automáticas) del grupo de logs (por defecto `true`; la opción Instalación nueva configura `false`) |
 | `LOG_CHAT_ID` | No | ID de un grupo propio para los logs. Si lo dejas vacío, KitDev crea uno automáticamente |
 | `BOT_TOKEN` | No | Token de un bot propio. Si lo dejas vacío, KitDev crea el [bot asistente](asistente.md) solo |
 | `DEV_MODE` | No | `true` activa el [modo dev](modo-dev.md). Por defecto está apagado |
@@ -314,6 +314,7 @@ Cuando termina, `kitdev` (o `bash ~/KitDev/install-termux.sh`) vuelve a abrir el
 | `kitdev update` | Actualizar después de detener KitDev |
 | `kitdev branch main` / `kitdev branch dev` | Cambiar rama con KitDev detenido |
 | `kitdev backup-key` | Configurar la clave de backup |
+| `kitdev backup-mode` | Elegir restauración o instalación nueva (KitDev detenido) |
 
 La secuencia en segundo plano es `kitdev stop`, `kitdev update`, `kitdev bg`.
 Si falla la actualización, no inicies hasta resolver el error. PM2 no forma parte de este instalador Android.

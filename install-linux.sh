@@ -232,6 +232,7 @@ branch_switch|Cambiando a {1}|Switching to {1}|Trocando para {1}
 branch_partial|Se cambió el checkout a {1}, pero no terminó la actualización. Revisa el error antes de iniciar KitDev.|Checkout switched to {1}, but the update did not finish. Review the error before starting KitDev.|O checkout foi trocado para {1}, mas a atualização não terminou. Confira o erro antes de iniciar o KitDev.
 branch_deps_failed|El código está en {1}, pero faltan dependencias. Reintenta Actualizar KitDev antes de iniciarlo.|The code is on {1}, but dependencies are missing. Retry Update KitDev before starting.|O código está em {1}, mas faltam dependências. Tente Atualizar KitDev antes de iniciar.
 branch_done|Rama {1} lista. Inicia KitDev para aplicar los cambios.|Branch {1} ready. Start KitDev to apply the changes.|Ramo {1} pronto. Inicie o KitDev para aplicar as mudanças.
+data_mode|Configuración de datos y restauración|Data and restore setup|Configuração de dados e restauração
 mm_0|Salir|Exit|Sair
 bye|Hasta pronto.|See you soon.|Até logo.
 not_linux|Este instalador es para Linux (también funciona en WSL).|This installer is for Linux (it also works on WSL).|Este instalador é para Linux (também funciona no WSL).
@@ -273,6 +274,7 @@ help_attach|  attach         ve lo que hace en segundo plano (salir: Ctrl+B y lu
 help_stop|  stop           lo detiene|  stop           stops it|  stop           para
 help_status|  status         dice si está instalado y corriendo|  status         tells whether it is installed and running|  status         diz se está instalado e rodando
 help_backup_key|  backup-key     configura la clave de copias|  backup-key     sets up the backup key|  backup-key     configura a chave de backup
+help_backup_mode|  backup-mode    elegir restauración o instalación nueva|  backup-mode    choose restore or fresh installation|  backup-mode    escolher restauração ou instalação nova
 help_update|  update         actualiza KitDev|  update         updates KitDev|  update         atualiza o KitDev
 help_branch|  branch [main/dev] cambia la rama|  branch [main/dev] switches branch|  branch [main/dev] troca o ramo
 help_session|  session        genera la sesión (SESSION_STRING)|  session        generates the session (SESSION_STRING)|  session        gera a sessão (SESSION_STRING)
@@ -1343,8 +1345,9 @@ configure_database() {
 }
 
 configure_backup_key() {
+  guard_stopped || return 1
   release_current || return 1
-  (cd "$DIR" && KITDEV_LANG="$L" "$DIR/venv/bin/python" -m kitdev.core.backup_crypto)
+  (cd "$DIR" && KITDEV_LANG="$L" "$DIR/venv/bin/python" -m kitdev.core.backup_crypto "$@")
 }
 
 configure_extras() {
@@ -1364,13 +1367,14 @@ configure_extras() {
     env_set LOG_CHAT_ID "$REPLY"
   fi
   configure_database
-  configure_backup_key || true
+  configure_backup_key --install-mode || return 1
   ok "$(m conf_saved "$ENV_FILE")"
 }
 
 configure_all() {
-  configure_credentials
-  session_step
+  guard_stopped || return 1
+  configure_credentials || return 1
+  session_step || return 1
   configure_extras
 }
 
@@ -2090,7 +2094,7 @@ full_install() {
   install_python_deps || { fail "$(m deps_fail "$LOG")"; return 1; }
 
   step 6 $total "$(m s_conf)"
-  configure_all
+  configure_all || return 1
 
   step 7 $total "$(m s_done)"
   install_launcher
@@ -2118,6 +2122,7 @@ main_menu() {
     printf '  %s8)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_8)"
     printf '  %s9)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_9)"
     printf '  %s10)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_10)"
+    printf '  %s11)%s %s\n' "$C_CYAN" "$C_RESET" "$(m data_mode)"
     printf '  %s0)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_0)"
     ask "$(m choose_plain)" ""
     choice=$REPLY
@@ -2132,6 +2137,7 @@ main_menu() {
       8) need_installed && install_quote_api ;;
       9) stop_menu ;;
       10) branch_menu ;;
+      11) need_installed && configure_backup_key --mode ;;
       0) echo; info "$(m bye)"; return 0 ;;
       *) warn "$(m main_warn)" ;;
     esac
@@ -2143,7 +2149,7 @@ main_menu() {
 usage() {
   local k
   printf '%s\n' "$(m help_title)"
-  for k in menu install start bg pm2 attach stop status update branch session config env quote backup_key lang; do
+  for k in menu install start bg pm2 attach stop status update branch session config env quote backup_key backup_mode lang; do
     printf '%s\n' "$(m "help_$k")"
   done
 }
@@ -2171,7 +2177,7 @@ case "$cmd" in
     check_host || exit 1
     main_menu
     ;;
-  install | start | bg | pm2 | pm2-run | attach | logs | stop | status | update | branch | session | config | env | quote | backup-key)
+  install | start | bg | pm2 | pm2-run | attach | logs | stop | status | update | branch | session | config | env | quote | backup-key | backup-mode)
     quiet_language
     check_host || exit 1
     case "$cmd" in
@@ -2188,6 +2194,7 @@ case "$cmd" in
       session) need_installed && generate_session ;;
       config) need_installed && configure_all ;;
       backup-key) need_installed && configure_backup_key ;;
+      backup-mode) need_installed && configure_backup_key --mode ;;
       env) edit_env ;;
       quote) need_installed && install_quote_api ;;
     esac

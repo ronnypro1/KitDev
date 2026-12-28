@@ -57,7 +57,7 @@ Si usas [MongoDB o PostgreSQL](base-de-datos.md), `backup` y `restore` también 
 Además de `.backup`, KitDev puede enviar solo una copia de `data/` al **grupo de logs** cada vez que tus datos cambian. Vienen activadas.
 
 - **Cuándo se envía:** cada 5 minutos KitDev mira si algo cambió (por el tamaño y la fecha de los archivos, sin leerlos). Si cambió y pasó el tiempo mínimo que elijas, manda una copia cifrada si tiene una clave válida. **Otra se envía al cerrarse**, aunque no haya pasado ese tiempo.
-- **Cuántas se guardan:** las últimas 5. Las más viejas se borran del grupo.
+- **Cuántas se guardan:** las últimas 5 de la misma clave de cifrado. Las copias anteriores sin identificador y las de otras claves se conservan; su limpieza es manual.
 - **El panel:** `/start` → **⚙️ Ajustes** → **💾 Copias**. Ahí las activas o desactivas, eliges cada cuánto (30 min, 1 h, 6 h o 24 h; por defecto 1 h), ves cuándo fue la última y puedes tocar **📤 Enviar ahora**.
 - **Cómo reconocerlas:** las envía tu cuenta con la marca `#kitdev_backup` en el texto. Para restaurar una a mano, responde al archivo con `.restore`, igual que con un `.backup`.
 
@@ -65,7 +65,9 @@ Además de `.backup`, KitDev puede enviar solo una copia de `data/` al **grupo d
 
 Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada reinicio de [Heroku](heroku.md)) y tienes `LOG_CHAT_ID` en el `.env`, KitDev busca en ese grupo la última copia automática válida y la restaura **antes de cargar nada**. Si no hay ninguna, empieza de cero. Solo se aceptan copias `.kitbak` autenticadas automáticamente; si solo hay copias antiguas, se detiene el arranque y debes restaurar manualmente. Si encuentra copias pero no puede validarlas o descifrarlas, o no puede consultar el grupo, detiene el arranque para evitar una base vacía accidental.
 
-- Con `AUTO_RESTORE=false` en el `.env` nunca lo hace.
+- **Instalación nueva:** elige esa opción durante el instalador o ejecuta `kitdev backup-mode` con KitDev detenido. Requiere que no haya datos locales, restauración pendiente ni base remota; genera una clave independiente y establece `AUTO_RESTORE=false`. No elimina respaldos anteriores. Si había una clave, se conserva en un archivo privado `.env.backup-key-*`; guárdala de forma segura. Las copias automáticas siguen activas según el panel.
+- **Restaurar:** elige la opción de restauración e introduce la clave original (o conserva la existente). Con datos existentes no permite cambiar de clave; sí permite reactivar la restauración automática con la misma clave. Se buscan primero las copias de esa clave y después las antiguas sin identificador; ninguna se aplica sin autenticación.
+- Con `AUTO_RESTORE=false` en el `.env` nunca lo hace. Para volver a activarla usa `kitdev backup-mode` → Restaurar.
 - No actúa si ya hay datos, ni si hay una restauración pendiente.
 - Si desactivas las copias en el panel, las que ya estén en el grupo siguen ahí y se podrían restaurar. Si no quieres eso, pon también `AUTO_RESTORE=false`.
 - Lo que cambió después de la última copia se pierde: como mucho, el tiempo mínimo que elegiste.

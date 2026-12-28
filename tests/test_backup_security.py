@@ -208,7 +208,7 @@ class BackupSecurity(unittest.TestCase):
         client.search_messages = search
         env = dict(backup=backup, crypto=crypto, remote=lambda: False, enabled=lambda: True, log=log,
                    Client=lambda *a, **kw: client, API_ID=0, API_HASH="", LOG_CHAT_ID=0, SESSION_STRING="",
-                   enums=SimpleNamespace(MessagesFilter=SimpleNamespace(DOCUMENT=1)), MARKER=marker,
+                   enums=SimpleNamespace(MessagesFilter=SimpleNamespace(DOCUMENT=1)), MARKER=marker, SCOPED_MARKER="#kitdev2_backup",
                    aclosing=aclosing, Path=Path, asyncio=asyncio)
         exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), env)
         with patch.dict(os.environ, {crypto.KEY_NAME: ""}):
@@ -237,6 +237,132 @@ class BackupSecurity(unittest.TestCase):
         with self.assertRaisesRegex(backup.BackupError, "bad_data"):
             asyncio.run(env["_fetch"](self.root / "download"))
         client.download_media.assert_not_awaited()
+
+    def test_restore_mode_new_preserves_original_key_and_blocks_populated(self):
+        from dotenv import dotenv_values
+        env = self.root / ".env"
+        env.write_text(f"PREFIX=.\n{crypto.KEY_NAME}={self.key}\nAUTO_RESTORE=true\n")
+        crypto.set_mode(env, "new")
+        config = dotenv_values(env)
+        self.assertEqual(config["AUTO_RESTORE"], "false")
+        self.assertNotEqual(config[crypto.KEY_NAME], self.key)
+        self.assertEqual(config["PREFIX"], ".")
+        saved = list(self.root.glob(".env.backup-key-*"))
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(dotenv_values(saved[0])[crypto.KEY_NAME], self.key)
+        self.assertEqual(stat.S_IMODE(saved[0].stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(env.stat().st_mode), 0o600)
+        (self.data / "state.json").write_text("{}")
+        before = env.read_bytes()
+        with self.assertRaisesRegex(crypto.CryptoError, "data_exists"):
+            crypto.set_mode(env, "new")
+        with self.assertRaisesRegex(crypto.CryptoError, "data_exists"):
+            crypto.set_mode(env, "restore", self.key)
+        self.assertEqual(env.read_bytes(), before)
+        crypto.set_mode(env, "restore")
+        self.assertEqual(dotenv_values(env)["AUTO_RESTORE"], "true")
+        self.assertEqual(dotenv_values(env)[crypto.KEY_NAME], config[crypto.KEY_NAME])
+
+    def test_restore_mode_pending_and_remote_protected(self):
+        env = self.root / ".env"
+        env.write_text(f"{crypto.KEY_NAME}={self.key}\nDATABASE_URL=postgresql://localhost/db\n")
+        with self.assertRaisesRegex(crypto.CryptoError, "data_exists"):
+            crypto.set_mode(env, "new")
+        env.write_text(f"{crypto.KEY_NAME}={self.key}\n")
+        self.pending.write_bytes(b"pending")
+        with self.assertRaisesRegex(crypto.CryptoError, "data_exists"):
+            crypto.set_mode(env, "new")
+
+    def test_scoped_backup_prune_never_touches_legacy_or_other_key(self):
+        source = Path(__file__).resolve().parents[1] / "kitdev/core/autobackup.py"
+        names = {"_mine", "_prune"}
+        nodes = [n for n in ast.parse(source.read_text()).body
+                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in names]
+        scope = crypto.scope_tag()
+        with patch.dict(os.environ, {crypto.KEY_NAME: crypto.new_key()}):
+            other = crypto.scope_tag()
+        self.assertNotEqual(scope, other)
+        self.assertNotIn(self.key, scope)
+        def msg(i, caption):
+            return SimpleNamespace(id=i, caption=caption, document=SimpleNamespace(file_name="x.kitbak"),
+                                   from_user=SimpleNamespace(is_self=True))
+        history = [msg(i, f"#kitdev2_backup {scope}") for i in range(1, 8)]
+        history += [msg(20, "#kitdev_backup"), msg(21, f"#kitdev2_backup {other}")]
+        async def search(*args, **kwargs):
+            for m in history:
+                yield m
+        client = SimpleNamespace(search_messages=search, delete_messages=AsyncMock())
+        env = dict(crypto=crypto, MARKER="#kitdev_backup", SCOPED_MARKER="#kitdev2_backup", KEEP=5,
+                   enums=SimpleNamespace(MessagesFilter=SimpleNamespace(DOCUMENT=1)), log=logging.getLogger("test"))
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), env)
+        asyncio.run(env["_prune"](client, 123))
+        client.delete_messages.assert_awaited_once_with(123, [2, 1])
+
+    def test_scoped_restore_matches_key_and_refuses_foreign_or_damaged(self):
+        source = Path(__file__).resolve().parents[1] / "kitdev/core/autobackup.py"
+        nodes = [n for n in ast.parse(source.read_text()).body
+                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in {"_mine", "_fetch"}]
+        (self.data / "state.json").write_text("{}")
+        archive, _, _ = backup.create_backup()
+        self.addCleanup(archive.unlink, missing_ok=True)
+        scope = crypto.scope_tag()
+        with patch.dict(os.environ, {crypto.KEY_NAME: crypto.new_key()}):
+            foreign_scope = crypto.scope_tag()
+        def msg(i, caption):
+            return SimpleNamespace(id=i, document=SimpleNamespace(file_name="x.kitbak", file_size=20),
+                                   from_user=SimpleNamespace(is_self=True), caption=caption)
+        own = msg(2, f"#kitdev2_backup {scope}")
+        foreign = msg(3, f"#kitdev2_backup {foreign_scope}")
+        legacy = msg(1, "#kitdev_backup")
+        history = [foreign, own, legacy]
+        async def search(*args, query, **kwargs):
+            for m in history:
+                if query in m.caption.split():
+                    yield m
+        async def download(message, file_name):
+            Path(file_name).write_bytes(b"bad" if message is own and broken[0] else archive.read_bytes())
+            return file_name
+        broken = [False]
+        client = SimpleNamespace(search_messages=search, download_media=AsyncMock(side_effect=download),
+                                 start=AsyncMock(), stop=AsyncMock(), get_chat=AsyncMock())
+        env = dict(backup=backup, crypto=crypto, log=logging.getLogger("test"), Client=lambda *a, **kw: client,
+                   API_ID=0, API_HASH="", LOG_CHAT_ID=123, SESSION_STRING="", MARKER="#kitdev_backup",
+                   SCOPED_MARKER="#kitdev2_backup", enums=SimpleNamespace(MessagesFilter=SimpleNamespace(DOCUMENT=1)),
+                   aclosing=aclosing, Path=Path, asyncio=asyncio)
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), env)
+        target = self.root / "download"
+        self.assertIs(asyncio.run(env["_fetch"](target))[1], own)
+        broken[0] = True
+        client.download_media.reset_mock()
+        with self.assertRaisesRegex(backup.BackupError, "auth"):
+            asyncio.run(env["_fetch"](target))
+        client.download_media.assert_awaited_once()
+        history[:] = [foreign]
+        client.download_media.reset_mock()
+        with self.assertRaisesRegex(backup.BackupError, "auth"):
+            asyncio.run(env["_fetch"](target))
+        client.download_media.assert_not_awaited()
+        history[:] = [legacy]
+        self.assertIs(asyncio.run(env["_fetch"](target))[1], legacy)
+
+    def test_new_mode_skips_auto_restore(self):
+        source = Path(__file__).resolve().parents[1] / "kitdev/core/autobackup.py"
+        node = next(n for n in ast.parse(source.read_text()).body
+                    if isinstance(n, ast.FunctionDef) and n.name == "restore_if_empty")
+        fetch = AsyncMock()
+        env = dict(AUTO_RESTORE=False, LOG_CHAT_ID=123, _fresh=lambda: True, remote=lambda: False,
+                   log=logging.getLogger("test"), _fetch=fetch)
+        exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"), env)
+        self.assertFalse(env["restore_if_empty"]())
+        fetch.assert_not_awaited()
+
+    def test_installer_mode_is_exposed_and_cancellation_propagates(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("install-linux.sh", "install-termux.sh"):
+            text = (root / name).read_text()
+            self.assertIn("backup-mode) need_installed && configure_backup_key --mode", text)
+            self.assertIn("configure_backup_key --install-mode || return 1", text)
+            self.assertIn("configure_all || return 1", text)
 
     def test_remote_rollback_decision(self):
         export = dbexport.Export({"gbans":[]}, {"new": True})

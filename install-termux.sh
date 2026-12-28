@@ -229,7 +229,7 @@ cli_help_start|  start / bg           primer plano / segundo plano (tmux)|  star
 cli_help_run|  stop / restart       detener / reiniciar tmux|  stop / restart       stop / restart tmux|  stop / restart       parar / reiniciar tmux
 cli_help_state|  status / logs        estado / ver sesión (Ctrl+B, D para salir)|  status / logs        status / view session (Ctrl+B, D to detach)|  status / logs        estado / ver sessão (Ctrl+B, D para sair)
 cli_help_update|  update / branch      actualizar / cambiar main-dev|  update / branch      update / switch main-dev|  update / branch      atualizar / mudar main-dev
-cli_help_config|  session / config / env / quote / backup-key|  session / config / env / quote / backup-key|  session / config / env / quote / backup-key
+cli_help_config|  session / config / env / quote / backup-key / backup-mode|  session / config / env / quote / backup-key / backup-mode|  session / config / env / quote / backup-key / backup-mode
 cli_help_launcher|  launcher / help      instalar comando corto / ayuda|  launcher / help      install short command / help|  launcher / help      instalar comando curto / ajuda
 mm_9|Cambiar rama (main / dev)|Switch branch (main / dev)|Trocar ramo (main / dev)
 branch_current|Rama actual: {1}|Current branch: {1}|Ramo atual: {1}
@@ -251,6 +251,7 @@ branch_switch|Cambiando a {1}|Switching to {1}|Trocando para {1}
 branch_partial|Se cambió el checkout a {1}, pero no terminó la actualización. Revisa el error antes de iniciar KitDev.|Checkout switched to {1}, but the update did not finish. Review the error before starting KitDev.|O checkout foi trocado para {1}, mas a atualização não terminou. Confira o erro antes de iniciar o KitDev.
 branch_deps_failed|El código está en {1}, pero faltan dependencias. Reintenta Actualizar KitDev antes de iniciarlo.|The code is on {1}, but dependencies are missing. Retry Update KitDev before starting.|O código está em {1}, mas faltam dependências. Tente Atualizar KitDev antes de iniciar.
 branch_done|Rama {1} lista. Inicia KitDev para aplicar los cambios.|Branch {1} ready. Start KitDev to apply the changes.|Ramo {1} pronto. Inicie o KitDev para aplicar as mudanças.
+data_mode|Configuración de datos y restauración|Data and restore setup|Configuração de dados e restauração
 mm_0|Salir|Exit|Sair
 bye|Hasta pronto.|See you soon.|Até logo.
 not_termux|Este instalador es para Termux (Android).|This installer is for Termux (Android).|Este instalador é para o Termux (Android).
@@ -1071,8 +1072,9 @@ configure_database() {
 }
 
 configure_backup_key() {
+  guard_stopped || return 1
   release_current || return 1
-  (cd "$DIR" && KITDEV_LANG="$L" "$DIR/venv/bin/python" -m kitdev.core.backup_crypto)
+  (cd "$DIR" && KITDEV_LANG="$L" "$DIR/venv/bin/python" -m kitdev.core.backup_crypto "$@")
 }
 
 configure_extras() {
@@ -1092,13 +1094,14 @@ configure_extras() {
     env_set LOG_CHAT_ID "$REPLY"
   fi
   configure_database
-  configure_backup_key || true
+  configure_backup_key --install-mode || return 1
   ok "$(m conf_saved "$ENV_FILE")"
 }
 
 configure_all() {
-  configure_credentials
-  session_step
+  guard_stopped || return 1
+  configure_credentials || return 1
+  session_step || return 1
   configure_extras
 }
 
@@ -1566,7 +1569,7 @@ full_install() {
   install_python_deps || { fail "$(m deps_fail "$LOG")"; return 1; }
 
   step 6 $total "$(m s_conf)"
-  configure_all
+  configure_all || return 1
 
   step 7 $total "$(m s_done)"
   refresh_launcher
@@ -1596,6 +1599,7 @@ main_menu() {
     printf '  %s10)%s %s\n' "$C_CYAN" "$C_RESET" "$(m cli_menu_run)"
     printf '  %s11)%s %s\n' "$C_CYAN" "$C_RESET" "$(m cli_menu_state)"
     printf '  %s12)%s %s\n' "$C_CYAN" "$C_RESET" "$(m cli_menu_launcher)"
+    printf '  %s13)%s %s\n' "$C_CYAN" "$C_RESET" "$(m data_mode)"
     printf '  %s0)%s %s\n' "$C_CYAN" "$C_RESET" "$(m mm_0)"
     ask "$(m choose_plain)" ""
     choice=$REPLY
@@ -1612,6 +1616,7 @@ main_menu() {
       10) menu "$(m cli_menu_run)" "stop" "restart"; case "$CHOICE" in 1) stop_background ;; 2) restart_background ;; esac ;;
       11) menu "$(m cli_menu_state)" "status" "logs"; case "$CHOICE" in 1) status_cmd ;; 2) attach_background ;; esac ;;
       12) install_launcher ;;
+      13) need_installed && configure_backup_key --mode ;;
       0) echo; info "$(m bye)"; return 0 ;;
       *) warn "$(m main_warn)" ;;
     esac
@@ -1659,6 +1664,7 @@ case "$cmd" in
   session) need_installed && generate_session ;;
   config) need_installed && configure_all ;;
   backup-key) need_installed && configure_backup_key ;;
+  backup-mode) need_installed && configure_backup_key --mode ;;
   env) edit_env ;;
   quote) need_installed && install_quote_api ;;
   *) warn "$(m cli_unknown "$cmd")"; usage; exit 2 ;;
