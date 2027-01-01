@@ -288,10 +288,11 @@ class SqliteBackend:
         return counts
 
     @_sqlite_serial
-    def read_tables(self):
-        """{tabla: [filas]} de toda la base (los datos de la base, no los ajustes)."""
+    def read_tables(self, names=None):
+        """{tabla: [filas]} de las tablas seleccionadas (o toda la base)."""
         out = {}
-        for name in TABLES:
+        for name in (TABLES if names is None else names):
+            _table(name)
             cursor = self.conn.execute(f"SELECT * FROM {name}")
             names = [c[0] for c in cursor.description]
             out[name] = [dict(zip(names, row)) for row in cursor.fetchall()]
@@ -1731,3 +1732,4 @@ async def delete(name, where):
 
 def now():
     return int(time.time())
+
