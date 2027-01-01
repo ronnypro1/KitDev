@@ -230,6 +230,7 @@ cli_help_run|  stop / restart       detener / reiniciar tmux|  stop / restart   
 cli_help_state|  status / logs        estado / ver sesión (Ctrl+B, D para salir)|  status / logs        status / view session (Ctrl+B, D to detach)|  status / logs        estado / ver sessão (Ctrl+B, D para sair)
 cli_help_update|  update / branch      actualizar / cambiar main-dev|  update / branch      update / switch main-dev|  update / branch      atualizar / mudar main-dev
 cli_help_config|  session / config / env / quote / backup-key / backup-mode|  session / config / env / quote / backup-key / backup-mode|  session / config / env / quote / backup-key / backup-mode
+cli_help_recovery|  backup-recover / backup-show-key (recuperación SQLite / clave privada)|  backup-recover / backup-show-key (SQLite recovery / private key)|  backup-recover / backup-show-key (recuperação SQLite / chave privada)
 cli_help_launcher|  launcher / help      instalar comando corto / ayuda|  launcher / help      install short command / help|  launcher / help      instalar comando curto / ajuda
 mm_9|Cambiar rama (main / dev)|Switch branch (main / dev)|Trocar ramo (main / dev)
 branch_current|Rama actual: {1}|Current branch: {1}|Ramo atual: {1}
@@ -1627,7 +1628,7 @@ main_menu() {
 
 usage() {
   local k
-  for k in cli_help cli_help_menu cli_help_start cli_help_run cli_help_state cli_help_update cli_help_config cli_help_launcher; do
+  for k in cli_help cli_help_menu cli_help_start cli_help_run cli_help_state cli_help_update cli_help_config cli_help_recovery cli_help_launcher; do
     printf '%s\n' "$(m "$k")"
   done
 }
@@ -1665,7 +1666,10 @@ case "$cmd" in
   config) need_installed && configure_all ;;
   backup-key) need_installed && configure_backup_key ;;
   backup-mode) need_installed && configure_backup_key --mode ;;
+  backup-recover) need_installed && configure_backup_key --recover "${2:-}" ;;
+  backup-show-key) need_installed && configure_backup_key --show-key ;;
   env) edit_env ;;
   quote) need_installed && install_quote_api ;;
   *) warn "$(m cli_unknown "$cmd")"; usage; exit 2 ;;
 esac
+

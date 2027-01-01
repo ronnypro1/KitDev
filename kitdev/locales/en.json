@@ -807,7 +807,7 @@
   "plugin.botfoto": "Changes the assistant bot's photo to a random image from <code>assets/avatars</code> (done through BotFather): <code>{prefix}botfoto</code>. Needs the assistant to be set up.",
   "backup.working": "⏳ Preparing the backup…",
   "backup.done": "✅ Encrypted backup ready: {files} file(s), {size}. Sent to Saved Messages. Keep your key safe.",
-  "backup.caption": "🔐 Encrypted KitDev backup v{version} · {files} file(s) · {size}\nTo restore, reply with the restore command and keep your original key configured in KitDev.",
+  "backup.caption": "🔐 Encrypted KitDev backup v{version} · {files} file(s) · {size}\nReply with restore. Save your key outside the VPS: kitdev backup-show-key (private terminal, KitDev stopped). Never send the key via Telegram.",
   "backup.empty": "There is no data to back up yet.",
   "backup.restore_usage": "Reply to the backup file with <code>{prefix}restore</code>.",
   "backup.downloading": "⏳ Downloading the backup…",
@@ -1165,7 +1165,7 @@
   "ab.result_fail": "⚠️ The backup could not be sent. Check KitDev's logs.",
   "ab.caption": "🔐 <b>Encrypted automatic KitDev backup</b>\n{marker}\nv{version} · {files} files · {size}",
   "backup.r_working": "⏳ Exporting the database…",
-  "backup.r_caption": "🔐 Encrypted KitDev backup v{version} · {rows} row(s) · {size}\nTo restore, reply with the restore command.",
+  "backup.r_caption": "🔐 Encrypted KitDev backup v{version} · {rows} row(s) · {size}\nSave your key outside the VPS: kitdev backup-show-key (private terminal, KitDev stopped). Never via Telegram.",
   "backup.r_done": "✅ Encrypted backup ready: {rows} row(s), {size}. Sent to Saved Messages. Excludes .env, addons and media.",
   "backup.r_empty": "There is no data to back up yet.",
   "backup.r_confirm": "⚠️ <b>Restore this backup?</b>\n\nIt has {rows} row(s) from {tables} table(s) and <b>replaces those tables and your settings</b> in the database.\n\nFirst I send you a copy of what is there now in Saved Messages. The userbot will restart.",
@@ -1193,7 +1193,8 @@
   "backup.r_err_format": "Invalid or unsupported encrypted backup format.",
   "backup.err_wrong_kind": "This backup is for a different kind of database.",
   "backup.r_err_wrong_kind": "This backup is for a different kind of database.",
-  "backup.err_auth": "Authentication failed. Wrong key or altered file. Nothing restored.",
+  "backup.recovery_saved": "🔐 The key does not match or the file is damaged. Nothing restored.\n\nThe encrypted copy is ready on this VPS. Stop KitDev, run kitdev backup-recover in your terminal and enter the ORIGINAL key. Confirm and start KitDev again. Never send the key via Telegram.",
+  "backup.err_auth": "Could not authenticate backup: wrong key or altered file. Nothing restored. For SQLite recovery, reply to the backup in Saved Messages or use kitdev backup-recover in your terminal.",
   "backup.r_err_auth": "Authentication failed. Wrong key or altered file. Nothing restored.",
   "backup.err_bad_data": "Database or settings are damaged. Nothing restored.",
   "backup.r_err_bad_data": "Database or settings are damaged. Nothing restored.",
@@ -1209,3 +1210,4 @@
   "ab.key_missing": "Backup key missing. Run kitdev backup-key in your terminal.",
   "ab.key_invalid": "Invalid backup key. Check the saved key; do not replace it."
 }
+

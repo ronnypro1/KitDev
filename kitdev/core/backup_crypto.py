@@ -131,7 +131,7 @@ def encrypt(source, target, kind, *, max_payload):
 
 
 @contextmanager
-def plaintext(path, kind, *, max_payload):
+def plaintext(path, kind, *, max_payload, recovery_key=None):
     """Only yield authenticated data. Legacy archives are readable, but are never generated anew."""
     path = Path(path)
     size = path.stat().st_size
@@ -153,7 +153,7 @@ def plaintext(path, kind, *, max_payload):
         length = size - OVERHEAD
         if length < 0 or length > max_payload:
             raise CryptoError("format" if length < 0 else "too_big")
-        k = key()
+        k = key() if recovery_key is None else decode_key(recovery_key)
         src.seek(-TAG_SIZE, os.SEEK_END)
         tag = src.read(TAG_SIZE)
         src.seek(HEADER_SIZE)
@@ -311,11 +311,11 @@ def setup_mode(*, installing=False):
     messages = {
         "es": ("Configuración de datos", "Restaurar instalación anterior", "Crear instalación nueva (sin restaurar)", "Cancelar",
                "Elige 1, 2 o 3: ", "Confirma comenzar de cero sin borrar copias anteriores [s/N]: ",
-               "Clave original (Enter = conservar la configurada): ", "Configuración guardada en .env. Conserva tu clave fuera de Telegram.",
+               "Clave original (Enter = conservar la configurada): ", "Configuración guardada en .env. Antes de perder acceso al VPS, detén KitDev y usa kitdev backup-show-key para guardar tu clave en un gestor seguro fuera de Telegram.",
                "No se cambió la configuración: datos existentes, clave inválida o archivo no seguro."),
         "en": ("Data setup", "Restore previous installation", "Create new installation (no restore)", "Cancel",
                "Choose 1, 2 or 3: ", "Confirm starting fresh without deleting previous backups [y/N]: ",
-               "Original key (Enter = keep configured key): ", "Configuration saved in .env. Keep your key outside Telegram.",
+               "Original key (Enter = keep configured key): ", "Configuration saved in .env. Before losing VPS access, stop KitDev and use kitdev backup-show-key to save your key in a secure password manager outside Telegram.",
                "Configuration unchanged: existing data, invalid key or unsafe file."),
         "pt": ("Configuração de dados", "Restaurar instalação anterior", "Criar instalação nova (sem restaurar)", "Cancelar",
                "Escolha 1, 2 ou 3: ", "Confirma começar do zero sem apagar backups anteriores [s/N]: ",
@@ -346,6 +346,16 @@ def setup_mode(*, installing=False):
         return 1
 
 
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("--recover", "--show-key"):
+        # Import under the canonical module name so backup and this CLI share the same
+        # CryptoError class and configuration.
+        from kitdev.core import backup_recovery
+        return backup_recovery.main(sys.argv[1:])
+    return (setup_mode(installing="--install-mode" in sys.argv)
+            if "--mode" in sys.argv or "--install-mode" in sys.argv else setup())
+
+
 if __name__ == "__main__":
-    raise SystemExit(setup_mode(installing="--install-mode" in sys.argv)
-                     if "--mode" in sys.argv or "--install-mode" in sys.argv else setup())
+    raise SystemExit(main())
+

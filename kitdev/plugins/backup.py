@@ -8,6 +8,7 @@ from kitdev import __version__
 from kitdev.core import cmdprefix
 from kitdev.core import backup, backup_crypto as crypto, dbexport, inline, store, updater
 from kitdev.core.decorators import cmd
+from kitdev.core.access import actor_id, chat_id
 from kitdev.core.i18n import t
 from kitdev.core.logs import log
 
@@ -84,8 +85,19 @@ async def restore_cmd(client, message):
             raise backup.BackupError("format")
         files, _ = await asyncio.to_thread(backup.inspect, target)
     except backup.BackupError as e:
-        crypto.cleanup_download(directory)
-        await message.edit_text(t(f"backup.err_{e.code}"))
+        recovery_saved = False
+        try:
+            owner = getattr(getattr(client, "me", None), "id", None)
+            if (e.code == "auth" and owner is not None and actor_id(message) == owner
+                    and chat_id(message) == owner and not getattr(message, "sudo_level", None)):
+                from kitdev.core.backup_recovery import remember
+                await asyncio.to_thread(remember, target)
+                recovery_saved = True
+        except (OSError, backup.BackupError, crypto.CryptoError):
+            log.warning("No se pudo guardar la copia cifrada para recuperación local")
+        finally:
+            crypto.cleanup_download(directory)
+        await message.edit_text(t("backup.recovery_saved" if recovery_saved else f"backup.err_{e.code}"))
         return
     except BaseException:
         crypto.cleanup_download(directory)
@@ -231,3 +243,4 @@ _tasks = set()
 async def _restart_soon(client):
     await asyncio.sleep(2)
     await updater.restart_process(client, "restaurar un backup")
+
