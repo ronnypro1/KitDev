@@ -34,12 +34,30 @@ Los datos permitidos de la carpeta `data/`: ajustes e idioma, base de datos (usu
 
 ## Mudarte paso a paso
 
-1. En el userbot viejo: `.backup`. Te llega el archivo a Mensajes guardados.
+1. En el userbot viejo: `.backup`. Te llega el archivo a Mensajes guardados. Detén KitDev y ejecuta `kitdev backup-show-key` en una terminal privada; guarda la clave en tu gestor de contraseñas. No elimines el servidor anterior hasta comprobar la recuperación.
 2. En el lugar nuevo: clona KitDev, crea el `.env`, importa la misma clave de backup desde un lugar seguro e inicia el userbot.
 3. Desde Mensajes guardados, responde al archivo del backup con `.restore`.
 4. El asistente te avisa con botones de que **se reemplazará toda tu carpeta `data/`** (base de datos, ajustes, token del bot y addons). Toca **Sí, restaurar** y KitDev se reinicia y aplica el backup. Ya tienes todo como estaba.
 
 > No corras el userbot viejo y el nuevo a la vez con la misma `SESSION_STRING`: Telegram cierra la sesión. Detén el viejo antes de usar el nuevo.
+
+## Ya instalé SQLite con otra clave
+
+No hace falta modificar `.env` ni reinstalar. Con la versión que incorpora la recuperación portátil:
+
+1. Desde Mensajes guardados, responde al archivo `.kitbak` con `.restore`. Si falla la autenticación, KitDev conserva únicamente la última copia cifrada para recuperación local.
+2. Detén KitDev con `kitdev stop` (si usas PM2, detén su proceso) y ejecuta en una terminal privada:
+
+   ```bash
+   kitdev backup-recover
+   ```
+
+3. Introduce la **clave original de esa copia** (no se muestra al escribir) y confirma cuando KitDev indique que el archivo se autenticó y validó.
+4. Inicia KitDev con tu método habitual. Se aplica la restauración al arrancar y se conserva la carpeta anterior en `data.old-<fecha>`.
+
+Si ya tienes el archivo descargado en el servidor, puedes omitir el paso de Telegram: `kitdev backup-recover /ruta/absoluta/copia.kitbak`. En Termux también puedes usar `bash install-termux.sh backup-recover` y en Linux `bash install-linux.sh backup-recover` (desde el instalador oficial actualizado). Para ver la clave actual, usa `kitdev backup-show-key` con KitDev detenido, solo en una terminal privada.
+
+La recuperación portátil es para SQLite, no para MongoDB/PostgreSQL. No cambia la clave del VPS nuevo: las copias nuevas seguirán usando esa clave. Guarda ambas claves por separado; si la original se perdió y no queda una instalación o copia accesible, no se puede descifrar el archivo. No envíes ninguna clave por Telegram. Si falla la autenticación, la validación o cancelas, no se reemplaza la base.
 
 ## Con MongoDB o PostgreSQL
 
@@ -80,3 +98,4 @@ Si al arrancar **no hay datos** (un disco nuevo o borrado, como pasa en cada rei
 - El backup se aplica al reiniciar, no con el userbot corriendo, para no tocar la base mientras está abierta.
 - Con una base remota, `restore` acepta copias cifradas `.kitbak` y antiguas `.json.gz` con el formato de KitDev y revisa las tablas, las columnas y los valores antes de tocar la base; nada del archivo se ejecuta como SQL.
 - El contenido de las copias nuevas se autentica antes de restaurar y los temporales son privados. Las copias automáticas llevan tus ajustes (incluido el token del bot) y los datos de tus contactos. El grupo de logs tiene que ser solo tuyo y de tu bot asistente: no añadas a nadie más.
+

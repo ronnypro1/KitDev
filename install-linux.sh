@@ -274,6 +274,8 @@ help_attach|  attach         ve lo que hace en segundo plano (salir: Ctrl+B y lu
 help_stop|  stop           lo detiene|  stop           stops it|  stop           para
 help_status|  status         dice si está instalado y corriendo|  status         tells whether it is installed and running|  status         diz se está instalado e rodando
 help_backup_key|  backup-key     configura la clave de copias|  backup-key     sets up the backup key|  backup-key     configura a chave de backup
+help_backup_recover|  backup-recover recupera una copia SQLite con otra clave|  backup-recover recovers a SQLite backup with another key|  backup-recover recupera um backup SQLite com outra chave
+help_backup_show|  backup-show-key muestra la clave en terminal privada|  backup-show-key displays the key in a private terminal|  backup-show-key mostra a chave no terminal privado
 help_backup_mode|  backup-mode    elegir restauración o instalación nueva|  backup-mode    choose restore or fresh installation|  backup-mode    escolher restauração ou instalação nova
 help_update|  update         actualiza KitDev|  update         updates KitDev|  update         atualiza o KitDev
 help_branch|  branch [main/dev] cambia la rama|  branch [main/dev] switches branch|  branch [main/dev] troca o ramo
@@ -2149,7 +2151,7 @@ main_menu() {
 usage() {
   local k
   printf '%s\n' "$(m help_title)"
-  for k in menu install start bg pm2 attach stop status update branch session config env quote backup_key backup_mode lang; do
+  for k in menu install start bg pm2 attach stop status update branch session config env quote backup_key backup_mode backup_recover backup_show lang; do
     printf '%s\n' "$(m "help_$k")"
   done
 }
@@ -2177,7 +2179,7 @@ case "$cmd" in
     check_host || exit 1
     main_menu
     ;;
-  install | start | bg | pm2 | pm2-run | attach | logs | stop | status | update | branch | session | config | env | quote | backup-key | backup-mode)
+  install | start | bg | pm2 | pm2-run | attach | logs | stop | status | update | branch | session | config | env | quote | backup-key | backup-mode | backup-recover | backup-show-key)
     quiet_language
     check_host || exit 1
     case "$cmd" in
@@ -2195,6 +2197,8 @@ case "$cmd" in
       config) need_installed && configure_all ;;
       backup-key) need_installed && configure_backup_key ;;
       backup-mode) need_installed && configure_backup_key --mode ;;
+  backup-recover) need_installed && configure_backup_key --recover "${2:-}" ;;
+  backup-show-key) need_installed && configure_backup_key --show-key ;;
       env) edit_env ;;
       quote) need_installed && install_quote_api ;;
     esac
@@ -2210,4 +2214,5 @@ case "$cmd" in
     exit 2
     ;;
 esac
+
 
