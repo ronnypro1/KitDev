@@ -1208,6 +1208,18 @@
   "backup.r_rollback_failed": "La restauración falló y no se pudo recuperar todo. Detén KitDev y usa la copia cifrada previa.",
   "ab.encrypted_ready": "🔐 Cifrado AES-256-GCM: activo",
   "ab.key_missing": "Falta la clave de backups. Ejecuta kitdev backup-key en la terminal.",
-  "ab.key_invalid": "La clave de backups no es válida. Revisa la clave guardada; no la reemplaces."
+  "ab.key_invalid": "La clave de backups no es válida. Revisa la clave guardada; no la reemplaces.",
+  "backup.portable_usage": "Uso: {prefix}backup (portátil SQLite) o {prefix}backup encrypted (cifrado completo).",
+  "backup.portable_sqlite": "La copia portátil .kitdb solo admite SQLite. Para bases remotas usa el backup cifrado.",
+  "backup.portable_saved": "Por seguridad, usa este comando como propietario en Mensajes guardados. Ejemplo: {prefix}backup portable.",
+  "backup.portable_offer": "¿Crear una copia portátil de SQLite sin clave? Incluye usuarios, advertencias, gban, snips, PM Permit y AFK. No está cifrada y puede contener datos personales o texto privado. No compartir. Para una copia completa cifrada usa backup encrypted.",
+  "backup.portable_export_btn": "Crear copia portátil",
+  "backup.portable_explicit": "No hay botones de confirmación disponibles. Para aceptar el formato sin cifrado usa {prefix}backup portable. Para una copia completa cifrada usa {prefix}backup encrypted.",
+  "backup.portable_caption": "📦 SQLite portátil · {rows} filas · {size}\nInstala KitDev de cero y responde con restore en Mensajes guardados. No requiere la clave anterior. SIN cifrado: no compartir. No incluye ajustes, sesiones, credenciales, addons, sudo, susurros, contactos ni mapas de mensajes.",
+  "backup.portable_done": "Copia portátil enviada a Mensajes guardados ({rows} filas). No la compartas.",
+  "backup.portable_invalid": "Copia portátil inválida, dañada o perteneciente a otra cuenta. No se modificaron los datos.",
+  "backup.portable_confirm": "⚠️ ¿Restaurar {rows} filas de la copia portátil? NO tiene cifrado ni autenticación: confirma que es tu propio archivo. Reemplazará usuarios, advertencias, gban, snips, PM Permit y AFK; no cambiará las demás tablas, ajustes, credenciales, addons ni la clave nueva. Se guardará la base anterior localmente y se reiniciará KitDev.",
+  "backup.portable_working": "Guardando la base anterior y restaurando los datos…",
+  "backup.portable_failed": "No se completó la restauración. La transacción se revirtió; revisa el registro.",
+  "backup.portable_restored": "Restauradas {rows} filas de SQLite. Base anterior conservada en data.old-*. Reiniciando KitDev."
 }
-

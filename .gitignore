@@ -10,6 +10,7 @@ unknown_errors.txt
 !.env.example
 *.session-*
 *.kitbak
+*.kitdb
 /data.old-*/
 /restore-pending*
 /.kitdev-restore-*/
@@ -54,3 +55,4 @@ venv.previous-*/
 .netrc
 .pgpass
 .gitleaks-report.*
+

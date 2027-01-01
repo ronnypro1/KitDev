@@ -1208,6 +1208,18 @@
   "backup.r_rollback_failed": "Restore and rollback failed. Stop KitDev and use the previous encrypted backup.",
   "ab.encrypted_ready": "🔐 AES-256-GCM encryption: active",
   "ab.key_missing": "Backup key missing. Run kitdev backup-key in your terminal.",
-  "ab.key_invalid": "Invalid backup key. Check the saved key; do not replace it."
+  "ab.key_invalid": "Invalid backup key. Check the saved key; do not replace it.",
+  "backup.portable_usage": "Usage: {prefix}backup (portable SQLite) or {prefix}backup encrypted (full encrypted backup).",
+  "backup.portable_sqlite": "Portable .kitdb backups support SQLite only. Use encrypted backups for remote databases.",
+  "backup.portable_saved": "For safety, use this command as the owner in Saved Messages. Example: {prefix}backup portable.",
+  "backup.portable_offer": "Create a portable SQLite backup without a key? Includes users, warnings, global bans, snips, PM Permit and AFK. It is NOT encrypted and may contain personal data or private text. Do not share. Use backup encrypted for a full encrypted copy.",
+  "backup.portable_export_btn": "Create portable backup",
+  "backup.portable_explicit": "Confirmation buttons unavailable. To accept the unencrypted format use {prefix}backup portable. For a full encrypted backup use {prefix}backup encrypted.",
+  "backup.portable_caption": "📦 Portable SQLite · {rows} rows · {size}\nInstall KitDev fresh and reply with restore in Saved Messages. No previous key needed. NOT encrypted: do not share. Excludes settings, sessions, credentials, addons, sudo, whispers, contacts and message maps.",
+  "backup.portable_done": "Portable backup sent to Saved Messages ({rows} rows). Do not share it.",
+  "backup.portable_invalid": "Invalid, damaged or different-account portable backup. No data changed.",
+  "backup.portable_confirm": "⚠️ Restore {rows} rows from the portable backup? It is NOT encrypted or authenticated: confirm this is your own file. Replaces users, warnings, global bans, snips, PM Permit and AFK; other tables, settings, credentials, addons and the new key remain unchanged. Previous database is saved locally and KitDev restarts.",
+  "backup.portable_working": "Saving the previous database and restoring data…",
+  "backup.portable_failed": "Restore did not complete. The transaction rolled back; check the log.",
+  "backup.portable_restored": "Restored {rows} SQLite rows. Previous database kept in data.old-*. Restarting KitDev."
 }
-

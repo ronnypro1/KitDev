@@ -6,7 +6,7 @@ from pathlib import Path
 
 from kitdev import __version__
 from kitdev.core import cmdprefix
-from kitdev.core import backup, backup_crypto as crypto, dbexport, inline, store, updater
+from kitdev.core import backup, backup_crypto as crypto, dbexport, inline, portable_backup, store, updater
 from kitdev.core.decorators import cmd
 from kitdev.core.access import actor_id, chat_id
 from kitdev.core.i18n import t
@@ -26,10 +26,25 @@ def _size(n):
         n /= 1024
 
 
-@cmd("backup", "Guarda tus datos (ajustes, gban, addons, media; con una base remota, la base en un archivo) y los envía a Mensajes guardados")
+def _saved_owner(client, message):
+    owner = getattr(getattr(client, "me", None), "id", None)
+    return owner if owner is not None and actor_id(message) == owner and chat_id(message) == owner and not getattr(message, "sudo_level", None) else None
+
+
+@cmd("backup", "SQLite: copia portátil de datos; backup encrypted para copia completa cifrada")
 async def backup_cmd(client, message):
+    args = [arg.lower() for arg in message.command[1:]]
+    if args not in ([], ["portable"], ["encrypted"]):
+        await message.edit_text(t("backup.portable_usage", prefix=_prefix(message)))
+        return
     if store.is_remote():
+        if args == ["portable"]:
+            await message.edit_text(t("backup.portable_sqlite"))
+            return
         await _backup_remote(client, message)
+        return
+    if args != ["encrypted"]:
+        await _backup_portable(client, message, explicit=args == ["portable"])
         return
     await message.edit_text(t("backup.working"))
     try:
@@ -55,8 +70,89 @@ async def backup_cmd(client, message):
     await message.edit_text(t("backup.done", files=files, size=_size(size)))
 
 
+async def _backup_portable(client, message, *, explicit):
+    owner = _saved_owner(client, message)
+    if owner is None:
+        await message.edit_text(t("backup.portable_saved", prefix=_prefix(message)))
+        return
+
+    async def export(update=None):
+        try:
+            path, rows, size = await portable_backup.create(owner)
+            try:
+                await client.send_document("me", str(path), caption=t("backup.portable_caption", rows=rows, size=_size(size)))
+            finally:
+                path.unlink(missing_ok=True)
+            return t("backup.portable_done", rows=rows)
+        except Exception as exc:
+            log.warning("Portable backup failed: %s", type(exc).__name__)
+            return t("backup.err_create")
+
+    if explicit:
+        await message.edit_text(t("backup.working"))
+        await message.edit_text(await export())
+        return
+    asked = await inline.ask_confirm(
+        client, message, t("backup.portable_offer"), export,
+        yes_label=t("backup.portable_export_btn"), no_label=t("backup.no_btn"),
+        cancelled_text=t("backup.cancelled"), working_text=t("backup.working"),
+    )
+    if not asked:
+        await message.edit_text(t("backup.portable_explicit", prefix=_prefix(message)))
+
+
+async def _restore_portable(client, message, reply):
+    owner = _saved_owner(client, message)
+    if owner is None:
+        await message.edit_text(t("backup.portable_saved", prefix=_prefix(message)))
+        return
+    if store.is_remote():
+        await message.edit_text(t("backup.portable_sqlite"))
+        return
+    if reply.document.file_size and reply.document.file_size > portable_backup.MAX_FILE:
+        await message.edit_text(t("backup.err_too_big"))
+        return
+    await message.edit_text(t("backup.downloading"))
+    try:
+        with tempfile.TemporaryDirectory(prefix="kitdev-portable-") as folder:
+            target = Path(folder) / "input.kitdb"
+            downloaded = await client.download_media(reply, file_name=str(target))
+            if not downloaded or Path(downloaded).absolute() != target.absolute():
+                await message.edit_text(t("backup.download_fail"))
+                return
+            export = await asyncio.to_thread(portable_backup.read, target, owner)
+    except (dbexport.ExportError, OSError):
+        await message.edit_text(t("backup.portable_invalid"))
+        return
+
+    async def restore(update=None):
+        try:
+            await portable_backup.apply(export)
+        except Exception as exc:
+            log.warning("Portable restore failed: %s", type(exc).__name__)
+            return t("backup.portable_failed")
+        task = asyncio.create_task(_restart_soon(client))
+        _tasks.add(task)
+        task.add_done_callback(_tasks.discard)
+        return t("backup.portable_restored", rows=export.rows)
+
+    # Portable files are not authenticated: never allow -y or automatic restore.
+    asked = await inline.ask_confirm(
+        client, message, t("backup.portable_confirm", rows=export.rows), restore,
+        yes_label=t("backup.yes_btn"), no_label=t("backup.no_btn"),
+        cancelled_text=t("backup.cancelled"), working_text=t("backup.portable_working"),
+    )
+    if not asked:
+        await message.edit_text(t("backup.legacy_need_confirm", prefix=_prefix(message), cmd=message.command[0]))
+
+
 @cmd("restore", "Restaura un backup (pide confirmación): responde al archivo con el comando")
 async def restore_cmd(client, message):
+    reply = message.reply_to_message
+    document = reply.document if reply else None
+    if document and (document.file_name or "").lower().endswith(portable_backup.SUFFIX):
+        await _restore_portable(client, message, reply)
+        return
     if store.is_remote():
         await _restore_remote(client, message)
         return
